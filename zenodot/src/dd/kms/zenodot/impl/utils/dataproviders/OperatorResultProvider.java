@@ -8,7 +8,6 @@ import dd.kms.zenodot.api.settings.EvaluationMode;
 import dd.kms.zenodot.framework.common.ObjectInfoProvider;
 import dd.kms.zenodot.framework.matching.MatchRatings;
 import dd.kms.zenodot.framework.operators.BinaryOperator;
-import dd.kms.zenodot.framework.operators.UnaryOperator;
 import dd.kms.zenodot.framework.wrappers.InfoProvider;
 import dd.kms.zenodot.framework.wrappers.ObjectInfo;
 
@@ -29,43 +28,12 @@ public class OperatorResultProvider
 	private static final Set<Class<?>>	FLOATING_POINT_PRIMITIVE_CLASSES	= ImmutableSet.of(float.class, double.class);
 	private static final Set<Class<?>>	NUMERIC_PRIMITIVE_CLASSES			= ImmutableSet.<Class<?>>builder().addAll(INTEGRAL_PRIMITIVE_CLASSES).addAll(FLOATING_POINT_PRIMITIVE_CLASSES).build();
 
-	private static final Table<UnaryOperator, Class<?>, UnaryOperatorInfo>		UNARY_OPERATOR_WITH_ASSIGNMENT_INFO_BY_OPERATOR_AND_TYPE	= HashBasedTable.create();
-	private static final Table<UnaryOperator, Class<?>, UnaryOperatorInfo>		SIGN_OPERATOR_INFO_BY_OPERATOR_AND_TYPE						= HashBasedTable.create();
-
 	private static final Table<BinaryOperator, Class<?>, BinaryOperatorInfo> 	NUMERIC_OPERATOR_INFO_BY_OPERATOR_AND_TYPE 					= HashBasedTable.create();
 	private static final Table<BinaryOperator, Class<?>, BinaryOperatorInfo>	SHIFT_OPERATOR_INFO_BY_OPERATOR_AND_TYPE					= HashBasedTable.create();
 	private static final Table<BinaryOperator, Class<?>, BinaryOperatorInfo>	NUMERIC_COMPARISON_OPERATOR_INFO_BY_OPERATOR_AND_TYPE		= HashBasedTable.create();
 	private static final Table<BinaryOperator, Class<?>, BinaryOperatorInfo>	PRIMITIVE_COMPARISON_OPERATOR_INFO_BY_OPERATOR_AND_TYPE	= HashBasedTable.create();
 	private static final Table<BinaryOperator, Class<?>, BinaryOperatorInfo>	BIT_OPERATOR_INFO_BY_OPERATOR_AND_TYPE						= HashBasedTable.create();
 	private static final Map<BinaryOperator, BinaryOperatorInfo> 				LOGICAL_OPERATOR_INFO_BY_OPERATOR							= new HashMap<>();
-
-	private static <S> void addUnaryOperatorWithAssignmentImplementation(UnaryOperator operator, Class<S> operandClass, Function<S, S> implementation) {
-		Function<Object, Object> wrappedImplementation = o -> implementation.apply(ReflectionUtils.convertTo(o, operandClass, false));
-		Class<?> resultClass = operandClass;
-		UNARY_OPERATOR_WITH_ASSIGNMENT_INFO_BY_OPERATOR_AND_TYPE.put(operator, operandClass, new UnaryOperatorInfo(resultClass, wrappedImplementation));
-	}
-
-	private static void addUnaryOperatorWithAssignmentImplementations(UnaryOperator operator, Function<Character, Character> charImpl, Function<Byte, Byte> byteImpl, Function<Short, Short> shortImpl, Function<Integer, Integer> intImpl, Function<Long, Long> longImpl) {
-		addUnaryOperatorWithAssignmentImplementation(operator,	char.class,		charImpl);
-		addUnaryOperatorWithAssignmentImplementation(operator,	byte.class,		byteImpl);
-		addUnaryOperatorWithAssignmentImplementation(operator,	short.class,	shortImpl);
-		addUnaryOperatorWithAssignmentImplementation(operator,	int.class,		intImpl);
-		addUnaryOperatorWithAssignmentImplementation(operator,	long.class,		longImpl);
-	}
-
-	private static <S, T> void addSignOperatorImplementation(UnaryOperator operator, Class<S> operandClass, Class<T> resultClass, Function<S, T> implementation) {
-		Function<Object, Object> wrappedImplementation = o -> implementation.apply(ReflectionUtils.convertTo(o, operandClass, false));
-		SIGN_OPERATOR_INFO_BY_OPERATOR_AND_TYPE.put(operator, operandClass, new UnaryOperatorInfo(resultClass, wrappedImplementation));
-	}
-
-	private static void addSignOperatorImplementations(UnaryOperator operator, Function<Byte, Integer> byteImpl, Function<Short, Integer> shortImpl, Function<Integer, Integer> intImpl, Function<Long, Long> longImpl, Function<Float, Float> floatImpl, Function<Double, Double> doubleImpl) {
-		addSignOperatorImplementation(operator,	byte.class,		int.class,		byteImpl);
-		addSignOperatorImplementation(operator,	short.class,	int.class,		shortImpl);
-		addSignOperatorImplementation(operator,	int.class,		int.class,		intImpl);
-		addSignOperatorImplementation(operator,	long.class,		long.class,		longImpl);
-		addSignOperatorImplementation(operator,	float.class,	float.class,	floatImpl);
-		addSignOperatorImplementation(operator,	double.class,	double.class,	doubleImpl);
-	}
 
 	private static <S, T> void addNumericOperatorImplementation(BinaryOperator operator, Class<S> operandClass, Class<T> resultClass, BiFunction<S, S, T> implementation) {
 		BiFunction<Object, Object, Object> wrappedImplementation = (o1, o2) -> implementation.apply(ReflectionUtils.convertTo(o1, operandClass, false), ReflectionUtils.convertTo(o2, operandClass, false));
@@ -145,12 +113,6 @@ public class OperatorResultProvider
 	}
 
 	static {
-		addUnaryOperatorWithAssignmentImplementations(UnaryOperator.INCREMENT,	a -> (char) (a + 1), a -> (byte) (a + 1), a -> (short) (a + 1), a -> a + 1, a -> a + 1);
-		addUnaryOperatorWithAssignmentImplementations(UnaryOperator.DECREMENT,	a -> (char) (a - 1), a -> (byte) (a - 1), a -> (short) (a - 1), a -> a - 1, a -> a - 1);
-
-		addSignOperatorImplementations(UnaryOperator.PLUS, 	a -> +a, 	a -> +a, 	a -> +a, 	a -> +a, 	a -> +a, 	a -> +a);
-		addSignOperatorImplementations(UnaryOperator.MINUS, a -> -a, 	a -> -a, 	a -> -a, 	a -> -a, 	a -> -a, 	a -> -a);
-
 		addNumericOperatorImplementations(char.class, 	int.class,		(a, b) -> a * b,	(a, b) -> a / b,	(a, b) -> a + b,	(a, b) -> a - b,	(a, b) -> a % b);
 		addNumericOperatorImplementations(byte.class, 	int.class,		(a, b) -> a * b,	(a, b) -> a / b,	(a, b) -> a + b,	(a, b) -> a - b,	(a, b) -> a % b);
 		addNumericOperatorImplementations(short.class, 	int.class,		(a, b) -> a * b,	(a, b) -> a / b,	(a, b) -> a + b,	(a, b) -> a - b,	(a, b) -> a % b);
@@ -196,57 +158,6 @@ public class OperatorResultProvider
 
 	private boolean isEvaluateWithSideEffects() {
 		return evaluationMode == EvaluationMode.DYNAMIC_TYPING;
-	}
-
-	/*
-	 * Unary Operators
-	 */
-	public ObjectInfo getIncrementInfo(ObjectInfo objectInfo) throws OperatorException {
-		return applyUnaryOperatorWithAssignment(objectInfo, UnaryOperator.INCREMENT);
-	}
-
-	public ObjectInfo getDecrementInfo(ObjectInfo objectInfo) throws OperatorException {
-		return applyUnaryOperatorWithAssignment(objectInfo, UnaryOperator.DECREMENT);
-	}
-
-	public ObjectInfo getPlusInfo(ObjectInfo objectInfo) throws OperatorException {
-		return applySignOperator(objectInfo, UnaryOperator.PLUS);
-	}
-
-	public ObjectInfo getMinusInfo(ObjectInfo objectInfo) throws OperatorException {
-		return applySignOperator(objectInfo, UnaryOperator.MINUS);
-	}
-
-	public ObjectInfo getLogicalNotInfo(ObjectInfo objectInfo) throws OperatorException {
-		Class<?> clazz = getClass(objectInfo);
-		Class<?> primitiveClass = getPrimitiveClass(clazz);
-		if (primitiveClass != boolean.class) {
-			throw new OperatorException("Operator cannot be applied to '" + clazz + "'");
-		}
-		Object object = objectInfo.getObject();
-		Object result = isEvaluate() && object != InfoProvider.INDETERMINATE_VALUE
-			? !((boolean) object)
-			: InfoProvider.INDETERMINATE_VALUE;
-		return InfoProvider.createObjectInfo(result, boolean.class);
-	}
-
-	public ObjectInfo getBitwiseNotInfo(ObjectInfo objectInfo) throws OperatorException {
-		Class<?> clazz = getClass(objectInfo);
-		Class<?> primitiveClass = getPrimitiveClass(clazz);
-		if (!isIntegral(primitiveClass)) {
-			throw new OperatorException("Operator cannot be applied to '" + clazz + "'");
-		}
-		Class<?> resultType = primitiveClass == long.class ? long.class : int.class;
-		Object result = InfoProvider.INDETERMINATE_VALUE;
-		Object object = objectInfo.getObject();
-		if (isEvaluate() && object != InfoProvider.INDETERMINATE_VALUE) {
-			if (primitiveClass == long.class) {
-				result = ~ReflectionUtils.convertTo(object, long.class, false);
-			} else {
-				result = ~ReflectionUtils.convertTo(object, int.class, false);
-			}
-		}
-		return InfoProvider.createObjectInfo(result, resultType);
 	}
 
 	/*
@@ -441,33 +352,6 @@ public class OperatorResultProvider
 			result = operation.apply(object);
 		}
 		return InfoProvider.createObjectInfo(result, operatorInfo.getResultClass());
-	}
-
-	private ObjectInfo applyUnaryOperatorWithAssignment(ObjectInfo objectInfo, UnaryOperator operator) throws OperatorException {
-		ObjectInfo.ValueSetter valueSetter = objectInfo.getValueSetter();
-		if (valueSetter == null) {
-			throw new OperatorException("Cannot assign values to non-lvalues or final fields");
-		}
-		Class<?> clazz = getClass(objectInfo);
-		Class<?> primitiveClass = getPrimitiveClass(clazz);
-		UnaryOperatorInfo operatorInfo = UNARY_OPERATOR_WITH_ASSIGNMENT_INFO_BY_OPERATOR_AND_TYPE.get(operator, primitiveClass);
-		ObjectInfo operatorResultInfo = applyUnaryOperatorInfo(objectInfo, operatorInfo);
-		Object operatorResultObject = operatorResultInfo.getObject();
-		if (isEvaluateWithSideEffects() && operatorResultObject != InfoProvider.INDETERMINATE_VALUE) {
-			try {
-				operatorResultInfo = InfoProvider.createObjectInfo(operatorResultObject, operatorResultInfo.getDeclaredType(), operatorResultInfo.getValueSetter());
-				valueSetter.setObjectInfo(operatorResultInfo);
-			} catch (IllegalArgumentException e) {
-				throw new OperatorException("Illegal argument exception when applying operator: " + e.getMessage());
-			}
-		}
-		return operatorResultInfo;
-	}
-
-	private ObjectInfo applySignOperator(ObjectInfo objectInfo, UnaryOperator signOperator) throws OperatorException {
-		Class<?> numericPrimitiveClass = getNumericPrimitiveClass(objectInfo);
-		UnaryOperatorInfo operatorInfo = SIGN_OPERATOR_INFO_BY_OPERATOR_AND_TYPE.get(signOperator, numericPrimitiveClass);
-		return applyUnaryOperatorInfo(objectInfo, operatorInfo);
 	}
 
 	/*

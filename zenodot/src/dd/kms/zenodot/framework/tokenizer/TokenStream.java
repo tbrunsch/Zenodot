@@ -10,7 +10,6 @@ import dd.kms.zenodot.framework.flowcontrol.CodeCompletionException;
 import dd.kms.zenodot.framework.flowcontrol.InternalErrorException;
 import dd.kms.zenodot.framework.flowcontrol.SyntaxException;
 import dd.kms.zenodot.framework.operators.BinaryOperator;
-import dd.kms.zenodot.framework.operators.UnaryOperator;
 import dd.kms.zenodot.framework.result.CodeCompletions;
 
 import javax.annotation.Nullable;
@@ -45,9 +44,6 @@ public class TokenStream
 	private static final Pattern			DOUBLE_LITERAL_PATTERN 			= Pattern.compile("^((([0-9]+(([eE][+-]?[0-9]+)?[dD]|[eE][+-]?[0-9]+[dD]?)|\\.[0-9]+([eE][+-]?[0-9]+)?[dD]?|[0-9]+\\.[0-9]*([eE][+-]?[0-9]+)?[dD]?))\\s*).*");
 	private static final Pattern			PACKAGE_NAME_PATTERN			= Pattern.compile("^((\\d*[A-Za-z][_A-Za-z0-9]*)\\s*).*");	// although uncommon, there exist packages starting with an upper-case letter
 	private static final Pattern			CLASS_NAME_PATTERN				= PACKAGE_NAME_PATTERN;										// although uncommon, there exist class names starting with a lower-case letter
-
-	// Unary prefix operators, sorted from longest to shortest to ensure that, e.g., "++" is tested before "+"
-	private static final List<String> 		UNARY_OPERATORS 				= getOperators(UnaryOperator.values(), UnaryOperator::getOperator);
 
 	// Binary operators, sorted from longest to shortest to ensure that, e.g., "==" is tested before "="
 	private static final List<String> 		BINARY_OPERATORS 				= getOperators(BinaryOperator.values(), BinaryOperator::getOperator);
@@ -437,12 +433,6 @@ public class TokenStream
 			}
 		}
 		return false;
-	}
-
-	@Nullable
-	public UnaryOperator readUnaryOperator(CompletionGenerator completionGenerator) throws SyntaxException, CodeCompletionException, InternalErrorException {
-		String operator = readString(UNARY_OPERATORS, completionGenerator);
-		return UnaryOperator.getValue(operator);
 	}
 
 	@Nullable

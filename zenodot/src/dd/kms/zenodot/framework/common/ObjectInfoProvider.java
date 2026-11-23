@@ -33,11 +33,11 @@ public class ObjectInfoProvider
 		this.evaluationMode = evaluationMode;
 	}
 
-	private boolean isEvaluate() {
+	public boolean isEvaluate() {
 		return evaluationMode != EvaluationMode.STATIC_TYPING;
 	}
 
-	private boolean isEvaluateWithSideEffects() {
+	public boolean isEvaluateWithSideEffects() {
 		return evaluationMode == EvaluationMode.DYNAMIC_TYPING;
 	}
 

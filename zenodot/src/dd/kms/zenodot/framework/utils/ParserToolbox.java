@@ -10,6 +10,7 @@ import dd.kms.zenodot.api.settings.EvaluationMode;
 import dd.kms.zenodot.api.settings.ParserSettings;
 import dd.kms.zenodot.api.settings.extensions.CompletionProvider;
 import dd.kms.zenodot.api.settings.extensions.ParserExtension;
+import dd.kms.zenodot.api.settings.operators.UnaryOperatorRegistry;
 import dd.kms.zenodot.framework.flowcontrol.InternalErrorException;
 import dd.kms.zenodot.framework.operators.BinaryOperator;
 import dd.kms.zenodot.framework.parsers.AbstractParser;
@@ -37,9 +38,10 @@ import java.util.stream.Collectors;
  */
 public class ParserToolbox
 {
-	private final ObjectInfo		thisInfo;
-	private final ParserSettings	settings;
-	private final Variables			variables;
+	private final ObjectInfo			thisInfo;
+	private final ParserSettings		settings;
+	private final Variables				variables;
+	private final UnaryOperatorRegistry	unaryOperatorRegistry;
 
 	private final Map<Class<?>, Object>	instanceRegistry	= new HashMap<>();
 
@@ -47,6 +49,7 @@ public class ParserToolbox
 		this.thisInfo = thisInfo;
 		this.settings = settings;
 		this.variables = variables;
+		this.unaryOperatorRegistry = settings.getUnaryOperatorRegistry();
 
 		EvaluationMode evaluationMode = settings.getEvaluationMode();
 		ParserLogger logger = settings.getLogger();
@@ -67,6 +70,10 @@ public class ParserToolbox
 
 	public Variables getVariables() {
 		return variables;
+	}
+
+	public UnaryOperatorRegistry getUnaryOperatorRegistry() {
+		return unaryOperatorRegistry;
 	}
 
 	public ParserToolbox withEvaluationMode(EvaluationMode newEvaluationMode) {
