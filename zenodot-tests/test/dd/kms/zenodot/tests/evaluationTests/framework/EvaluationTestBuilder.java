@@ -2,6 +2,7 @@ package dd.kms.zenodot.tests.evaluationTests.framework;
 
 import com.google.common.collect.ImmutableList;
 import dd.kms.zenodot.tests.common.AbstractTest;
+import dd.kms.zenodot.tests.common.ResettableTestClass;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -40,6 +41,9 @@ public class EvaluationTestBuilder
 
 	private EvaluationTestBuilder addTest(TestExecutor testExecutor) {
 		testDataBuilder.add(new TestData(testInstance, testConfigurator, testExecutor));
+		if (testInstance instanceof ResettableTestClass) {
+			((ResettableTestClass) testInstance).reset();
+		}
 		return this;
 	}
 
