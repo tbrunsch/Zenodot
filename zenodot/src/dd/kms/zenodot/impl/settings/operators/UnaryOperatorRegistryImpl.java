@@ -96,17 +96,19 @@ public class UnaryOperatorRegistryImpl implements UnaryOperatorRegistry
 
 	@Override
 	public UnaryOperatorRegistry registerPrefixOperatorsWithAssignment() {
-		registerPrefixOperatorWithAssignment("++", a -> (char) (a + 1), a -> (byte) (a + 1), a -> (short) (a + 1), a -> a + 1, a -> a + 1);
-		registerPrefixOperatorWithAssignment("--", a -> (char) (a - 1), a -> (byte) (a - 1), a -> (short) (a - 1), a -> a - 1, a -> a - 1);
+		registerPrefixOperatorWithAssignment("++", a -> (char) (a + 1), a -> (byte) (a + 1), a -> (short) (a + 1), a -> a + 1, a -> a + 1, a -> a + 1, a -> a + 1);
+		registerPrefixOperatorWithAssignment("--", a -> (char) (a - 1), a -> (byte) (a - 1), a -> (short) (a - 1), a -> a - 1, a -> a - 1, a -> a - 1, a -> a - 1);
 		return this;
 	}
 
-	private void registerPrefixOperatorWithAssignment(String operator, Function<Character, Character> charImpl, Function<Byte, Byte> byteImpl, Function<Short, Short> shortImpl, Function<Integer, Integer> intImpl, Function<Long, Long> longImpl) {
+	private void registerPrefixOperatorWithAssignment(String operator, Function<Character, Character> charImpl, Function<Byte, Byte> byteImpl, Function<Short, Short> shortImpl, Function<Integer, Integer> intImpl, Function<Long, Long> longImpl, Function<Float, Float> floatImpl, Function<Double, Double> doubleImpl) {
 		registerPrefixOperatorWithAssignment(operator,	char.class,		charImpl);
 		registerPrefixOperatorWithAssignment(operator,	byte.class,		byteImpl);
 		registerPrefixOperatorWithAssignment(operator,	short.class,	shortImpl);
 		registerPrefixOperatorWithAssignment(operator,	int.class,		intImpl);
 		registerPrefixOperatorWithAssignment(operator,	long.class,		longImpl);
+		registerPrefixOperatorWithAssignment(operator,	float.class,	floatImpl);
+		registerPrefixOperatorWithAssignment(operator,	double.class,	doubleImpl);
 	}
 
 	private <S> void registerPrefixOperatorWithAssignment(String operator, Class<S> operandClass, Function<S, S> implementation) {
@@ -115,12 +117,13 @@ public class UnaryOperatorRegistryImpl implements UnaryOperatorRegistry
 
 	@Override
 	public UnaryOperatorRegistry registerSignOperators() {
-		registerSignOperators("+", a -> +a, a -> +a, a -> +a, a -> +a, a -> +a, a -> +a);
-		registerSignOperators("-", a -> -a, a -> -a, a -> -a, a -> -a, a -> -a, a -> -a);
+		registerSignOperators("+", a -> +a, a -> +a, a -> +a, a -> +a, a -> +a, a -> +a, a -> +a);
+		registerSignOperators("-", a -> -a, a -> -a, a -> -a, a -> -a, a -> -a, a -> -a, a -> -a);
 		return this;
 	}
 
-	private void registerSignOperators(String operator, Function<Byte, Integer> byteImpl, Function<Short, Integer> shortImpl, Function<Integer, Integer> intImpl, Function<Long, Long> longImpl, Function<Float, Float> floatImpl, Function<Double, Double> doubleImpl) {
+	private void registerSignOperators(String operator, Function<Character, Integer> charImpl, Function<Byte, Integer> byteImpl, Function<Short, Integer> shortImpl, Function<Integer, Integer> intImpl, Function<Long, Long> longImpl, Function<Float, Float> floatImpl, Function<Double, Double> doubleImpl) {
+		registerSignOperator(operator,	char.class,		int.class,		charImpl);
 		registerSignOperator(operator,	byte.class,		int.class,		byteImpl);
 		registerSignOperator(operator,	short.class,	int.class,		shortImpl);
 		registerSignOperator(operator,	int.class,		int.class,		intImpl);
@@ -136,6 +139,9 @@ public class UnaryOperatorRegistryImpl implements UnaryOperatorRegistry
 	 @Override
 	 public UnaryOperatorRegistry registerNegationOperators() {
 		register("!", boolean.class, boolean.class, b -> !b);
+		register("~", char.class, int.class, i -> ~i);
+		register("~", byte.class, int.class, i -> ~i);
+		register("~", short.class, int.class, i -> ~i);
 		register("~", int.class, int.class, i -> ~i);
 		register("~", long.class, long.class, l -> ~l);
 		return this;
