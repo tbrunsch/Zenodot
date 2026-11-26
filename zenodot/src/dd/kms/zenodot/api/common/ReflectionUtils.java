@@ -3,6 +3,7 @@ package dd.kms.zenodot.api.common;
 import com.google.common.collect.HashBasedTable;
 import com.google.common.collect.Table;
 import com.google.common.primitives.Primitives;
+import dd.kms.zenodot.framework.wrappers.InfoProvider;
 
 import java.lang.reflect.*;
 import java.util.*;
@@ -48,6 +49,10 @@ public class ReflectionUtils
 	public static boolean isPrimitiveConvertibleTo(Class<?> sourceClass, Class<?> targetClass, boolean allowNarrowing) {
 		return PRIMITIVE_CONVERSIONS.contains(sourceClass, targetClass)
 				|| (allowNarrowing && PRIMITIVE_NARROWING_CONVERSIONS.contains(sourceClass, targetClass));
+	}
+
+	public static boolean isPrimitive(Class<?> clazz) {
+		return clazz != InfoProvider.NO_TYPE && clazz.isPrimitive();
 	}
 
 	public static Class<?> getCommonPrimitiveClass(Class<?> class1, Class<?> class2) {
