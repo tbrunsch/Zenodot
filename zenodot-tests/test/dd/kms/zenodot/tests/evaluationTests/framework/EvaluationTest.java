@@ -76,13 +76,14 @@ public abstract class EvaluationTest extends AbstractTest<EvaluationTest>
 			ExpressionParser expressionParser = Parsers.createExpressionParserBuilder(settings)
 				.variables(variables)
 				.createExpressionParser();
+			Object unexpectedResult;
 			if (compile) {
 				CompiledExpression compiledExpression = expressionParser.compile(expression, testInstance);
-				compiledExpression.evaluate(testInstance);
+				unexpectedResult = compiledExpression.evaluate(testInstance);
 			} else {
-				expressionParser.evaluate(expression, testInstance);
+				unexpectedResult = expressionParser.evaluate(expression, testInstance);
 			}
-			fail("Expression: " + expression + " - Expected an exception");
+			fail("Expression: " + expression + " - Expected an exception, but got " + unexpectedResult);
 		} catch (ParseException | IllegalStateException e) {
 			assertTrue("Expression: " + expression + " - Expected exception of class '" + expectedExceptionClass.getSimpleName() + "', but caught an exception of class '" + e.getClass().getSimpleName() + "'", expectedExceptionClass.isInstance(e));
 		} catch (AssertionError e) {
