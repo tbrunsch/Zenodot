@@ -151,9 +151,9 @@ public class BinaryOperatorRegistryImpl implements BinaryOperatorRegistry
 		registerNumericOperator("-", 11, Associativity.LEFT_TO_RIGHT, (a, b) -> a - b, (a, b) -> a - b, (a, b) -> a - b, (a, b) -> a - b, (a, b) -> a - b, (a, b) -> a - b, (a, b) -> a - b);
 
 		// String concatenation
-		registerOperator("+", 11, Associativity.LEFT_TO_RIGHT, String.class, String.class, String.class, (s1, s2) -> s1 + s2);
-		registerOperator("+", 11, Associativity.LEFT_TO_RIGHT, String.class, Object.class, String.class, (s1, s2) -> s1 + s2);
-		registerOperator("+", 11, Associativity.LEFT_TO_RIGHT, Object.class, String.class, String.class, (s1, s2) -> s1 + s2);
+		registerOperator("+", 11, Associativity.LEFT_TO_RIGHT, String.class, String.class, String.class, BinaryOperatorMode.RETURN_RESULT, (s1, s2) -> s1 + s2, (lhsClass, rhsClass) -> lhsClass != null || rhsClass != null);
+		registerOperator("+", 11, Associativity.LEFT_TO_RIGHT, String.class, Object.class, String.class, BinaryOperatorMode.RETURN_RESULT, (s1, s2) -> s1 + s2, (lhsClass, rhsClass) -> lhsClass != null);
+		registerOperator("+", 11, Associativity.LEFT_TO_RIGHT, Object.class, String.class, String.class, BinaryOperatorMode.RETURN_RESULT, (s1, s2) -> s1 + s2, (lhsClass, rhsClass) -> rhsClass != null);
 
 		return this;
 	}
@@ -285,7 +285,7 @@ public class BinaryOperatorRegistryImpl implements BinaryOperatorRegistry
 	}
 
 	private void registerStringConcatenationOperatorWithAssignment() {
-		registerOperator("+=", 1, Associativity.RIGHT_TO_LEFT, String.class, Object.class, String.class, BinaryOperatorMode.RETURN_RESULT_ASSIGN_RESULT_LEFT, (a, b) -> a + b);
+		registerOperator("+=", 1, Associativity.RIGHT_TO_LEFT, String.class, Object.class, String.class, BinaryOperatorMode.RETURN_RESULT_ASSIGN_RESULT_LEFT, (a, b) -> a + b, (lhsClass, rhsClass) -> lhsClass != null);
 	}
 
 	private void registerBitOperatorsWithAssignment() {
