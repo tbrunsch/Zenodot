@@ -10,9 +10,9 @@ import dd.kms.zenodot.api.settings.EvaluationMode;
 import dd.kms.zenodot.api.settings.ParserSettings;
 import dd.kms.zenodot.api.settings.extensions.CompletionProvider;
 import dd.kms.zenodot.api.settings.extensions.ParserExtension;
-import dd.kms.zenodot.api.settings.operators.UnaryOperatorRegistry;
+import dd.kms.zenodot.api.settings.operators.binary.BinaryOperatorRegistry;
+import dd.kms.zenodot.api.settings.operators.unary.UnaryOperatorRegistry;
 import dd.kms.zenodot.framework.flowcontrol.InternalErrorException;
-import dd.kms.zenodot.framework.operators.BinaryOperator;
 import dd.kms.zenodot.framework.parsers.AbstractParser;
 import dd.kms.zenodot.framework.parsers.CallerContext;
 import dd.kms.zenodot.framework.parsers.expectations.ObjectParseResultExpectation;
@@ -38,10 +38,11 @@ import java.util.stream.Collectors;
  */
 public class ParserToolbox
 {
-	private final ObjectInfo			thisInfo;
-	private final ParserSettings		settings;
-	private final Variables				variables;
-	private final UnaryOperatorRegistry	unaryOperatorRegistry;
+	private final ObjectInfo				thisInfo;
+	private final ParserSettings			settings;
+	private final Variables					variables;
+	private final UnaryOperatorRegistry		unaryOperatorRegistry;
+	private final BinaryOperatorRegistry	binaryOperatorRegistry;
 
 	private final Map<Class<?>, Object>	instanceRegistry	= new HashMap<>();
 
@@ -50,6 +51,7 @@ public class ParserToolbox
 		this.settings = settings;
 		this.variables = variables;
 		this.unaryOperatorRegistry = settings.getUnaryOperatorRegistry();
+		this.binaryOperatorRegistry = settings.getBinaryOperatorRegistry();
 
 		EvaluationMode evaluationMode = settings.getEvaluationMode();
 		ParserLogger logger = settings.getLogger();
@@ -74,6 +76,10 @@ public class ParserToolbox
 
 	public UnaryOperatorRegistry getUnaryOperatorRegistry() {
 		return unaryOperatorRegistry;
+	}
+
+	public BinaryOperatorRegistry getBinaryOperatorRegistry() {
+		return binaryOperatorRegistry;
 	}
 
 	public ParserToolbox withEvaluationMode(EvaluationMode newEvaluationMode) {
@@ -194,10 +200,10 @@ public class ParserToolbox
 	}
 
 	public AbstractParser<ObjectInfo, ObjectParseResult, ObjectParseResultExpectation> createExpressionParser() {
-		return createExpressionParser(BinaryOperator.MAX_BINARY_OPERATOR_PRECEDENCE_LEVEL);
+		return createExpressionParser(binaryOperatorRegistry.getMinimumPrecedence());
 	}
 
-	public AbstractParser<ObjectInfo, ObjectParseResult, ObjectParseResultExpectation> createExpressionParser(int maxOperatorPrecedenceLevelToConsider) {
-		return new dd.kms.zenodot.impl.parsers.ExpressionParser(this, maxOperatorPrecedenceLevelToConsider);
+	public AbstractParser<ObjectInfo, ObjectParseResult, ObjectParseResultExpectation> createExpressionParser(int minOperatorPrecedenceLevelToConsider) {
+		return new dd.kms.zenodot.impl.parsers.ExpressionParser(this, minOperatorPrecedenceLevelToConsider);
 	}
 }

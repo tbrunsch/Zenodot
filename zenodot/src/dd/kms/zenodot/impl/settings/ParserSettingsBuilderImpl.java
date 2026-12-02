@@ -8,9 +8,11 @@ import dd.kms.zenodot.api.settings.EvaluationMode;
 import dd.kms.zenodot.api.settings.ParserSettings;
 import dd.kms.zenodot.api.settings.ParserSettingsBuilder;
 import dd.kms.zenodot.api.settings.extensions.ParserExtension;
-import dd.kms.zenodot.api.settings.operators.UnaryOperatorRegistry;
+import dd.kms.zenodot.api.settings.operators.binary.BinaryOperatorRegistry;
+import dd.kms.zenodot.api.settings.operators.unary.UnaryOperatorRegistry;
 import dd.kms.zenodot.impl.debug.ParserLoggers;
-import dd.kms.zenodot.impl.settings.operators.UnaryOperatorRegistryImpl;
+import dd.kms.zenodot.impl.settings.operators.binary.BinaryOperatorRegistryImpl;
+import dd.kms.zenodot.impl.settings.operators.unary.UnaryOperatorRegistryImpl;
 import dd.kms.zenodot.impl.utils.ClassUtils;
 
 import javax.annotation.Nullable;
@@ -30,6 +32,7 @@ public class ParserSettingsBuilderImpl implements ParserSettingsBuilder
 	private EvaluationMode								evaluationMode;
 	private boolean										considerAllClassesForClassCompletions;
 	private UnaryOperatorRegistry						unaryOperatorRegistry;
+	private BinaryOperatorRegistry						binaryOperatorRegistry;
 	private final Map<String, ParserExtension>			parserExtensions;
 	private ParserLogger								logger;
 
@@ -42,6 +45,7 @@ public class ParserSettingsBuilderImpl implements ParserSettingsBuilder
 		evaluationMode = EvaluationMode.MIXED;
 		considerAllClassesForClassCompletions = false;
 		unaryOperatorRegistry = UnaryOperatorRegistry.defaultRegistry();
+		binaryOperatorRegistry = BinaryOperatorRegistry.defaultRegistry();
 		parserExtensions = new HashMap<>();
 		logger = ParserLoggers.createNullLogger();
 	}
@@ -55,6 +59,7 @@ public class ParserSettingsBuilderImpl implements ParserSettingsBuilder
 		evaluationMode = settings.getEvaluationMode();
 		considerAllClassesForClassCompletions = settings.isConsiderAllClassesForClassCompletions();
 		unaryOperatorRegistry = new UnaryOperatorRegistryImpl(settings.getUnaryOperatorRegistry());
+		binaryOperatorRegistry = new BinaryOperatorRegistryImpl(settings.getBinaryOperatorRegistry());
 		parserExtensions = settings.getParserExtensionNames().stream()
 			.collect(Collectors.toMap(
 				Function.identity(),
@@ -128,6 +133,17 @@ public class ParserSettingsBuilderImpl implements ParserSettingsBuilder
 	}
 
 	@Override
+	public ParserSettingsBuilder binaryOperatorRegistry(BinaryOperatorRegistry registry) {
+		this.binaryOperatorRegistry = registry;
+		return this;
+	}
+
+	@Override
+	public BinaryOperatorRegistry getBinaryOperatorRegistry() {
+		return new BinaryOperatorRegistryImpl(binaryOperatorRegistry);
+	}
+
+	@Override
 	public ParserSettingsBuilder setParserExtension(String extensionName, @Nullable ParserExtension parserExtension) {
 		if (parserExtension == null) {
 			parserExtensions.remove(extensionName);
@@ -144,6 +160,6 @@ public class ParserSettingsBuilderImpl implements ParserSettingsBuilder
 	}
 
 	public ParserSettings build() {
-		return new ParserSettingsImpl(completionMode, importedClasses, importedPackages, minimumFieldAccessModifier, minimumMethodAccessModifier, evaluationMode, considerAllClassesForClassCompletions, unaryOperatorRegistry, parserExtensions, logger);
+		return new ParserSettingsImpl(completionMode, importedClasses, importedPackages, minimumFieldAccessModifier, minimumMethodAccessModifier, evaluationMode, considerAllClassesForClassCompletions, unaryOperatorRegistry, binaryOperatorRegistry, parserExtensions, logger);
 	}
 }

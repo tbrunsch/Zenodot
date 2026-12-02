@@ -1,23 +1,28 @@
 package dd.kms.zenodot.impl.parsers;
 
 import com.google.common.base.Preconditions;
-import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Iterables;
 import dd.kms.zenodot.api.ParseException;
 import dd.kms.zenodot.api.Variables;
+import dd.kms.zenodot.api.common.NullableOptional;
+import dd.kms.zenodot.api.common.ReflectionUtils;
 import dd.kms.zenodot.api.debug.LogLevel;
 import dd.kms.zenodot.api.matching.MatchRating;
 import dd.kms.zenodot.api.matching.StringMatch;
 import dd.kms.zenodot.api.matching.TypeMatch;
 import dd.kms.zenodot.api.result.CodeCompletion;
 import dd.kms.zenodot.api.settings.EvaluationMode;
+import dd.kms.zenodot.api.settings.operators.OperatorException;
+import dd.kms.zenodot.api.settings.operators.binary.Associativity;
+import dd.kms.zenodot.api.settings.operators.binary.BinaryOperatorInfo;
+import dd.kms.zenodot.api.settings.operators.binary.BinaryOperatorMode;
+import dd.kms.zenodot.api.settings.operators.binary.BinaryOperatorRegistry;
+import dd.kms.zenodot.framework.common.ObjectInfoProvider;
 import dd.kms.zenodot.framework.flowcontrol.CodeCompletionException;
 import dd.kms.zenodot.framework.flowcontrol.EvaluationException;
 import dd.kms.zenodot.framework.flowcontrol.InternalErrorException;
 import dd.kms.zenodot.framework.flowcontrol.SyntaxException;
 import dd.kms.zenodot.framework.matching.MatchRatings;
-import dd.kms.zenodot.framework.operators.Associativity;
-import dd.kms.zenodot.framework.operators.BinaryOperator;
 import dd.kms.zenodot.framework.parsers.AbstractParser;
 import dd.kms.zenodot.framework.parsers.CallerContext;
 import dd.kms.zenodot.framework.parsers.ParserConfidence;
@@ -29,15 +34,15 @@ import dd.kms.zenodot.framework.tokenizer.CompletionInfo;
 import dd.kms.zenodot.framework.tokenizer.TokenStream;
 import dd.kms.zenodot.framework.utils.ParseUtils;
 import dd.kms.zenodot.framework.utils.ParserToolbox;
+import dd.kms.zenodot.framework.wrappers.InfoProvider;
 import dd.kms.zenodot.framework.wrappers.ObjectInfo;
 import dd.kms.zenodot.impl.result.codecompletions.CodeCompletionFactory;
 import dd.kms.zenodot.impl.utils.dataproviders.OperatorResultProvider;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-
-import static dd.kms.zenodot.impl.utils.dataproviders.OperatorResultProvider.OperatorException;
+import java.util.*;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Parses arbitrary Java expressions including binary operators by using the
@@ -45,34 +50,20 @@ import static dd.kms.zenodot.impl.utils.dataproviders.OperatorResultProvider.Ope
  */
 public class ExpressionParser extends AbstractParser<ObjectInfo, ObjectParseResult, ObjectParseResultExpectation>
 {
-	private static final Map<BinaryOperator, OperatorImplementation>	OPERATOR_IMPLEMENTATIONS = ImmutableMap.<BinaryOperator, OperatorImplementation>builder()
-		.put(BinaryOperator.MULTIPLY, 					OperatorResultProvider::getMultiplicationInfo)
-		.put(BinaryOperator.DIVIDE, 					OperatorResultProvider::getDivisionInfo)
-		.put(BinaryOperator.MODULO,						OperatorResultProvider::getModuloInfo)
-		.put(BinaryOperator.ADD_OR_CONCAT, 				OperatorResultProvider::getAddOrConcatInfo)
-		.put(BinaryOperator.SUBTRACT, 					OperatorResultProvider::getSubtractionInfo)
-		.put(BinaryOperator.LEFT_SHIFT,					OperatorResultProvider::getLeftShiftInfo)
-		.put(BinaryOperator.RIGHT_SHIFT, 				OperatorResultProvider::getRightShiftInfo)
-		.put(BinaryOperator.UNSIGNED_RIGHT_SHIFT, 		OperatorResultProvider::getUnsignedRightShiftInfo)
-		.put(BinaryOperator.LESS_THAN, 					OperatorResultProvider::getLessThanInfo)
-		.put(BinaryOperator.LESS_THAN_OR_EQUAL_TO,		OperatorResultProvider::getLessThanOrEqualToInfo)
-		.put(BinaryOperator.GREATER_THAN, 				OperatorResultProvider::getGreaterThanInfo)
-		.put(BinaryOperator.GREATER_THAN_OR_EQUAL_TO,	OperatorResultProvider::getGreaterThanOrEqualToInfo)
-		.put(BinaryOperator.EQUAL_TO, 					OperatorResultProvider::getEqualToInfo)
-		.put(BinaryOperator.NOT_EQUAL_TO, 				OperatorResultProvider::getNotEqualToInfo)
-		.put(BinaryOperator.BITWISE_AND, 				OperatorResultProvider::getBitwiseAndInfo)
-		.put(BinaryOperator.BITWISE_XOR, 				OperatorResultProvider::getBitwiseXorInfo)
-		.put(BinaryOperator.BITWISE_OR, 				OperatorResultProvider::getBitwiseOrInfo)
-		.put(BinaryOperator.LOGICAL_AND, 				OperatorResultProvider::getLogicalAndInfo)
-		.put(BinaryOperator.LOGICAL_OR, 				OperatorResultProvider::getLogicalOrInfo)
-		.put(BinaryOperator.ASSIGNMENT, 				OperatorResultProvider::getAssignmentInfo)
-		.build();
+	private static final String	OPERATOR_INSTANCE_OF	= "instanceof ";
 
-	private final int maxOperatorPrecedenceLevelToConsider;
+	private final BinaryOperatorRegistry	registry;
+	private final List<String>				sortedOperators;
+	private final int						minOperatorPrecedenceLevelToConsider;
 
-	public ExpressionParser(ParserToolbox parserToolbox, int maxOperatorPrecedenceLevelToConsider) {
+	public ExpressionParser(ParserToolbox parserToolbox, int minOperatorPrecedenceLevelToConsider) {
 		super(parserToolbox);
-		this.maxOperatorPrecedenceLevelToConsider = maxOperatorPrecedenceLevelToConsider;
+		this.minOperatorPrecedenceLevelToConsider = minOperatorPrecedenceLevelToConsider;
+
+		registry = parserToolbox.getBinaryOperatorRegistry();
+		sortedOperators = registry.getOperators().stream()
+			.sorted(Comparator.comparing(String::length).reversed())
+			.collect(Collectors.toList());
 	}
 
 	@Override
@@ -80,7 +71,7 @@ public class ExpressionParser extends AbstractParser<ObjectInfo, ObjectParseResu
 		ObjectParseResultExpectation operandExpectation = expectation.parseWholeText(false).resultTypeMustMatch(false);
 
 		List<ObjectParseResult> operands = new ArrayList<>();
-		List<BinaryOperator> operators = new ArrayList<>();
+		List<BinaryOperatorInfo> operators = new ArrayList<>();
 
 		log(LogLevel.INFO, "parsing first operand");
 		SimpleExpressionParser simpleExpressionParser = parserToolbox.createParser(SimpleExpressionParser.class);
@@ -103,24 +94,36 @@ public class ExpressionParser extends AbstractParser<ObjectInfo, ObjectParseResu
 		 */
 		ParserToolbox parserToolbox = this.parserToolbox;
 		boolean considerOperatorResult = true;
+		ObjectInfoProvider objectInfoProvider = parserToolbox.inject(ObjectInfoProvider.class);
 		while (true) {
 			int posBeforeOperator = tokenStream.getPosition();
-			BinaryOperator operator = tokenStream.readBinaryOperator(this::completeOperator);
 
-			if (operator == null || operator.getPrecedenceLevel() > maxOperatorPrecedenceLevelToConsider) {
+			String operator = tokenStream.readString(sortedOperators, TokenStream.NO_COMPLETIONS);
+			int precedence = Integer.MIN_VALUE;
+			if (operator == null) {
+				operator = tokenStream.readString(Collections.singletonList(OPERATOR_INSTANCE_OF), this::completeInstanceOfOperator);
+				if (operator != null) {
+					// Hack: The instanceof operator has the same precedence as "<"
+					precedence = registry.getPrecedence("<");
+				}
+			} else {
+				precedence = registry.getPrecedence(operator);
+			}
+
+			if (operator == null || precedence < minOperatorPrecedenceLevelToConsider) {
 				// Example: parsed "+" in "a*b + c" => only evaluate "a*b" and let outer expression parser evaluate sum of a*b and c
 				tokenStream.setPosition(posBeforeOperator);
 				return operators.isEmpty()
 						? Iterables.getOnlyElement(operands)
-						: new ExpressionParseResult(operands, operators, accumulatedResultInfo, tokenStream);
+						: new ExpressionParseResult(operands, operators, accumulatedResultInfo, tokenStream, registry);
 			}
 			log(LogLevel.SUCCESS, "detected binary operator '" + operator + "' at " + tokenStream);
 
-			OperatorResultProvider operatorResultProvider = parserToolbox.inject(OperatorResultProvider.class);
-			if (operator == BinaryOperator.INSTANCE_OF) {
-				ExpressionParseResult expressionParseResult = new ExpressionParseResult(operands, operators, accumulatedResultInfo, tokenStream);
+			if (OPERATOR_INSTANCE_OF.equals(operator)) {
+				ExpressionParseResult expressionParseResult = new ExpressionParseResult(operands, operators, accumulatedResultInfo, tokenStream, registry);
 				ClassParseResult classParseResult = ParseUtils.parseClass(tokenStream, parserToolbox);
 				Class<?> type = classParseResult.getType();
+				OperatorResultProvider operatorResultProvider = parserToolbox.inject(OperatorResultProvider.class);
 				ObjectInfo instanceOfInfo;
 				try {
 					instanceOfInfo = operatorResultProvider.getInstanceOfInfo(expressionParseResult.getObjectInfo(), type);
@@ -138,7 +141,6 @@ public class ExpressionParser extends AbstractParser<ObjectInfo, ObjectParseResu
 				operands.add(instanceOfParseResult);
 				continue;
 			}
-			operators.add(operator);
 
 			/*
 			 * We use an expression parser to parse the next operand. This can also be a compound expression,
@@ -153,10 +155,10 @@ public class ExpressionParser extends AbstractParser<ObjectInfo, ObjectParseResu
 			 * of higher or the same precedence. Example: Parsed first "=" in "a = b = c*d". Now use the
 			 * expression parser for evaluating "b = c*d" as second operand.
 			 */
-			Associativity associativity = operator.getAssociativity();
-			int operatorPrecedenceLevelForNextOperand = operator.getPrecedenceLevel() - (associativity == Associativity.LEFT_TO_RIGHT ? 1 : 0);
+			Associativity associativity = registry.getAssociativity(operator);
+			int operatorPrecedenceLevelForNextOperand = precedence + (associativity == Associativity.LEFT_TO_RIGHT ? 1 : 0);
 
-			if (considerOperatorResult && stopCircuitEvaluation(accumulatedResultInfo, operator)) {
+			if (considerOperatorResult && stopCircuitEvaluation(accumulatedResultInfo, operator, registry)) {
 				parserToolbox = parserToolbox.withEvaluationMode(EvaluationMode.MIXED);
 				considerOperatorResult = false;
 			}
@@ -166,8 +168,11 @@ public class ExpressionParser extends AbstractParser<ObjectInfo, ObjectParseResu
 			ObjectInfo nextOperandInfo = nextOperand.getObjectInfo();
 			operands.add(nextOperand);
 			try {
+				BinaryOperatorInfo operatorInfo = determineOperatorImplementation(accumulatedResultInfo, nextOperandInfo, operator, registry);
+				operators.add(operatorInfo);
+
 				// Check syntax even if result of operator is not considered because of short circuit evaluation
-				ObjectInfo operatorResult = applyOperator(operatorResultProvider, accumulatedResultInfo, nextOperandInfo, operator);
+				ObjectInfo operatorResult = applyOperator(objectInfoProvider, accumulatedResultInfo, nextOperandInfo, operatorInfo, registry);
 				if (considerOperatorResult) {
 					accumulatedResultInfo = operatorResult;
 				}
@@ -184,41 +189,185 @@ public class ExpressionParser extends AbstractParser<ObjectInfo, ObjectParseResu
 		}
 	}
 
-	private CodeCompletions completeOperator(CompletionInfo info) {
+	private CodeCompletions completeInstanceOfOperator(CompletionInfo info) {
 		int insertionBegin = getInsertionBegin(info);
 		int insertionEnd = getInsertionEnd(info);
 		String nameToComplete = getTextToComplete(info);
 
-		String instanceOfOperator = BinaryOperator.INSTANCE_OF.getOperator();
-		if (instanceOfOperator.startsWith(nameToComplete)) {
+		if (OPERATOR_INSTANCE_OF.startsWith(nameToComplete)) {
 			MatchRating matchRating = MatchRatings.create(StringMatch.PREFIX, TypeMatch.NONE, false);
-			CodeCompletion codeCompletion = CodeCompletionFactory.keywordCompletion(instanceOfOperator, insertionBegin, insertionEnd, matchRating);
+			CodeCompletion codeCompletion = CodeCompletionFactory.keywordCompletion(OPERATOR_INSTANCE_OF, insertionBegin, insertionEnd, matchRating);
 			return CodeCompletions.of(codeCompletion);
 		}
 		return CodeCompletions.NONE;
 	}
 
-	private static ObjectInfo applyOperator(OperatorResultProvider operatorResultProvider, ObjectInfo lhs, ObjectInfo rhs, BinaryOperator operator) throws OperatorException {
-		return OPERATOR_IMPLEMENTATIONS.get(operator).apply(operatorResultProvider, lhs, rhs);
+	private static BinaryOperatorInfo determineOperatorImplementation(ObjectInfo lhsOperandInfo, ObjectInfo rhsOperandInfo, String operator, BinaryOperatorRegistry registry) throws OperatorException {
+		/**
+		 * We use declared types rather than runtime types. This has the following consequences:
+		 *
+		 * (1) o1 + o2 leads to an error if o1 and o2 are declared as Object, but whose runtime types are Integer and Integer
+		 * (2) o1 == o2 can be evaluated if o1 and o2 are declared as Object, but whose runtime types are ArrayList and HashSet
+		 *
+		 * If we used runtime types instead, then for both the opposite would be the case. We consider getting an error for "o1 == o2"
+		 * worse than getting an error for "o1 + o2".
+		 */
+		Class<?> declaredLhsOperandType = lhsOperandInfo.getDeclaredType();
+		Class<?> declaredRhsOperandType = rhsOperandInfo.getDeclaredType();
+		return registry.getBestMatchingOperatorInfo(operator, declaredLhsOperandType, declaredRhsOperandType);
 	}
 
-	private static boolean stopCircuitEvaluation(ObjectInfo objectInfo, BinaryOperator operator) {
-		return operator == BinaryOperator.LOGICAL_AND	&& Boolean.FALSE.equals(objectInfo.getObject())
-			|| operator == BinaryOperator.LOGICAL_OR	&& Boolean.TRUE.equals(objectInfo.getObject());
+	private static ObjectInfo applyOperator(ObjectInfoProvider objectInfoProvider, ObjectInfo lhsOperandInfo, ObjectInfo rhsOperandInfo, BinaryOperatorInfo operatorInfo, BinaryOperatorRegistry registry) throws OperatorException {
+		BinaryOperatorMode operatorMode = operatorInfo.getOperatorMode();
+
+		String targetOperandSide = null;
+		ObjectInfo targetOperandInfo = null;
+		if (operatorMode.isWithAssignmentLeft()) {
+			targetOperandSide = "left";
+			targetOperandInfo = lhsOperandInfo;
+		} else if (operatorMode.isWithAssignmentRight()) {
+			targetOperandSide = "right";
+			targetOperandInfo = rhsOperandInfo;
+		}
+
+		ObjectInfo.ValueSetter targetOperandSetter = null;
+		if (targetOperandInfo != null) {
+			targetOperandSetter = targetOperandInfo.getValueSetter();
+			if (targetOperandSetter == null) {
+				throw new OperatorException("Operator \"" + operatorInfo.getOperator() + "\" cannot be applied because the " + targetOperandSide + " operand does not permit assignments");
+			}
+		}
+
+		Object lhsOperand = lhsOperandInfo.getObject();
+		Object rhsOperand = rhsOperandInfo.getObject();
+
+		Function<Object, NullableOptional<?>> shortCircuitImplementation = operatorInfo.getShortCircuitImplementation();
+		NullableOptional<?> shortCircuitValue = shortCircuitImplementation != null && lhsOperand != InfoProvider.INDETERMINATE_VALUE
+			? shortCircuitImplementation.apply(lhsOperand)
+			: NullableOptional.empty();
+		Object operatorResult;
+		if (shortCircuitValue.isPresent()) {
+			operatorResult = shortCircuitValue.get();
+		} else {
+			BiFunction<Object, Object, Object> operatorImplementation = operatorInfo.getImplementation();
+			try {
+				operatorResult = objectInfoProvider.isEvaluate() && lhsOperand != InfoProvider.INDETERMINATE_VALUE && rhsOperand != InfoProvider.INDETERMINATE_VALUE
+					? operatorImplementation.apply(lhsOperand, rhsOperand)
+					: InfoProvider.INDETERMINATE_VALUE;
+			} catch (RuntimeException e) {
+				throw new OperatorException("Error executing operator \"" + operatorInfo.getOperator() + "\": " + e.getMessage(), e);
+			}
+		}
+
+		BiFunction<Class<?>, Class<?>, Class<?>> resultTypeProvider = operatorInfo.getResultTypeProvider();
+
+		/*
+		 * The result type of the operator implementation, not of the whole operator.
+		 * For the assignment operator this is a difference:
+		 *   - result type: type of RHS
+		 *   - operator's result type: type of LHS
+		 */
+		Class<?> declaredLhsOperandType = lhsOperandInfo.getDeclaredType();
+		Class<?> declaredRhsOperandType = rhsOperandInfo.getDeclaredType();
+		Class<?> resultType = resultTypeProvider.apply(declaredLhsOperandType, declaredRhsOperandType);
+
+		final ObjectInfo resultInfo;
+		switch (operatorMode) {
+			case RETURN_RESULT: {
+				resultInfo = InfoProvider.createObjectInfo(operatorResult, resultType);
+				break;
+			}
+			case RETURN_RESULT_ASSIGN_RESULT_LEFT: {
+				// e.g. assignment operator: result type = RHS type, but operator result type = LHS type
+				if (operatorResult != InfoProvider.INDETERMINATE_VALUE && operatorResult != null) {
+					try {
+						operatorResult = ReflectionUtils.convertTo(operatorResult, declaredLhsOperandType, true);
+					} catch (ClassCastException e) {
+						throw new OperatorException("Instance of type '" + operatorResult.getClass().getName() + "' cannot be assigned to declared type '" + declaredLhsOperandType.getName() + "'");
+					}
+				}
+				resultInfo = InfoProvider.createObjectInfo(operatorResult, declaredLhsOperandType);
+				break;
+			}
+			case RETURN_RESULT_ASSIGN_RESULT_RIGHT: {
+				// analogy to assignment operator: operator result type = RHS type
+				if (operatorResult != InfoProvider.INDETERMINATE_VALUE && operatorResult != null) {
+					try {
+						operatorResult = ReflectionUtils.convertTo(operatorResult, declaredRhsOperandType, true);
+					} catch (ClassCastException e) {
+						throw new OperatorException("Instance of type '" + operatorResult.getClass().getName() + "' cannot be assigned to declared type '" + declaredRhsOperandType.getName() + "'");
+					}
+				}
+				resultInfo = InfoProvider.createObjectInfo(operatorResult, declaredRhsOperandType);
+				break;
+			}
+			case RETURN_LEFT_OPERAND_ASSIGN_RESULT_LEFT: {
+				resultInfo = InfoProvider.createObjectInfo(lhsOperand, declaredLhsOperandType);
+				break;
+			}
+			case RETURN_RIGHT_OPERAND_ASSIGN_RESULT_RIGHT: {
+				resultInfo = InfoProvider.createObjectInfo(rhsOperand, declaredRhsOperandType);
+				break;
+			}
+			default:
+				throw new IllegalStateException("Unsupported operator mode: " + operatorMode);
+		}
+
+		if (targetOperandInfo != null) {
+			ObjectInfo assignInfo = InfoProvider.createObjectInfo(operatorResult, resultType, targetOperandSetter);
+			Class<?> sourceType = objectInfoProvider.getType(assignInfo);
+
+			Class<?> declaredTargetType = targetOperandInfo.getDeclaredType();
+			TypeMatch typeMatch = MatchRatings.rateTypeMatch(declaredTargetType, sourceType);
+			if (typeMatch == TypeMatch.NONE) {
+				throw new OperatorException("Instance of type '" + sourceType.getName() + "' cannot be assigned to declared type '" + declaredTargetType.getName() + "'");
+			}
+
+			if (objectInfoProvider.isEvaluateWithSideEffects()) {
+				try {
+					targetOperandSetter.setObjectInfo(assignInfo);
+				} catch (IllegalArgumentException e) {
+					throw new OperatorException("Assignment failed: " + e.getMessage(), e);
+				}
+			}
+		}
+
+		return resultInfo;
 	}
 
-	@FunctionalInterface
-	private interface OperatorImplementation
-	{
-		ObjectInfo apply(OperatorResultProvider operatorResultProvider, ObjectInfo lhs, ObjectInfo rhs) throws OperatorException;
+	private static boolean stopCircuitEvaluation(ObjectInfo lhsOperandInfo, String operator, BinaryOperatorRegistry registry) throws InternalErrorException {
+		Object lhsOperand = lhsOperandInfo.getObject();
+		Boolean totalApplyShortCircuitEvaluation = null;
+		Collection<BinaryOperatorInfo> operatorInfos = registry.getOperatorInfos(operator);
+		for (BinaryOperatorInfo operatorInfo : operatorInfos) {
+			boolean applyShortCircuitEvaluation = isApplyShortCircuitEvaluation(lhsOperand, operatorInfo);
+			if (totalApplyShortCircuitEvaluation != null && applyShortCircuitEvaluation != totalApplyShortCircuitEvaluation) {
+				throw new InternalErrorException("Different implementations of operator '" + operatorInfo.getOperator() + "' dictate a different behavior regarding short circuit evaluation");
+			}
+			totalApplyShortCircuitEvaluation = applyShortCircuitEvaluation;
+		}
+		return Boolean.TRUE.equals(totalApplyShortCircuitEvaluation);
+	}
+
+	private static boolean isApplyShortCircuitEvaluation(Object lhsOperand, BinaryOperatorInfo operatorInfo) {
+		if (lhsOperand == InfoProvider.INDETERMINATE_VALUE) {
+			return false;
+		}
+		Function<Object, NullableOptional<?>> shortCircuitImplementation = operatorInfo.getShortCircuitImplementation();
+		if (shortCircuitImplementation == null) {
+			return false;
+		}
+		NullableOptional<?> shortCircuitResultValue = shortCircuitImplementation.apply(lhsOperand);
+		return shortCircuitResultValue.isPresent();
 	}
 
 	private static class ExpressionParseResult extends ObjectParseResult
 	{
 		private final List<ObjectParseResult>	operands;
-		private final List<BinaryOperator>		operators;
+		private final List<BinaryOperatorInfo>	operators;
+		private final BinaryOperatorRegistry	registry;
 
-		ExpressionParseResult(List<ObjectParseResult> operands, List<BinaryOperator> operators, ObjectInfo expressionInfo, TokenStream tokenStream) {
+		ExpressionParseResult(List<ObjectParseResult> operands, List<BinaryOperatorInfo> operators, ObjectInfo expressionInfo, TokenStream tokenStream, BinaryOperatorRegistry registry) {
 			super(expressionInfo, tokenStream);
 
 			Preconditions.checkArgument(operands.size() == operators.size() + 1);
@@ -235,6 +384,7 @@ public class ExpressionParser extends AbstractParser<ObjectInfo, ObjectParseResu
 
 			this.operands = operands;
 			this.operators = operators;
+			this.registry = registry;
 		}
 
 		@Override
@@ -242,14 +392,14 @@ public class ExpressionParser extends AbstractParser<ObjectInfo, ObjectParseResu
 			// evaluate from left to right
 			ObjectInfo accumulatedResultInfo = operands.get(0).evaluate(thisInfo, contextInfo, variables);
 			for (int i = 0; i < operators.size(); i++) {
-				BinaryOperator operator = operators.get(i);
-				if (stopCircuitEvaluation(accumulatedResultInfo, operator)) {
+				BinaryOperatorInfo operator = operators.get(i);
+				ObjectParseResult nextOperand = operands.get(i + 1);
+				if (isApplyShortCircuitEvaluation(accumulatedResultInfo.getObject(), operator)) {
 					return accumulatedResultInfo;
 				}
-				ObjectParseResult nextOperand = operands.get(i + 1);
 				ObjectInfo nextOperandInfo = nextOperand.evaluate(thisInfo, contextInfo, variables);
 				try {
-					accumulatedResultInfo = applyOperator(OperatorResultProvider.DYNAMIC_OPERATOR_RESULT_PROVIDER, accumulatedResultInfo, nextOperandInfo, operator);
+					accumulatedResultInfo = applyOperator(ObjectInfoProvider.DYNAMIC_OBJECT_INFO_PROVIDER, accumulatedResultInfo, nextOperandInfo, operator, registry);
 				} catch (OperatorException e) {
 					throw new ParseException(getExpression(), nextOperand.getPosition(), "Exception when evaluating operator '" + operator + "': " + e.getMessage(), e);
 				}

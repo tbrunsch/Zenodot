@@ -1,13 +1,13 @@
-package dd.kms.zenodot.impl.settings.operators;
+package dd.kms.zenodot.impl.settings.operators.unary;
 
 import com.google.common.collect.ArrayListMultimap;
 import com.google.common.collect.Multimap;
 import dd.kms.zenodot.api.common.ReflectionUtils;
 import dd.kms.zenodot.api.matching.TypeMatch;
 import dd.kms.zenodot.api.settings.operators.OperatorException;
-import dd.kms.zenodot.api.settings.operators.UnaryOperatorInfo;
-import dd.kms.zenodot.api.settings.operators.UnaryOperatorMode;
-import dd.kms.zenodot.api.settings.operators.UnaryOperatorRegistry;
+import dd.kms.zenodot.api.settings.operators.unary.UnaryOperatorInfo;
+import dd.kms.zenodot.api.settings.operators.unary.UnaryOperatorMode;
+import dd.kms.zenodot.api.settings.operators.unary.UnaryOperatorRegistry;
 import dd.kms.zenodot.framework.matching.MatchRatings;
 import dd.kms.zenodot.framework.wrappers.InfoProvider;
 
@@ -24,7 +24,7 @@ public class UnaryOperatorRegistryImpl implements UnaryOperatorRegistry
 		operatorInfos = ArrayListMultimap.create();
 	}
 
-	public UnaryOperatorRegistryImpl(UnaryOperatorRegistry  that) {
+	public UnaryOperatorRegistryImpl(UnaryOperatorRegistry that) {
 		operatorInfos = ArrayListMultimap.create();
 		Collection<String> operators = that.getOperators();
 		for (String operator : operators) {

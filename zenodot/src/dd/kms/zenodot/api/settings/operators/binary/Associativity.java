@@ -1,4 +1,4 @@
-package dd.kms.zenodot.framework.operators;
+package dd.kms.zenodot.api.settings.operators.binary;
 
 public enum Associativity
 {

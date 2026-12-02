@@ -9,15 +9,12 @@ import dd.kms.zenodot.api.result.CodeCompletion;
 import dd.kms.zenodot.framework.flowcontrol.CodeCompletionException;
 import dd.kms.zenodot.framework.flowcontrol.InternalErrorException;
 import dd.kms.zenodot.framework.flowcontrol.SyntaxException;
-import dd.kms.zenodot.framework.operators.BinaryOperator;
 import dd.kms.zenodot.framework.result.CodeCompletions;
 
 import javax.annotation.Nullable;
 import java.util.*;
-import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 /**
  * View on a given Java expression in form of a stream of tokens. The {@code TokenStream}
@@ -44,9 +41,6 @@ public class TokenStream
 	private static final Pattern			DOUBLE_LITERAL_PATTERN 			= Pattern.compile("^((([0-9]+(([eE][+-]?[0-9]+)?[dD]|[eE][+-]?[0-9]+[dD]?)|\\.[0-9]+([eE][+-]?[0-9]+)?[dD]?|[0-9]+\\.[0-9]*([eE][+-]?[0-9]+)?[dD]?))\\s*).*");
 	private static final Pattern			PACKAGE_NAME_PATTERN			= Pattern.compile("^((\\d*[A-Za-z][_A-Za-z0-9]*)\\s*).*");	// although uncommon, there exist packages starting with an upper-case letter
 	private static final Pattern			CLASS_NAME_PATTERN				= PACKAGE_NAME_PATTERN;										// although uncommon, there exist class names starting with a lower-case letter
-
-	// Binary operators, sorted from longest to shortest to ensure that, e.g., "==" is tested before "="
-	private static final List<String> 		BINARY_OPERATORS 				= getOperators(BinaryOperator.values(), BinaryOperator::getOperator);
 
 	private static final Map<Character, Character>	INTERPRETATION_OF_ESCAPED_CHARACTERS = ImmutableMap.<Character, Character>builder()
 		.put('t', '\t')
@@ -116,16 +110,6 @@ public class TokenStream
 		Pattern pattern = Pattern.compile(regexBuilder.toString());
 		CHARACTERS_TO_PATTERN.put(s, pattern);
 		return pattern;
-	}
-
-	/**
-	 * returns a {@link List} of operators, sorted according to their length (descending)
-	 */
-	private static <T> List<String> getOperators(T[] operatorValues, Function<T, String> operatorGetter) {
-		return Arrays.stream(operatorValues)
-			.map(operatorGetter)
-			.sorted(Comparator.comparingInt(String::length).reversed())
-			.collect(Collectors.toList());
 	}
 
 	private String unescapeCharacters(String s) throws SyntaxException {
@@ -433,12 +417,6 @@ public class TokenStream
 			}
 		}
 		return false;
-	}
-
-	@Nullable
-	public BinaryOperator readBinaryOperator(CompletionGenerator completionGenerator) throws SyntaxException, CodeCompletionException, InternalErrorException {
-		String operator = readString(BINARY_OPERATORS, completionGenerator);
-		return BinaryOperator.getValue(operator);
 	}
 
 	public String readRemainingWhitespaces(CompletionGenerator completionGenerator, String errorMessage) throws SyntaxException, CodeCompletionException {

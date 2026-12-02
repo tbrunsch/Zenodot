@@ -5,8 +5,10 @@ import dd.kms.zenodot.api.common.AccessModifier;
 import dd.kms.zenodot.api.debug.ParserLogger;
 import dd.kms.zenodot.api.settings.*;
 import dd.kms.zenodot.api.settings.extensions.ParserExtension;
-import dd.kms.zenodot.api.settings.operators.UnaryOperatorRegistry;
-import dd.kms.zenodot.impl.settings.operators.UnaryOperatorRegistryImpl;
+import dd.kms.zenodot.api.settings.operators.binary.BinaryOperatorRegistry;
+import dd.kms.zenodot.api.settings.operators.unary.UnaryOperatorRegistry;
+import dd.kms.zenodot.impl.settings.operators.binary.BinaryOperatorRegistryImpl;
+import dd.kms.zenodot.impl.settings.operators.unary.UnaryOperatorRegistryImpl;
 
 import javax.annotation.Nullable;
 import java.util.Collection;
@@ -22,10 +24,11 @@ class ParserSettingsImpl implements ParserSettings
 	private final EvaluationMode						evaluationMode;
 	private final boolean 								considerAllClassesForClassCompletions;
 	private final UnaryOperatorRegistry					unaryOperatorRegistry;
+	private final BinaryOperatorRegistry				binaryOperatorRegistry;
 	private final Map<String, ParserExtension>			parserExtensions;
 	private final ParserLogger 							logger;
 
-	ParserSettingsImpl(CompletionMode completionMode, Set<Class<?>> importedClasses, Set<String> importedPackages, AccessModifier minimumFieldAccessModifier, AccessModifier minimumMethodAccessModifier, EvaluationMode evaluationMode, boolean considerAllClassesForClassCompletions, UnaryOperatorRegistry unaryOperatorRegistry, Map<String, ParserExtension> parserExtensions, ParserLogger logger) {
+	ParserSettingsImpl(CompletionMode completionMode, Set<Class<?>> importedClasses, Set<String> importedPackages, AccessModifier minimumFieldAccessModifier, AccessModifier minimumMethodAccessModifier, EvaluationMode evaluationMode, boolean considerAllClassesForClassCompletions, UnaryOperatorRegistry unaryOperatorRegistry, BinaryOperatorRegistry binaryOperatorRegistry, Map<String, ParserExtension> parserExtensions, ParserLogger logger) {
 		this.completionMode = completionMode;
 		this.imports = new ImportsImpl(importedClasses, importedPackages);
 		this.minimumFieldAccessModifier = minimumFieldAccessModifier;
@@ -33,6 +36,7 @@ class ParserSettingsImpl implements ParserSettings
 		this.evaluationMode = evaluationMode;
 		this.considerAllClassesForClassCompletions = considerAllClassesForClassCompletions;
 		this.unaryOperatorRegistry = new UnaryOperatorRegistryImpl(unaryOperatorRegistry);
+		this.binaryOperatorRegistry = binaryOperatorRegistry;
 		this.parserExtensions = ImmutableMap.copyOf(parserExtensions);
 		this.logger = logger;
 	}
@@ -70,6 +74,11 @@ class ParserSettingsImpl implements ParserSettings
 	@Override
 	public UnaryOperatorRegistry getUnaryOperatorRegistry() {
 		return new UnaryOperatorRegistryImpl(unaryOperatorRegistry);
+	}
+
+	@Override
+	public BinaryOperatorRegistry getBinaryOperatorRegistry() {
+		return new BinaryOperatorRegistryImpl(binaryOperatorRegistry);
 	}
 
 	@Override

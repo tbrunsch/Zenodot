@@ -1,4 +1,6 @@
-package dd.kms.zenodot.api.settings.operators;
+package dd.kms.zenodot.api.settings.operators.unary;
+
+import dd.kms.zenodot.api.settings.operators.OperatorException;
 
 import java.util.Collection;
 import java.util.function.Function;
@@ -6,7 +8,7 @@ import java.util.function.Function;
 public interface UnaryOperatorRegistry
 {
 	static UnaryOperatorRegistry create() {
-		return new dd.kms.zenodot.impl.settings.operators.UnaryOperatorRegistryImpl();
+		return new dd.kms.zenodot.impl.settings.operators.unary.UnaryOperatorRegistryImpl();
 	}
 
 	static UnaryOperatorRegistry defaultRegistry() {

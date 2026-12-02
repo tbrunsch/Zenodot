@@ -1,4 +1,4 @@
-package dd.kms.zenodot.api.settings.operators;
+package dd.kms.zenodot.api.settings.operators.unary;
 
 import java.util.function.Function;
 

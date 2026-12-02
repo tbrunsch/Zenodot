@@ -6,7 +6,6 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 public class InfoProvider
@@ -17,10 +16,10 @@ public class InfoProvider
 
 	public static final ObjectInfo	NULL_LITERAL		= createObjectInfo(null, NO_TYPE);
 
-	public static List<ExecutableInfo> getAvailableExecutableInfos(Executable executable) {
+	public static ExecutableInfo getExecutableInfo(Executable executable) {
 		return executable.isVarArgs()
-			? Arrays.asList(new RegularExecutableInfo(executable), new VariadicExecutableInfo(executable))
-			: Arrays.asList(new RegularExecutableInfo(executable));
+			? new VariadicExecutableInfo(executable)
+			: new RegularExecutableInfo(executable);
 	}
 
 	public static ClassInfo createClassInfo(Class<?> clazz) {
@@ -61,7 +60,7 @@ public class InfoProvider
 		List<Method> methods = methodScanner.getMethods(type);
 		List<ExecutableInfo> executableInfos = new ArrayList<>(methods.size());
 		for (Method method : methods) {
-			executableInfos.addAll(getAvailableExecutableInfos(method));
+			executableInfos.add(getExecutableInfo(method));
 		}
 		return executableInfos;
 	}
@@ -70,7 +69,7 @@ public class InfoProvider
 		List<Constructor<?>> constructors = constructorScanner.getConstructors(type);
 		List<ExecutableInfo> executableInfos = new ArrayList<>(constructors.size());
 		for (Constructor<?> constructor : constructors) {
-			executableInfos.addAll(getAvailableExecutableInfos(constructor));
+			executableInfos.add(getExecutableInfo(constructor));
 		}
 		return executableInfos;
 	}
