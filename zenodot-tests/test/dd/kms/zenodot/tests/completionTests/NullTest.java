@@ -25,7 +25,7 @@ public class NullTest extends CompletionTest
 			.configurator(test -> test.createVariable("myNull", null, false));
 
 		testBuilder
-			.addTest("f(",				"myNull", "sNull")
+			.addTest("f(",				"sNull", "toString()")
 			.addTest("f((String) oN",	"oNull")
 			.addTest("sNull.le",		"length()");
 
