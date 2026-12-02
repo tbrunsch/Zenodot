@@ -1,11 +1,10 @@
 package dd.kms.zenodot.framework.wrappers;
 
 import dd.kms.zenodot.api.common.ReflectionUtils;
-import dd.kms.zenodot.api.matching.TypeMatch;
-import dd.kms.zenodot.framework.matching.MatchRatings;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Executable;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -33,38 +32,16 @@ public class VariadicExecutableInfo extends ExecutableInfo
 	}
 
 	@Override
-	Class<?> doGetExpectedArgumentType(int argIndex) {
+	List<Class<?>> doGetExpectedArgumentTypes(int argIndex) {
 		int lastIndex = getNumberOfArguments() - 1;
-		return argIndex < lastIndex
-				? member.getParameterTypes()[argIndex]
-				: member.getParameterTypes()[lastIndex].getComponentType();
-	}
-
-	@Override
-	TypeMatch doRateArgumentMatch(List<Class<?>> argumentTypes) {
-		if (argumentTypes.size() < getNumberOfArguments() - 1) {
-			return TypeMatch.NONE;
+		List<Class<?>> argumentTypes = new ArrayList<Class<?>>(2);
+		if (argIndex <= lastIndex) {
+			argumentTypes.add(member.getParameterTypes()[argIndex]);
 		}
-		TypeMatch worstArgumentClassMatchRating = TypeMatch.FULL;
-		for (int i = 0; i < argumentTypes.size(); i++) {
-			TypeMatch argumentClassMatchRating = doRateArgumentTypeMatch(i, argumentTypes.get(i));
-			worstArgumentClassMatchRating = MatchRatings.worstOf(worstArgumentClassMatchRating, argumentClassMatchRating);
+		if (argIndex >= lastIndex) {
+			argumentTypes.add(member.getParameterTypes()[lastIndex].getComponentType());
 		}
-		return worstArgumentClassMatchRating;
-	}
-
-	@Override
-	TypeMatch doRateArgumentTypeMatch(int argIndex, Class<?> argumentType) {
-		int lastArgIndex = getNumberOfArguments() - 1;
-		if (argIndex == lastArgIndex && argumentType == InfoProvider.NO_TYPE) {
-			/*
-			 * If the last argument in a variadic method is null, then the regular array type
-			 * (the one returned in RegularExecutableInfo) is assumed and not its component type.
-			 */
-			return TypeMatch.NONE;
-		}
-		Class<?> expectedArgumentType = getExpectedArgumentType(argIndex);
-		return MatchRatings.rateTypeMatch(expectedArgumentType, argumentType);
+		return argumentTypes;
 	}
 
 	@Override
@@ -83,15 +60,25 @@ public class VariadicExecutableInfo extends ExecutableInfo
 		}
 
 		// variadic arguments exist
+		Class<?> varArgClass = member.getParameterTypes()[variadicArgumentIndex];
+		if (realNumArguments == numArguments) {
+			// special case: 1 variadic parameter, which could either be of the declared parameter type (preferred) or its component type
+			Object variadicArgument = argumentInfos.get(variadicArgumentIndex).getObject();
+			if (varArgClass.isInstance(variadicArgument)) {
+				arguments[variadicArgumentIndex] = ReflectionUtils.convertTo(variadicArgument, varArgClass, false);
+				return arguments;
+			}
+			// it must be an instance of the component type -> fallthrough to the general handling of variadic parameters
+		}
+
 		int numVarArgs = realNumArguments - numArguments + 1;
-		Class<?> varArgComponentClass = member.getParameterTypes()[variadicArgumentIndex].getComponentType();
+		Class<?> varArgComponentClass = varArgClass.getComponentType();
 		Object varArgArray = Array.newInstance(varArgComponentClass, numVarArgs);
 		for (int i = 0; i < numVarArgs; i++) {
 			Object argument = argumentInfos.get(variadicArgumentIndex + i).getObject();
 			Array.set(varArgArray, i, ReflectionUtils.convertTo(argument, varArgComponentClass, false));
 		}
 		arguments[variadicArgumentIndex] = varArgArray;
-
 		return arguments;
 	}
 }

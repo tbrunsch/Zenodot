@@ -3,7 +3,6 @@ package dd.kms.zenodot.framework.wrappers;
 import com.google.common.base.Joiner;
 import dd.kms.zenodot.api.common.AccessDeniedException;
 import dd.kms.zenodot.api.common.ReflectionUtils;
-import dd.kms.zenodot.api.matching.TypeMatch;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
@@ -19,9 +18,7 @@ public abstract class ExecutableInfo extends MemberInfo<Executable>
 	}
 
 	abstract boolean doIsArgumentIndexValid(int argIndex);
-	abstract Class<?> doGetExpectedArgumentType(int argIndex);
-	abstract TypeMatch doRateArgumentMatch(List<Class<?>> argumentTypes);
-	abstract TypeMatch doRateArgumentTypeMatch(int argIndex, Class<?> argumentType);
+	abstract List<Class<?>> doGetExpectedArgumentTypes(int argIndex);
 	abstract Object[] doCreateArgumentArray(List<ObjectInfo> argumentInfos);
 
 	public Executable getExecutable() {
@@ -44,17 +41,8 @@ public abstract class ExecutableInfo extends MemberInfo<Executable>
 		return doIsArgumentIndexValid(argIndex);
 	}
 
-	public final Class<?> getExpectedArgumentType(int argIndex) {
-		return doGetExpectedArgumentType(argIndex);
-	}
-
-	// TODO: Do we still need this method?
-	public final TypeMatch rateArgumentMatch(List<Class<?>> argumentTypes) {
-		return doRateArgumentMatch(argumentTypes);
-	}
-
-	public final TypeMatch rateArgumentTypeMatch(int argIndex, Class<?> argumentType) {
-		return doRateArgumentTypeMatch(argIndex, argumentType);
+	public final List<Class<?>> getExpectedArgumentTypes(int argIndex) {
+		return doGetExpectedArgumentTypes(argIndex);
 	}
 
 	public final Object[] createArgumentArray(List<ObjectInfo> argumentInfos) {

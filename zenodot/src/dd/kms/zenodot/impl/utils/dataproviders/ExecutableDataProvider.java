@@ -145,20 +145,20 @@ public class ExecutableDataProvider
 	// assumes that each of the executables accepts an argument for index argIndex
 	private List<Class<?>> getExpectedArgumentTypes(List<ExecutableInfo> executables, int argIndex) {
 		return executables.stream()
-			.map(executable -> executable.getExpectedArgumentType(argIndex))
+			.flatMap(executable -> executable.getExpectedArgumentTypes(argIndex).stream())
 			.distinct()
 			.collect(Collectors.toList());
 	}
 
 	private boolean acceptsArgument(ExecutableInfo executable, int argIndex, ObjectInfo arg) {
-		Class<?> expectedArgType;
+		List<Class<?>> expectedArgTypes;
 		try {
-			expectedArgType = executable.getExpectedArgumentType(argIndex);
+			expectedArgTypes = executable.getExpectedArgumentTypes(argIndex);
 		} catch (IndexOutOfBoundsException e) {
 			return false;
 		}
 		Class<?> argType = parserToolbox.inject(ObjectInfoProvider.class).getType(arg);
-		return MatchRatings.isConvertibleTo(argType, expectedArgType);
+		return expectedArgTypes.stream().anyMatch(expectedArgType -> MatchRatings.isConvertibleTo(argType, expectedArgType));
 	}
 
 	public List<ExecutableInfo> getBestMatchingExecutables(List<ExecutableInfo> availableExecutableInfos, List<ObjectInfo> argumentInfos) {
