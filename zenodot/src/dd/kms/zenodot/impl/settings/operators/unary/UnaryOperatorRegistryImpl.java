@@ -64,16 +64,12 @@ public class UnaryOperatorRegistryImpl implements UnaryOperatorRegistry
 			}
 		}
 		if (bestTypeMatch == TypeMatch.NONE) {
-			if (operandType == InfoProvider.NO_TYPE) {
-				throw new OperatorException("Unary operator '" + operator + "' cannot be applied to null");
-			} else {
-				throw new OperatorException("Unary operator '" + operator + "' cannot be applied to instances of type '" + operandType.getSimpleName() + "'");
-			}
+			throw new OperatorException("Unary operator '" + operator + "' cannot be applied to " + InfoProvider.getTypeDescription(operandType));
 		}
 		if (bestMatchingOperatorInfos.size() > 1) {
 			Class<?> operandClass1 = bestMatchingOperatorInfos.get(0).getOperandClass();
 			Class<?> operandClass2 = bestMatchingOperatorInfos.get(1).getOperandClass();
-			throw new OperatorException("Unary operator '" + operator + "' is ambiguous for type '" + operandType.getSimpleName() + "': Implementations are available for '" + operandClass1.getSimpleName() + "' and '" + operandClass2.getSimpleName() + "'");
+			throw new OperatorException("Unary operator '" + operator + "' is ambiguous for type '" + InfoProvider.getTypeDescription(operandType) + "': Implementations are available for '" + InfoProvider.getTypeDescription(operandClass1) + "' and '" + InfoProvider.getTypeDescription(operandClass2) + "'");
 		}
 		if (bestMatchingOperatorInfos.isEmpty()) {
 			throw new IllegalStateException("Internal error: No best unary operator implementation found though there should be");

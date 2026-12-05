@@ -15,40 +15,66 @@ public class ReflectionUtils
 	/*
 	 * Type Conversions
 	 */
-	private static final Table<Class<?>, Class<?>, Function<Object, Object>>	PRIMITIVE_CONVERSIONS 			= HashBasedTable.create();
-	private static final Table<Class<?>, Class<?>, Function<Object, Object>>	PRIMITIVE_NARROWING_CONVERSIONS	= HashBasedTable.create();
+	private static final Table<Class<?>, Class<?>, Function<Object, Object>>	PRIMITIVE_CONVERSIONS 						= HashBasedTable.create();
+	private static final Table<Class<?>, Class<?>, Function<Object, Object>>	PRIMITIVE_CONVERSIONS_WITH_BOXING 			= HashBasedTable.create();
+	private static final Table<Class<?>, Class<?>, Function<Object, Object>>	PRIMITIVE_NARROWING_CONVERSIONS				= HashBasedTable.create();
+	private static final Table<Class<?>, Class<?>, Function<Object, Object>>	PRIMITIVE_NARROWING_CONVERSIONS_WITH_BOXING	= HashBasedTable.create();
 
-	private static <S, T> void addConversion(Class<S> sourceClass, Class<T> targetClass, Function<S, T> conversion) {
-		PRIMITIVE_CONVERSIONS.put(sourceClass, targetClass, value -> conversion.apply((S) value));
+	private static <S, T> void addConversion(Class<S> sourceClass, Class<T> targetClass, Function<S, T> conversion, boolean includesBoxing) {
+		(includesBoxing ? PRIMITIVE_CONVERSIONS_WITH_BOXING : PRIMITIVE_CONVERSIONS).put(sourceClass, targetClass, value -> conversion.apply((S) value));
 	}
 
-	private static <T, S> void addNarrowingConversion(Class<T> sourceClass, Class<S> targetClass, Function<T, S> narrowingConversion) {
-		PRIMITIVE_NARROWING_CONVERSIONS.put(sourceClass, targetClass, value -> narrowingConversion.apply((T) value));
+	private static <T, S> void addNarrowingConversion(Class<T> sourceClass, Class<S> targetClass, Function<T, S> narrowingConversion, boolean includesBoxing) {
+		(includesBoxing ? PRIMITIVE_NARROWING_CONVERSIONS_WITH_BOXING : PRIMITIVE_NARROWING_CONVERSIONS).put(sourceClass, targetClass, value -> narrowingConversion.apply((T) value));
 	}
 
 	private static <S> void addPrimitiveBoxedConversions(Class<S> primitiveClass, Class<S> boxedClass, Function<S, S> conversion) {
-		addConversion(primitiveClass, primitiveClass, 	conversion);
-		addConversion(primitiveClass, boxedClass,		conversion);
-		addConversion(boxedClass, primitiveClass, 		conversion);
-		addConversion(boxedClass, boxedClass, 			conversion);
+		addConversion(primitiveClass, primitiveClass, 	conversion, false);
+		addConversion(primitiveClass, boxedClass,		conversion, true);
+		addConversion(boxedClass, primitiveClass, 		conversion, true);
+		addConversion(boxedClass, boxedClass, 			conversion, true);
 	}
 
 	private static <S, T> void addConversions(Class<S> primitiveSourceClass, Class<T> primitiveTargetClass, Function<S, T> conversion, Function<T, S> narrowingConversion) {
 		Class<S> boxedSourceClass = Primitives.wrap(primitiveSourceClass);
 		Class<T> boxedTargetClass = Primitives.wrap(primitiveTargetClass);
-		addConversion(primitiveSourceClass, primitiveTargetClass, 	conversion);
-		addConversion(primitiveSourceClass, boxedTargetClass, 		conversion);
-		addConversion(boxedSourceClass, 	primitiveTargetClass, 	conversion);
-		addConversion(boxedSourceClass, 	boxedTargetClass, 		conversion);
-		addNarrowingConversion(primitiveTargetClass, 	primitiveSourceClass,	narrowingConversion);
-		addNarrowingConversion(boxedTargetClass, 		primitiveSourceClass,	narrowingConversion);
-		addNarrowingConversion(primitiveTargetClass, 	boxedSourceClass,		narrowingConversion);
-		addNarrowingConversion(boxedTargetClass, 		boxedSourceClass,		narrowingConversion);
+		addConversion(primitiveSourceClass, primitiveTargetClass, 	conversion, false);
+		addConversion(primitiveSourceClass, boxedTargetClass, 		conversion, true);
+		addConversion(boxedSourceClass, 	primitiveTargetClass, 	conversion, true);
+		addConversion(boxedSourceClass, 	boxedTargetClass, 		conversion, true);
+		addNarrowingConversion(primitiveTargetClass, 	primitiveSourceClass,	narrowingConversion, false);
+		addNarrowingConversion(boxedTargetClass, 		primitiveSourceClass,	narrowingConversion, true);
+		addNarrowingConversion(primitiveTargetClass, 	boxedSourceClass,		narrowingConversion, true);
+		addNarrowingConversion(boxedTargetClass, 		boxedSourceClass,		narrowingConversion, true);
 	}
 
-	public static boolean isPrimitiveConvertibleTo(Class<?> sourceClass, Class<?> targetClass, boolean allowNarrowing) {
-		return PRIMITIVE_CONVERSIONS.contains(sourceClass, targetClass)
-				|| (allowNarrowing && PRIMITIVE_NARROWING_CONVERSIONS.contains(sourceClass, targetClass));
+	public static boolean isPrimitiveConvertibleTo(Class<?> sourceClass, Class<?> targetClass, boolean allowNarrowing, boolean allowBoxing) {
+		if (sourceClass == InfoProvider.NO_TYPE || targetClass == InfoProvider.NO_TYPE) {
+			return false;
+		}
+		if (sourceClass == targetClass || Primitives.unwrap(sourceClass) == Primitives.unwrap(targetClass)) {
+			return true;
+		}
+		List<Table<Class<?>, Class<?>, Function<Object, Object>>> allowedConversions = getAllowedPrimitiveConversions(allowNarrowing, allowBoxing);
+		for (Table<Class<?>, Class<?>, Function<Object, Object>> allowedConversion : allowedConversions) {
+			if (allowedConversion.contains(sourceClass, targetClass)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	public static boolean isConvertibleTo(Class<?> sourceClass, Class<?> targetClass, boolean allowNarrowing, boolean allowBoxing) {
+		if (sourceClass == targetClass) {
+			return true;
+		}
+		boolean targetIsPrimitive = isPrimitive(targetClass);
+		if (sourceClass == InfoProvider.NO_TYPE) {
+			return !targetIsPrimitive;
+		}
+		return targetClass.isAssignableFrom(sourceClass)
+			|| targetClass.isAssignableFrom(Primitives.wrap(sourceClass))
+			|| isPrimitiveConvertibleTo(sourceClass, targetClass, allowNarrowing, allowBoxing);
 	}
 
 	public static boolean isPrimitive(Class<?> clazz) {
@@ -58,9 +84,9 @@ public class ReflectionUtils
 	public static Class<?> getCommonPrimitiveClass(Class<?> class1, Class<?> class2) {
 		Class<?> primitiveClass1 = getPrimitiveClass(class1);
 		Class<?> primitiveClass2 = getPrimitiveClass(class2);
-		if (ReflectionUtils.isPrimitiveConvertibleTo(primitiveClass1, primitiveClass2, false)) {
+		if (ReflectionUtils.isPrimitiveConvertibleTo(primitiveClass1, primitiveClass2, false, false)) {
 			return primitiveClass2;
-		} else if (ReflectionUtils.isPrimitiveConvertibleTo(primitiveClass2, primitiveClass1, false)) {
+		} else if (ReflectionUtils.isPrimitiveConvertibleTo(primitiveClass2, primitiveClass1, false, false)) {
 			return primitiveClass1;
 		} else {
 			throw new IllegalArgumentException("The classes '" + class1 + "' and '" + class2 + "' are not primitive convertible to each other");
@@ -68,7 +94,7 @@ public class ReflectionUtils
 	}
 
 	public static Class<?> getPrimitiveClass(Class<?> clazz) throws IllegalArgumentException {
-		if (clazz == null) {
+		if (clazz == InfoProvider.NO_TYPE) {
 			throw new IllegalArgumentException("null is not a primitive");
 		}
 		if (clazz.isPrimitive()) {
@@ -120,16 +146,36 @@ public class ReflectionUtils
 		if (targetClass.isInstance(value)) {
 			return targetClass.cast(value);
 		}
+
 		Class<?> sourceClass = value.getClass();
-		if (PRIMITIVE_CONVERSIONS.contains(sourceClass, targetClass)) {
-			Function<Object, Object> conversion = PRIMITIVE_CONVERSIONS.get(sourceClass, targetClass);
-			return (T) conversion.apply(value);
-		}
-		if (allowNarrowing && PRIMITIVE_NARROWING_CONVERSIONS.contains(sourceClass, targetClass)) {
-			Function<Object, Object> conversion = PRIMITIVE_NARROWING_CONVERSIONS.get(sourceClass, targetClass);
-			return (T) conversion.apply(value);
+		/*
+		 * In contrast to, e.g., overload resolution we must always allow boxing because primitive values arrive
+		 * boxed in this method. For overload resolution, we operate on types rather than values and can, therefore,
+		 * also express primitives.
+		 */
+		List<Table<Class<?>, Class<?>, Function<Object, Object>>> allowedConversions = getAllowedPrimitiveConversions(allowNarrowing, true);
+		for (Table<Class<?>, Class<?>, Function<Object, Object>> allowedConversion : allowedConversions) {
+			if (allowedConversion.contains(sourceClass, targetClass)) {
+				Function<Object, Object> conversion = allowedConversion.get(sourceClass, targetClass);
+				return (T) conversion.apply(value);
+			}
 		}
 		throw new ClassCastException("Cannot cast '" + sourceClass.getSimpleName() + "' to '" + targetClass + "'");
+	}
+
+	private static List<Table<Class<?>, Class<?>, Function<Object, Object>>> getAllowedPrimitiveConversions(boolean allowNarrowing, boolean allowBoxing) {
+		List<Table<Class<?>, Class<?>, Function<Object, Object>>> conversions = new ArrayList<>();
+		conversions.add(PRIMITIVE_CONVERSIONS);
+		if (allowNarrowing) {
+			conversions.add(PRIMITIVE_NARROWING_CONVERSIONS);
+		}
+		if (allowBoxing) {
+			conversions.add(PRIMITIVE_CONVERSIONS_WITH_BOXING);
+		}
+		if (allowNarrowing && allowBoxing) {
+			conversions.add(PRIMITIVE_NARROWING_CONVERSIONS_WITH_BOXING);
+		}
+		return conversions;
 	}
 
 	static {

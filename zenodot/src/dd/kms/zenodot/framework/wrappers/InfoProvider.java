@@ -74,6 +74,16 @@ public class InfoProvider
 		return executableInfos;
 	}
 
+	public static String getObjectDescription(Object object) {
+		return	object == null								? "NULL" :
+				object == InfoProvider.INDETERMINATE_VALUE	? "indeterminate value"
+															: object.toString();
+	}
+
+	public static String getTypeDescription(Class<?> clazz) {
+		return clazz == InfoProvider.NO_TYPE ? "null" : clazz.getSimpleName();
+	}
+
 	private static class IndeterminateValue
 	{
 		@Override

@@ -71,7 +71,7 @@ public class MatchRatings
 			return expectedClass.isPrimitive() ? TypeMatch.NONE : TypeMatch.INHERITANCE;
 		}
 
-		if (actualClass.equals(expectedClass)) {
+		if (actualClass == expectedClass) {
 			return TypeMatch.FULL;
 		}
 
@@ -80,7 +80,7 @@ public class MatchRatings
 		}
 
 		if (expectedClass.isPrimitive()) {
-			boolean primitiveConvertible = ReflectionUtils.isPrimitiveConvertibleTo(actualClass, expectedClass, false);
+			boolean primitiveConvertible = ReflectionUtils.isPrimitiveConvertibleTo(actualClass, expectedClass, false, false);
 			if (actualClass.isPrimitive()) {
 				return primitiveConvertible
 					? TypeMatch.WIDENING    // int -> double

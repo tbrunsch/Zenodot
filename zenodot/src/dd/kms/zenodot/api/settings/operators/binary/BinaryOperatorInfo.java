@@ -4,7 +4,6 @@ import dd.kms.zenodot.api.common.NullableOptional;
 
 import javax.annotation.Nullable;
 import java.util.function.BiFunction;
-import java.util.function.BiPredicate;
 import java.util.function.Function;
 
 public class BinaryOperatorInfo
@@ -14,12 +13,7 @@ public class BinaryOperatorInfo
 	private final Associativity								associativity;
 	private final Class<?>									lhsOperandType;
 	private final Class<?>									rhsOperandType;
-
-	/**
-	 * If {@code null}, then there is no additional restriction regarding the applicability to given operand types.
-	 */
-	@Nullable
-	private final BiPredicate<Class<?>, Class<?>>			applicableToOperandTypesPredicate;
+	private final BinaryOperatorOperandTypePreprocessor		operandTypePreprocessor;
 	private final BiFunction<Class<?>, Class<?>, Class<?>>	resultTypeProvider;
 	private final BinaryOperatorMode						operatorMode;
 	private final BiFunction<Object, Object, Object>		implementation;
@@ -33,7 +27,7 @@ public class BinaryOperatorInfo
 	/**
 	 * Use the {@link BinaryOperatorInfoBuilder} to create instances of this class.
 	 */
-	BinaryOperatorInfo(String operator, int precedence, Associativity associativity, Class<?> lhsOperandType, Class<?> rhsOperandType, @Nullable BiPredicate<Class<?>, Class<?>> applicableToOperandTypesPredicate, BiFunction<Class<?>, Class<?>, Class<?>> resultTypeProvider, BinaryOperatorMode operatorMode, BiFunction<Object, Object, Object> implementation, @Nullable Function<Object, NullableOptional<?>> shortCircuitImplementation) {
+	BinaryOperatorInfo(String operator, int precedence, Associativity associativity, Class<?> lhsOperandType, Class<?> rhsOperandType, BinaryOperatorOperandTypePreprocessor operandTypePreprocessor, BiFunction<Class<?>, Class<?>, Class<?>> resultTypeProvider, BinaryOperatorMode operatorMode, BiFunction<Object, Object, Object> implementation, @Nullable Function<Object, NullableOptional<?>> shortCircuitImplementation) {
 		if (shortCircuitImplementation != null && operatorMode == BinaryOperatorMode.RETURN_RIGHT_OPERAND_ASSIGN_RESULT_RIGHT) {
 			throw new IllegalArgumentException("Binary operators that support short circuit evaluation must not return the right operand");
 		}
@@ -42,7 +36,7 @@ public class BinaryOperatorInfo
 		this.associativity = associativity;
 		this.lhsOperandType = lhsOperandType;
 		this.rhsOperandType = rhsOperandType;
-		this.applicableToOperandTypesPredicate = applicableToOperandTypesPredicate;
+		this.operandTypePreprocessor = operandTypePreprocessor;
 		this.resultTypeProvider = resultTypeProvider;
 		this.operatorMode = operatorMode;
 		this.implementation = implementation;
@@ -69,9 +63,8 @@ public class BinaryOperatorInfo
 		return rhsOperandType;
 	}
 
-	public boolean isApplicableToOperandTypes(Class<?> actualLhsOperandType, Class<?> actualRhsOperandType) {
-		return applicableToOperandTypesPredicate == null
-			|| applicableToOperandTypesPredicate.test(actualLhsOperandType, actualRhsOperandType);
+	public BinaryOperatorOperandTypePreprocessor getOperandTypePreprocessor() {
+		return operandTypePreprocessor;
 	}
 
 	public BiFunction<Class<?>, Class<?>, Class<?>> getResultTypeProvider() {
@@ -89,5 +82,10 @@ public class BinaryOperatorInfo
 	@Nullable
 	public Function<Object, NullableOptional<?>> getShortCircuitImplementation() {
 		return shortCircuitImplementation;
+	}
+
+	@Override
+	public String toString() {
+		return lhsOperandType.getSimpleName() + " " + operator + " " + rhsOperandType.getSimpleName();
 	}
 }

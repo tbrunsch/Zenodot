@@ -40,4 +40,9 @@ public class UnaryOperatorInfo
 	public Function<Object, Object> getImplementation() {
 		return implementation;
 	}
+
+	@Override
+	public String toString() {
+		return operator + operandClass.getSimpleName();
+	}
 }

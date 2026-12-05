@@ -318,8 +318,7 @@ public class ExpressionParser extends AbstractParser<ObjectInfo, ObjectParseResu
 			Class<?> sourceType = objectInfoProvider.getType(assignInfo);
 
 			Class<?> declaredTargetType = targetOperandInfo.getDeclaredType();
-			TypeMatch typeMatch = MatchRatings.rateTypeMatch(declaredTargetType, sourceType);
-			if (typeMatch == TypeMatch.NONE) {
+			if (!ReflectionUtils.isConvertibleTo(sourceType, declaredTargetType, false, true)) {
 				throw new OperatorException("Instance of type '" + sourceType.getName() + "' cannot be assigned to declared type '" + declaredTargetType.getName() + "'");
 			}
 

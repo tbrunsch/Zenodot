@@ -288,8 +288,8 @@ public class OverloadResolver<T>
 	}
 
 	private int compareWideningCandidates(Class<?> parameterType1, Class<?> parameterType2) {
-		boolean parameter1MoreSpecific = ReflectionUtils.isPrimitiveConvertibleTo(parameterType1, parameterType2, false);
-		boolean parameter2MoreSpecific = ReflectionUtils.isPrimitiveConvertibleTo(parameterType2, parameterType1, false);
+		boolean parameter1MoreSpecific = ReflectionUtils.isPrimitiveConvertibleTo(parameterType1, parameterType2, false, false);
+		boolean parameter2MoreSpecific = ReflectionUtils.isPrimitiveConvertibleTo(parameterType2, parameterType1, false, false);
 		if (parameter1MoreSpecific) {
 			if (parameter2MoreSpecific) {
 				// this implies parameterType1 == parameterType2 and should have been checked before
