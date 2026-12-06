@@ -13,7 +13,7 @@ Zenodot is a Java library for parsing Java expressions. Notable features are:
 - [Target](#target)
 - [When not to use Zenodot](#when-not-to-use-zenodot)
 - [Example](#example)
-- [Features and Short Comings](#features-and-short-comings)
+- [Features and Shortcomings](#features-and-shortcomings)
   - [Code Completion](#code-completion)
   - [Dynamic Typing](#dynamic-typing)
   - [Lambdas](#lambdas)
