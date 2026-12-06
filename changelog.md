@@ -1,8 +1,11 @@
 # Changelog
 
-## v0.4.1
+## v0.5.0
 
-  - Fixed a bug when evaluating an operator in mixed typing mode when one of the operands could not be evaluated without side effect. 
+  - Fixed a bug when evaluating an operator in mixed typing mode when one of the operands could not be evaluated without side effect.
+  - Corrected method overload resolution mechanism
+  - Consequently implemented supported unary and binary operators for all types/type combinations
+  - Added support for operators `+=`, `-=`, `*=`, `/=`, `%=`, `<<=`, `>>=`, `>>>=`, `&=`, `^=`, and `|=`
 
 ## v0.4.0
 

@@ -77,7 +77,7 @@ Let us have a closer look at all steps:
   1. Define which expression to evaluate: In most cases, the expression will be given by the user. In this example we hard-coded it.
   1. Evaluate the expression in a certain context. This context describes within which instance we pretend to be when evaluating an expression. This is why the context is often referred to by `thisValue` in the API. If the context is the String "Zenodot", then the expressions "this.substring(4)" or simply "substring(4)" will return "dot" (cf. **ExpressionContextSample.java**). If the context was a list, then we would get a `ParseException` when evaluating this expression. Since the expression in the sample can be evaluated statically without any context, we specify the null literal as context. See [Evaluation Context](#evaluation-context) for details.
 
-# Features and Short Comings
+# Features and Shortcomings
 
 Instead of listing all things that work as expected we will highlight positive and negative points that deviate from the expectations of a regular Java parser.
 
@@ -202,7 +202,6 @@ Zenodot implements most but not all unary and binary operators. The following op
 
   - Postfix increment (`++`) and decrement (`--`)
   - ternary operator `? :`
-  - the operators `+=`, `-=`, `*=`, `/=`, `%=`, `<<=`, `>>=`, `>>>=`, `&=`, `^=`, and `|=`
 
 # Evaluation Context
 
