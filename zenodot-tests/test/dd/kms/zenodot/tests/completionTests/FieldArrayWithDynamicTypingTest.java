@@ -1,5 +1,6 @@
 package dd.kms.zenodot.tests.completionTests;
 
+import dd.kms.zenodot.api.ParseException;
 import dd.kms.zenodot.api.settings.EvaluationMode;
 import dd.kms.zenodot.tests.completionTests.framework.CompletionTest;
 import dd.kms.zenodot.tests.completionTests.framework.CompletionTestBuilder;
@@ -11,9 +12,9 @@ import org.junit.runners.Parameterized.Parameters;
 import java.util.Collection;
 
 @RunWith(Parameterized.class)
-public class FieldDotFieldTestWithDynamicTyping extends CompletionTest
+public class FieldArrayWithDynamicTypingTest extends CompletionTest
 {
-	public FieldDotFieldTestWithDynamicTyping(TestData testData) {
+	public FieldArrayWithDynamicTypingTest(TestData testData) {
 		super(testData);
 	}
 
@@ -24,36 +25,39 @@ public class FieldDotFieldTestWithDynamicTyping extends CompletionTest
 
 		testBuilder
 			.configurator(null)
-			.addTest("member.",		"x", "xyz")
-			.addTest("member.x",	"x", "xyz")
-			.addTest("member.xy",	"xyz", "x")
-			.addTest("member.xyz",	"xyz", "x")
-			.addInsertionTest("mem^.xyz",	'^', "member.xyz");
+			.addTestWithError("array[", ParseException.class);
 
 		testBuilder
 			.configurator(test -> test.evaluationMode(EvaluationMode.MIXED))
-			.addTest("member.",		"xy", "x", "xyz")
-			.addTest("member.x",	"x", "xy", "xyz")
-			.addTest("member.xy",	"xy", "xyz", "x")
-			.addTest("member.xyz",	"xyz", "xy", "x")
-			.addInsertionTest("mem^.xyz",	'^', "member.xyz");
+			.addTest("array[",		"i0", "i1", "i2")
+			.addTest("array[i0].",	"value")
+			.addTest("array[i1].",	"index")
+			.addInsertionTest("arr^[i1].", '^', "array[i1].");
+
+		testBuilder
+			.configurator(test -> test.evaluationMode(EvaluationMode.MIXED))
+			.addTestWithError("array[i2].",					ParseException.class)
+			.addTestWithError("array[array[i1].index].",	ParseException.class);
 
 		return testBuilder.build();
 	}
 
-	private static class BaseClass
+	private static class ElementClass0
 	{
-		private int x;
-		private int xyz;
+		private double value = 1.0;
 	}
 
-	private static class DescendantClass extends BaseClass
+	private static class ElementClass1
 	{
-		private int	xy;
+		private int index = 3;
 	}
 
 	private static class TestClass
 	{
-		private BaseClass member = new DescendantClass();
+		private int 	i0		= 0;
+		private int		i1		= 1;
+		private int 	i2		= 2;
+
+		private Object 	array	= new Object[] { new ElementClass0(), new ElementClass1() };
 	}
 }

@@ -11,9 +11,9 @@ import java.util.Collection;
 /* Auto generated unit test */
 
 @RunWith(Parameterized.class)
-public class MethodOverloadTestWidening extends EvaluationTest
+public class MethodOverloadWideningTest extends EvaluationTest
 {
-	public MethodOverloadTestWidening(TestData testData) {
+	public MethodOverloadWideningTest(TestData testData) {
 		super(testData);
 	}
 
