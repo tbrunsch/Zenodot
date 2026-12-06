@@ -87,7 +87,7 @@ public class UnaryPrefixOperatorParser extends AbstractParser<ObjectInfo, Object
 
 		Function<Object, Object> operatorImplementation = operatorInfo.getImplementation();
 		Object operand = operandInfo.getObject();
-		Object operatorResult = objectInfoProvider.isEvaluate() && operand != InfoProvider.INDETERMINATE_VALUE
+		Object operatorResult = operand != InfoProvider.INDETERMINATE_VALUE
 			? operatorImplementation.apply(operand)
 			: InfoProvider.INDETERMINATE_VALUE;
 		Class<?> operatorResultClass = operatorInfo.getResultClass();

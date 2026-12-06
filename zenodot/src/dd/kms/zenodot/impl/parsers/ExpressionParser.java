@@ -251,7 +251,7 @@ public class ExpressionParser extends AbstractParser<ObjectInfo, ObjectParseResu
 		} else {
 			BiFunction<Object, Object, Object> operatorImplementation = operatorInfo.getImplementation();
 			try {
-				operatorResult = objectInfoProvider.isEvaluate() && lhsOperand != InfoProvider.INDETERMINATE_VALUE && rhsOperand != InfoProvider.INDETERMINATE_VALUE
+				operatorResult = lhsOperand != InfoProvider.INDETERMINATE_VALUE && rhsOperand != InfoProvider.INDETERMINATE_VALUE
 					? operatorImplementation.apply(lhsOperand, rhsOperand)
 					: InfoProvider.INDETERMINATE_VALUE;
 			} catch (RuntimeException e) {
