@@ -1,5 +1,6 @@
 package dd.kms.zenodot.tests.evaluationTests;
 
+import dd.kms.zenodot.tests.common.ResettableTestClass;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
@@ -19,29 +20,37 @@ public class BinaryOperatorTestShortCircuitEvaluation extends EvaluationTest
 
 	@Parameters(name = "{0}")
 	public static Collection<Object> getTestData() {
-		Object testInstance = new TestClass();
-		return new EvaluationTestBuilder()
+		TestClass testInstance = new TestClass();
+		EvaluationTestBuilder testBuilder = new EvaluationTestBuilder();
+
+		testBuilder
 			.testInstance(testInstance)
-			.addTest("reset().get(d = 7.0).d",			7.0)
-			.addTest("reset().get(f = -1).f",			-1.f)
-			.addTest("reset().get(i = 13).i",			13)
-			.addTest("reset().get(d = f = i = -3).d",	-3.0)
-			.addTest("reset().get(d = f = i = -3).f",	-3.f)
-			.addTest("reset().get(d = f = i = -3).i",	-3)
-			.build();
+			.addTest("get(d = 7.0).d",			testInstance.get(testInstance.d = 7.0).d)
+			.addTest("get(f = -1).f",			testInstance.get(testInstance.f = -1).f)
+			.addTest("get(i = 13).i",			testInstance.get(testInstance.i = 13).i)
+			.addTest("get(d = f = i = -3).d",	testInstance.get(testInstance.d = testInstance.f = testInstance.i = -3).d)
+			.addTest("get(d = f = i = -3).f",	testInstance.get(testInstance.d = testInstance.f = testInstance.i = -3).f)
+			.addTest("get(d = f = i = -3).i",	testInstance.get(testInstance.d = testInstance.f = testInstance.i = -3).i);
+
+		testBuilder
+			.addTestWithError("getCounter(FALSE() && 5")
+			.addTestWithError("getCounter(TRUE() || 'X'")
+			.addTestWithError("getCounter(FALSE() && false");
+
+		return testBuilder.build();
 	}
 
-	private static class TestClass
+	private static class TestClass implements ResettableTestClass
 	{
 		private double 	d = 3.0;
 		private float 	f = 2.f;
 		private int		i = 5;
 
-		TestClass reset() {
+		@Override
+		public void reset() {
 			d = 3.0;
 			f = 2.f;
 			i = 5;
-			return this;
 		}
 
 		TestClass get(double dummy) {
