@@ -18,21 +18,28 @@ public class NullTest extends EvaluationTest
 
 	@Parameters(name = "{0}")
 	public static Collection<Object> getTestData() {
-		Object testInstance = new TestClass();
+		TestClass testInstance = new TestClass();
 		EvaluationTestBuilder testBuilder = new EvaluationTestBuilder()
 			.testInstance(testInstance)
 			.configurator(test -> test.createVariable("myNull", null, false));
 
 		testBuilder
-			.addTest("f(null)",				0)
-			.addTest("f(myNull)",			0)
-			.addTest("f(sNull)",			0)
-			.addTest("f((String) oNull)",	0)
-			.addTest("(String) null",		null);
+			.addTest("f(null)",				testInstance.f(null))
+			.addTest("f(myNull)",			testInstance.f(null))
+			.addTest("f(sNull)",			testInstance.f(testInstance.sNull))
+			.addTest("f((String) oNull)",	testInstance.f((String) testInstance.oNull))
+			.addTest("(String) null",		(String) null)
+			.addTest("sNull + sNull",		testInstance.sNull + testInstance.sNull)
+			.addTest("sNull + 0",			testInstance.sNull + 0)
+			.addTest("0 + sNull",			0 + testInstance.sNull)
+			.addTest("sNull + null",		testInstance.sNull + null)
+			.addTest("null + sNull",		null + testInstance.sNull);
 
 		testBuilder
 			.addTestWithError("f(oNull)")
 			.addTestWithError("null + 0")
+			.addTestWithError("null + null")
+			.addTestWithError("0 + null")
 			.addTestWithError("0 + iNull")
 			.addTestWithError("!null")
 			.addTestWithError("null.toString()")

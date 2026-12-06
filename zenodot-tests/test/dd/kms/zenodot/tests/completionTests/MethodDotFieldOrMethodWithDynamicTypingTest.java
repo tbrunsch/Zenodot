@@ -11,9 +11,9 @@ import org.junit.runners.Parameterized.Parameters;
 import java.util.Collection;
 
 @RunWith(Parameterized.class)
-public class MethodDotFieldOrMethodTestWithDynamicTyping extends CompletionTest
+public class MethodDotFieldOrMethodWithDynamicTypingTest extends CompletionTest
 {
-	public MethodDotFieldOrMethodTestWithDynamicTyping(TestData testData) {
+	public MethodDotFieldOrMethodWithDynamicTypingTest(TestData testData) {
 		super(testData);
 	}
 

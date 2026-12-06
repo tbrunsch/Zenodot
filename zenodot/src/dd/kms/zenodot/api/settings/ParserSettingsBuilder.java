@@ -4,6 +4,8 @@ import dd.kms.zenodot.api.common.AccessModifier;
 import dd.kms.zenodot.api.debug.ParserLogger;
 import dd.kms.zenodot.api.settings.extensions.ParserExtension;
 import dd.kms.zenodot.api.settings.extensions.ParserExtensionBuilder;
+import dd.kms.zenodot.api.settings.operators.binary.BinaryOperatorRegistry;
+import dd.kms.zenodot.api.settings.operators.unary.UnaryOperatorRegistry;
 
 import javax.annotation.Nullable;
 
@@ -69,6 +71,26 @@ public interface ParserSettingsBuilder
 	 * code completion "java.util.List" if this feature is enabled. Otherwise, that class will not be suggested.
 	 */
 	ParserSettingsBuilder considerAllClassesForClassCompletions(boolean considerAllClassesForClassCompletions);
+
+	/**
+	 * Sets a user-defined registry containing information about all available unary operators.
+	 */
+	ParserSettingsBuilder unaryOperatorRegistry(UnaryOperatorRegistry registry);
+
+	/**
+	 * @return The currently configured unary operator registry
+	 */
+	UnaryOperatorRegistry getUnaryOperatorRegistry();
+
+	/**
+	 * Sets a user-defined registry containing information about all available binary operators.
+	 */
+	ParserSettingsBuilder binaryOperatorRegistry(BinaryOperatorRegistry registry);
+
+	/**
+	 * @return The currently configured binary operator registry
+	 */
+	BinaryOperatorRegistry getBinaryOperatorRegistry();
 
 	/**
 	 * Updates the extension with the specified {@code extensionName}. If the specified {@code parserExtension} is

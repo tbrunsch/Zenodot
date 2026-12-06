@@ -3,6 +3,8 @@ package dd.kms.zenodot.api.settings;
 import dd.kms.zenodot.api.common.AccessModifier;
 import dd.kms.zenodot.api.debug.ParserLogger;
 import dd.kms.zenodot.api.settings.extensions.ParserExtension;
+import dd.kms.zenodot.api.settings.operators.binary.BinaryOperatorRegistry;
+import dd.kms.zenodot.api.settings.operators.unary.UnaryOperatorRegistry;
 
 import java.util.Collection;
 
@@ -19,6 +21,8 @@ public interface ParserSettings
 	AccessModifier getMinimumMethodAccessModifier();
 	EvaluationMode getEvaluationMode();
 	boolean isConsiderAllClassesForClassCompletions();
+	UnaryOperatorRegistry getUnaryOperatorRegistry();
+	BinaryOperatorRegistry getBinaryOperatorRegistry();
 	Collection<String> getParserExtensionNames();
 	/**
 	 * Returns the parser extension registered for the {@code extensionName}.

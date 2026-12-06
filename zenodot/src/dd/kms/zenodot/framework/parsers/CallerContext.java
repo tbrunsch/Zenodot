@@ -59,7 +59,7 @@ public class CallerContext
 	}
 
 	/**
-	 * Returns the value of the parameter with index {@code paramIndex}, casted to its expected
+	 * Returns the value of the parameter with index {@code paramIndex}, cast to its expected
 	 * type {@code paramType}.
 	 * @throws IllegalStateException if the parameter value is undetermined or not of the expected type
 	 * @throws IndexOutOfBoundsException if no parameter with the given index exists

@@ -1,10 +1,9 @@
 package dd.kms.zenodot.framework.wrappers;
 
 import dd.kms.zenodot.api.common.ReflectionUtils;
-import dd.kms.zenodot.api.matching.TypeMatch;
-import dd.kms.zenodot.framework.matching.MatchRatings;
 
 import java.lang.reflect.Executable;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -25,29 +24,16 @@ public class RegularExecutableInfo extends ExecutableInfo
 	}
 
 	@Override
-	Class<?> doGetExpectedArgumentType(int argIndex) {
-		if (argIndex >= getNumberOfArguments()) {
-			throw new IndexOutOfBoundsException("Argument index " + argIndex + " is not in the range [0, " + getNumberOfArguments() + ")");
+	List<Class<?>> doGetExpectedArgumentTypes(int argIndex) {
+		return Collections.singletonList(getExpectedArgumentType(argIndex));
+	}
+
+	private Class<?> getExpectedArgumentType(int argIndex) {
+		int lastIndex = getNumberOfArguments() - 1;
+		if (argIndex > lastIndex) {
+			throw new IndexOutOfBoundsException("Argument index " + argIndex + " is not in the range [0, " + lastIndex + "]");
 		}
 		return member.getParameterTypes()[argIndex];
-	}
-
-	@Override
-	TypeMatch doRateArgumentMatch(List<Class<?>> argumentTypes) {
-		if (argumentTypes.size() != getNumberOfArguments()) {
-			return TypeMatch.NONE;
-		}
-		TypeMatch worstArgumentClassMatchRating = TypeMatch.FULL;
-		for (int i = 0; i < argumentTypes.size(); i++) {
-			TypeMatch argumentClassMatchRating = rateArgumentTypeMatch(i, argumentTypes.get(i));
-			worstArgumentClassMatchRating = MatchRatings.worstOf(worstArgumentClassMatchRating, argumentClassMatchRating);
-		}
-		return worstArgumentClassMatchRating;
-	}
-
-	private TypeMatch rateArgumentTypeMatch(int argIndex, Class<?> argumentType) {
-		Class<?> expectedArgumentType = getExpectedArgumentType(argIndex);
-		return MatchRatings.rateTypeMatch(expectedArgumentType, argumentType);
 	}
 
 	@Override
@@ -56,11 +42,11 @@ public class RegularExecutableInfo extends ExecutableInfo
 		if (argumentInfos.size() != numArguments) {
 			throw new IllegalArgumentException("Expected " + numArguments + " arguments, but number is " + argumentInfos.size());
 		}
-
 		Object[] arguments = new Object[numArguments];
 		for (int i = 0; i < numArguments; i++) {
 			Object argument = argumentInfos.get(i).getObject();
-			arguments[i] = ReflectionUtils.convertTo(argument, getExpectedArgumentType(i), false);
+			Class<?> expectedArgumentType = getExpectedArgumentType(i);
+			arguments[i] = ReflectionUtils.convertTo(argument, expectedArgumentType, false);
 		}
 		return arguments;
 	}

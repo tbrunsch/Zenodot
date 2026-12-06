@@ -2,7 +2,6 @@ package dd.kms.zenodot.impl.common;
 
 import com.google.common.collect.ArrayListMultimap;
 import com.google.common.collect.Multimap;
-import dd.kms.zenodot.api.common.AccessDeniedException;
 import dd.kms.zenodot.api.common.FieldScanner;
 import dd.kms.zenodot.api.common.GeneralizedField;
 import dd.kms.zenodot.api.common.ReflectionUtils;

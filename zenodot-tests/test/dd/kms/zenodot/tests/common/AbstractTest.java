@@ -33,6 +33,12 @@ public class AbstractTest<T extends AbstractTest<?>>
 		this.testInstance = testInstance;
 	}
 
+	protected void resetTestInstance() {
+		if (testInstance instanceof ResettableTestClass) {
+			((ResettableTestClass) testInstance).reset();
+		}
+	}
+
 	public ParserSettingsBuilder getSettingsBuilder() {
 		return settingsBuilder;
 	}

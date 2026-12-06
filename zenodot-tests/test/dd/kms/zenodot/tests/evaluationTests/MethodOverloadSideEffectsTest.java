@@ -10,9 +10,9 @@ import org.junit.runners.Parameterized.Parameters;
 import java.util.Collection;
 
 @RunWith(Parameterized.class)
-public class MethodOverloadTestSideEffects extends EvaluationTest
+public class MethodOverloadSideEffectsTest extends EvaluationTest
 {
-	public MethodOverloadTestSideEffects(TestData testData) {
+	public MethodOverloadSideEffectsTest(TestData testData) {
 		super(testData);
 
 		/*

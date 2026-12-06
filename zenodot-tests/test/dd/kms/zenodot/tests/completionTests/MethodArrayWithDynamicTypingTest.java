@@ -13,9 +13,9 @@ import java.util.Collection;
 import java.util.stream.IntStream;
 
 @RunWith(Parameterized.class)
-public class MethodArrayTestWithDynamicTyping extends CompletionTest
+public class MethodArrayWithDynamicTypingTest extends CompletionTest
 {
-	public MethodArrayTestWithDynamicTyping(TestData testData) {
+	public MethodArrayWithDynamicTypingTest(TestData testData) {
 		super(testData);
 	}
 

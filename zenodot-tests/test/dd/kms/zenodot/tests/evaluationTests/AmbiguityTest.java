@@ -27,6 +27,7 @@ public class AmbiguityTest extends EvaluationTest
 			.configurator(null)
 			.addTest("get(c)",	testInstance.get(testInstance.c))
 			.addTest("get(b)",	testInstance.get(testInstance.b))
+			.addTest("get(s)",	testInstance.get(testInstance.s))
 			.addTest("get(i)",	testInstance.get(testInstance.i))
 			.addTest("get(l)",	testInstance.get(testInstance.l))
 			.addTest("get(o1)",	testInstance.get(testInstance.o1))
@@ -36,10 +37,6 @@ public class AmbiguityTest extends EvaluationTest
 			.configurator(test -> test.evaluationMode(EvaluationMode.MIXED))
 			.addTest("get(o1)", testInstance.get(testInstance.o1))
 			.addTest("get(o2)", testInstance.get((Float) testInstance.o2));
-
-		testBuilder
-			.configurator(null)
-			.addTestWithError("get(s)");
 
 		return testBuilder.build();
 	}

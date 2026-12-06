@@ -39,9 +39,7 @@ public class ObjectInfo
 	@Override
 	public String toString() {
 		StringBuilder builder = new StringBuilder();
-		String objectString =	object == null								? "NULL" :
-								object == InfoProvider.INDETERMINATE_VALUE	? "indeterminate value"
-																			: object.toString();
+		String objectString = InfoProvider.getObjectDescription(object);
 		builder.append(objectString);
 		if (declaredType != InfoProvider.NO_TYPE) {
 			String typeString =	declaredType.toString();

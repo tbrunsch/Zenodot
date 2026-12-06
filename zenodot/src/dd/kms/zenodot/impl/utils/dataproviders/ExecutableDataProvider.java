@@ -22,6 +22,7 @@ import dd.kms.zenodot.framework.utils.ParseUtils;
 import dd.kms.zenodot.framework.utils.ParserToolbox;
 import dd.kms.zenodot.framework.wrappers.ExecutableInfo;
 import dd.kms.zenodot.framework.wrappers.ObjectInfo;
+import dd.kms.zenodot.impl.overloadresolution.OverloadResolver;
 import dd.kms.zenodot.impl.result.codecompletions.CodeCompletionFactory;
 
 import java.lang.reflect.Executable;
@@ -34,13 +35,6 @@ import java.util.stream.IntStream;
  */
 public class ExecutableDataProvider
 {
-	// defines a priority when determining which overloaded executable (method/constructor) to call
-	private static final List<List<TypeMatch>>	ALLOWED_EXECUTABLE_RATINGS_BY_PHASE = Arrays.asList(
-		Arrays.asList(TypeMatch.FULL),
-		Arrays.asList(TypeMatch.INHERITANCE, TypeMatch.PRIMITIVE_CONVERSION),
-		Arrays.asList(TypeMatch.BOXED, TypeMatch.BOXED_AND_CONVERSION, TypeMatch.BOXED_AND_INHERITANCE)
-	);
-
 	private final ParserToolbox parserToolbox;
 
 	public ExecutableDataProvider(ParserToolbox parserToolbox) {
@@ -82,7 +76,7 @@ public class ExecutableDataProvider
 					 * Scenario: method(XYZ for X != ')' and a method without arguments
 					 *
 					 * If XYZ is empty and contains the caret, then we simply return
-					 * no suggestions. Otherwise we throw a parse exception.
+					 * no suggestions. Otherwise, we throw a parse exception.
 					 */
 					tokenStream.readRemainingWhitespaces(TokenStream.NO_COMPLETIONS, "No further arguments expected");
 					throw new SyntaxException("Missing ')'");
@@ -151,51 +145,36 @@ public class ExecutableDataProvider
 	// assumes that each of the executables accepts an argument for index argIndex
 	private List<Class<?>> getExpectedArgumentTypes(List<ExecutableInfo> executables, int argIndex) {
 		return executables.stream()
-			.map(executable -> executable.getExpectedArgumentType(argIndex))
+			.flatMap(executable -> executable.getExpectedArgumentTypes(argIndex).stream())
 			.distinct()
 			.collect(Collectors.toList());
 	}
 
 	private boolean acceptsArgument(ExecutableInfo executable, int argIndex, ObjectInfo arg) {
-		Class<?> expectedArgType;
+		List<Class<?>> expectedArgTypes;
 		try {
-			expectedArgType = executable.getExpectedArgumentType(argIndex);
+			expectedArgTypes = executable.getExpectedArgumentTypes(argIndex);
 		} catch (IndexOutOfBoundsException e) {
 			return false;
 		}
 		Class<?> argType = parserToolbox.inject(ObjectInfoProvider.class).getType(arg);
-		return MatchRatings.isConvertibleTo(argType, expectedArgType);
+		return expectedArgTypes.stream().anyMatch(expectedArgType -> MatchRatings.isConvertibleTo(argType, expectedArgType));
 	}
 
 	public List<ExecutableInfo> getBestMatchingExecutables(List<ExecutableInfo> availableExecutableInfos, List<ObjectInfo> argumentInfos) {
 		ObjectInfoProvider objectInfoProvider = parserToolbox.inject(ObjectInfoProvider.class);
-		List<Class<?>> argumentTypes = argumentInfos.stream().map(objectInfoProvider::getType).collect(Collectors.toList());
-		Map<ExecutableInfo, TypeMatch> ratedExecutableInfos = availableExecutableInfos.stream()
-			.collect(Collectors.toMap(
-				executableInfo -> executableInfo,
-				executableInfo -> executableInfo.rateArgumentMatch(argumentTypes)
-			));
-
-		for (boolean allowVariadicExecutables : Arrays.asList(false, true)) {
-			for (List<TypeMatch> allowedRatings : ALLOWED_EXECUTABLE_RATINGS_BY_PHASE) {
-				List<ExecutableInfo> executableInfos = filterExecutableInfos(ratedExecutableInfos, allowedRatings, allowVariadicExecutables);
-				if (!executableInfos.isEmpty()) {
-					return executableInfos;
-				}
+		Class<?>[] argumentTypes = argumentInfos.stream().map(objectInfoProvider::getType).toArray(Class<?>[]::new);
+		OverloadResolver<ExecutableInfo> overloadResolver = new OverloadResolver<>(argumentTypes);
+		for (ExecutableInfo availableExecutableInfo : availableExecutableInfos) {
+			Executable executable = availableExecutableInfo.getExecutable();
+			Class<?>[] parameterTypes = executable.getParameterTypes();
+			if (availableExecutableInfo.isVariadic()) {
+				overloadResolver.registerVariadicOverload(availableExecutableInfo, parameterTypes);
+			} else {
+				overloadResolver.registerRegularOverload(availableExecutableInfo, parameterTypes);
 			}
 		}
-		return Collections.emptyList();
-	}
-
-	private static List<ExecutableInfo> filterExecutableInfos(Map<ExecutableInfo, TypeMatch> ratedExecutableInfos, List<TypeMatch> allowedRatings, boolean allowVariadicExecutables) {
-		List<ExecutableInfo> filteredExecutableInfos = new ArrayList<>();
-		for (ExecutableInfo executableInfo : ratedExecutableInfos.keySet()) {
-			TypeMatch rating = ratedExecutableInfos.get(executableInfo);
-			if (allowedRatings.contains(rating) && (allowVariadicExecutables || !executableInfo.isVariadic())) {
-				filteredExecutableInfos.add(executableInfo);
-			}
-		}
-		return filteredExecutableInfos;
+		return overloadResolver.getBestMatchingOverloads();
 	}
 
 	public ExecutableArgumentInfo createExecutableArgumentInfo(List<ExecutableInfo> executableInfos, List<ObjectInfo> argumentInfos) {

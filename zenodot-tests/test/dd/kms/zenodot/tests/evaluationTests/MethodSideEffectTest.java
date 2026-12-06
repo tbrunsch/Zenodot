@@ -1,4 +1,4 @@
-package dd.kms.zenodot.tests.completionTests;
+package dd.kms.zenodot.tests.evaluationTests;
 
 import dd.kms.zenodot.api.ParseException;
 import dd.kms.zenodot.api.Parsers;
@@ -13,11 +13,11 @@ import org.junit.runners.Parameterized;
 import org.junit.runners.Parameterized.Parameters;
 
 @RunWith(Parameterized.class)
-public class MethodTestSideEffect
+public class MethodSideEffectTest
 {
-	private final EvaluationMode evaluationMode;
+	private final EvaluationMode	evaluationMode;
 
-	public MethodTestSideEffect(EvaluationMode evaluationMode) {
+	public MethodSideEffectTest(EvaluationMode evaluationMode) {
 		this.evaluationMode = evaluationMode;
 	}
 
@@ -27,17 +27,16 @@ public class MethodTestSideEffect
 	}
 
 	@Test
-	public void testMethodSideEffect() {
+	public void testSideEffect() {
 		TestClass testInstance = new TestClass();
 		String expression = "f(g(), s)";
-		int caretPosition = expression.length();
 		ParserSettings parserSettings = ParserSettingsBuilder.create()
 			.minimumMethodAccessModifier(AccessModifier.PACKAGE_PRIVATE)
 			.evaluationMode(evaluationMode)
 			.build();
 		boolean encounteredParseException = false;
 		try {
-			Parsers.createExpressionParser(parserSettings).getCompletions(expression, caretPosition, testInstance);
+			Parsers.createExpressionParser(parserSettings).evaluate(expression, testInstance);
 			Assert.fail("Expected ParseException");
 		} catch (ParseException ignored) {
 			encounteredParseException = true;

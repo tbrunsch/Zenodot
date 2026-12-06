@@ -1,6 +1,7 @@
 package dd.kms.zenodot.tests.evaluationTests;
 
 import dd.kms.zenodot.api.settings.EvaluationMode;
+import dd.kms.zenodot.tests.common.ResettableTestClass;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
@@ -19,28 +20,30 @@ public class UnaryOperatorTest extends EvaluationTest
 
 	@Parameters(name = "{0}")
 	public static Collection<Object> getTestData() {
-		Object testInstance = new TestClass();
+		TestClass testInstance = new TestClass();
 		EvaluationTestBuilder testBuilder = new EvaluationTestBuilder().testInstance(testInstance);
 
 		testBuilder
-			.addTest("++reset().b",			(byte) 14)
-			.addTest("reset().get(++b).b",	(byte) 14)
-			.addTest("++reset().i",			-20)
-			.addTest("reset().get(++i).i",	-20)
-			.addTest("--reset().b",			(byte) 12)
-			.addTest("reset().get(--b).b",	(byte) 12)
-			.addTest("--reset().i",			-22)
-			.addTest("reset().get(--i).i",	-22)
-			.addTest("+reset().b",			13)
-			.addTest("+reset().i",			-21)
-			.addTest("+reset().f",			2.5f)
-			.addTest("-reset().b",			-13)
-			.addTest("-reset().i",			21)
-			.addTest("-reset().f",			-2.5f)
-			.addTest("!false",				true)
-			.addTest("!true",				false)
-			.addTest("!(false || true)",	false)
-			.addTest("!(true && false)",	true)
+			.addTest("++b",					++testInstance.b)
+			.addTest("get(++b).b",			testInstance.get(++testInstance.b).b)
+			.addTest("++i",					++testInstance.i)
+			.addTest("get(++i).i",			testInstance.get(++testInstance.i).i)
+			.addTest("--b",					--testInstance.b)
+			.addTest("get(--b).b",			testInstance.get(--testInstance.b).b)
+			.addTest("--i",					--testInstance.i)
+			.addTest("get(--i).i",			testInstance.get(--testInstance.i).i)
+			.addTest("++f",					++testInstance.f)
+			.addTest("--f",					--testInstance.f)
+			.addTest("+b",					+testInstance.b)
+			.addTest("+i",					+testInstance.i)
+			.addTest("+f",					+testInstance.f)
+			.addTest("-b",					-testInstance.b)
+			.addTest("-i",					-testInstance.i)
+			.addTest("-f",					-testInstance.f)
+			.addTest("!false",				!false)
+			.addTest("!true",				!true)
+			.addTest("!(false || true)",	!(false || true))
+			.addTest("!(true && false)",	!(true && false))
 			.addTest("~12345", 				~12345);
 
 		testBuilder
@@ -48,10 +51,8 @@ public class UnaryOperatorTest extends EvaluationTest
 			.addTest("-\"1234567\".length()",		-"1234567".length());
 
 		testBuilder
-			.addTestWithError("++f")
 			.addTestWithError("++j")
 			.addTestWithError("++s")
-			.addTestWithError("--f")
 			.addTestWithError("--j")
 			.addTestWithError("--s")
 			.addTestWithError("+s")
@@ -63,7 +64,7 @@ public class UnaryOperatorTest extends EvaluationTest
 		return testBuilder.build();
 	}
 
-	private static class TestClass
+	private static class TestClass implements ResettableTestClass
 	{
 		private byte b = 13;
 		private int	i = -21;
@@ -71,11 +72,11 @@ public class UnaryOperatorTest extends EvaluationTest
 		private final String s = "Test";
 		private final int j = 123;
 
-		TestClass reset() {
+		@Override
+		public void reset() {
 			b = 13;
 			i = -21;
 			f = 2.5f;
-			return this;
 		}
 
 		TestClass get(int dummy) { return this; }
