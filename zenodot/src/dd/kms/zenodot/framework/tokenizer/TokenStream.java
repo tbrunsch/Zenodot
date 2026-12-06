@@ -4,6 +4,7 @@ import com.google.common.base.Joiner;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import dd.kms.zenodot.api.common.Nullable;
 import dd.kms.zenodot.api.common.RegexUtils;
 import dd.kms.zenodot.api.result.CodeCompletion;
 import dd.kms.zenodot.framework.flowcontrol.CodeCompletionException;
@@ -11,7 +12,6 @@ import dd.kms.zenodot.framework.flowcontrol.InternalErrorException;
 import dd.kms.zenodot.framework.flowcontrol.SyntaxException;
 import dd.kms.zenodot.framework.result.CodeCompletions;
 
-import javax.annotation.Nullable;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;

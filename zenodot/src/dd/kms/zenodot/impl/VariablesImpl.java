@@ -2,16 +2,17 @@ package dd.kms.zenodot.impl;
 
 import com.google.common.base.Preconditions;
 import dd.kms.zenodot.api.Variables;
+import dd.kms.zenodot.api.common.Nullable;
 import dd.kms.zenodot.framework.flowcontrol.InternalErrorException;
 import dd.kms.zenodot.framework.wrappers.InfoProvider;
 import dd.kms.zenodot.framework.wrappers.ObjectInfo;
 
-import javax.annotation.Nullable;
 import java.util.*;
 
 public class VariablesImpl implements Variables
 {
-	private final @Nullable VariablesImpl	parentScope;
+	@Nullable
+	private final VariablesImpl				parentScope;
 
 	private final Map<String, ObjectInfo>	variables	= new HashMap<>();
 

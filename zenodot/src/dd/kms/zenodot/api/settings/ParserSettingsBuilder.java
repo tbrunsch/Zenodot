@@ -1,13 +1,12 @@
 package dd.kms.zenodot.api.settings;
 
 import dd.kms.zenodot.api.common.AccessModifier;
+import dd.kms.zenodot.api.common.Nullable;
 import dd.kms.zenodot.api.debug.ParserLogger;
 import dd.kms.zenodot.api.settings.extensions.ParserExtension;
 import dd.kms.zenodot.api.settings.extensions.ParserExtensionBuilder;
 import dd.kms.zenodot.api.settings.operators.binary.BinaryOperatorRegistry;
 import dd.kms.zenodot.api.settings.operators.unary.UnaryOperatorRegistry;
-
-import javax.annotation.Nullable;
 
 /**
  * Builder for {@link ParserSettings}<br>

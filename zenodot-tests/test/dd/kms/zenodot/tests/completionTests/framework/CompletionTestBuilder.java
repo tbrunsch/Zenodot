@@ -1,17 +1,18 @@
 package dd.kms.zenodot.tests.completionTests.framework;
 
 import com.google.common.collect.ImmutableList;
+import dd.kms.zenodot.api.common.Nullable;
 import dd.kms.zenodot.tests.common.AbstractTest;
 
-import javax.annotation.Nullable;
 import java.util.List;
 
 public class CompletionTestBuilder
 {
 	private final ImmutableList.Builder<Object>	testDataBuilder	= ImmutableList.builder();
 
-	private Object						testInstance;
-	private @Nullable TestConfigurator	testConfigurator;
+	private Object				testInstance;
+	@Nullable
+	private TestConfigurator	testConfigurator;
 
 	public CompletionTestBuilder testInstance(Object testInstance) {
 		this.testInstance = testInstance;

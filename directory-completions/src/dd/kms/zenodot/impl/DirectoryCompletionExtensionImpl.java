@@ -3,6 +3,7 @@ package dd.kms.zenodot.impl;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import dd.kms.zenodot.api.DirectoryCompletionExtension;
+import dd.kms.zenodot.api.common.Nullable;
 import dd.kms.zenodot.api.directories.FileDirectoryStructure;
 import dd.kms.zenodot.api.directories.PathDirectoryStructure;
 import dd.kms.zenodot.api.settings.ParserSettingsBuilder;
@@ -12,7 +13,6 @@ import dd.kms.zenodot.api.settings.extensions.ParserExtensionBuilder;
 import dd.kms.zenodot.framework.parsers.CallerContext;
 import dd.kms.zenodot.impl.completionproviders.*;
 
-import javax.annotation.Nullable;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Executable;

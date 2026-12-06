@@ -1,6 +1,7 @@
 package dd.kms.zenodot.impl.completionproviders;
 
 import com.google.common.collect.ImmutableList;
+import dd.kms.zenodot.api.common.Nullable;
 import dd.kms.zenodot.api.matching.MatchRating;
 import dd.kms.zenodot.api.matching.StringMatch;
 import dd.kms.zenodot.api.matching.TypeMatch;
@@ -12,7 +13,6 @@ import dd.kms.zenodot.framework.parsers.CallerContext;
 import dd.kms.zenodot.framework.result.codecompletions.CodeCompletionStringLiteralImpl;
 import dd.kms.zenodot.framework.tokenizer.CompletionInfo;
 
-import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 

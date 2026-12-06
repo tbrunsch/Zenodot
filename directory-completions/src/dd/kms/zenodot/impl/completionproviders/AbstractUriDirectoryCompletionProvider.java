@@ -1,6 +1,7 @@
 package dd.kms.zenodot.impl.completionproviders;
 
 import com.google.common.collect.ImmutableList;
+import dd.kms.zenodot.api.common.Nullable;
 import dd.kms.zenodot.api.directories.PathContainer;
 import dd.kms.zenodot.api.directories.PathDirectoryStructure;
 import dd.kms.zenodot.api.result.CodeCompletion;
@@ -8,7 +9,6 @@ import dd.kms.zenodot.api.settings.CompletionMode;
 import dd.kms.zenodot.framework.parsers.CallerContext;
 import dd.kms.zenodot.impl.common.JarUriHelper;
 
-import javax.annotation.Nullable;
 import java.io.UnsupportedEncodingException;
 import java.net.URI;
 import java.net.URLDecoder;

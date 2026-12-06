@@ -1,6 +1,7 @@
 package dd.kms.zenodot.impl.completionproviders;
 
-import javax.annotation.Nullable;
+import dd.kms.zenodot.api.common.Nullable;
+
 import java.util.NoSuchElementException;
 
 class NullableOptional<T>

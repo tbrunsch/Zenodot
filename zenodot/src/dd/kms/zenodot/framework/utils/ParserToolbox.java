@@ -3,6 +3,7 @@ package dd.kms.zenodot.framework.utils;
 import com.google.common.base.Preconditions;
 import com.google.common.collect.Iterables;
 import dd.kms.zenodot.api.Variables;
+import dd.kms.zenodot.api.common.Nullable;
 import dd.kms.zenodot.api.debug.ParserLogger;
 import dd.kms.zenodot.api.result.CodeCompletion;
 import dd.kms.zenodot.api.settings.CompletionMode;
@@ -24,7 +25,6 @@ import dd.kms.zenodot.framework.tokenizer.CompletionGenerator;
 import dd.kms.zenodot.framework.tokenizer.TokenStream;
 import dd.kms.zenodot.framework.wrappers.ObjectInfo;
 
-import javax.annotation.Nullable;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.InvocationTargetException;

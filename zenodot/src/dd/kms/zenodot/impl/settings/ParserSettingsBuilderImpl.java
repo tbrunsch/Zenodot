@@ -2,6 +2,7 @@ package dd.kms.zenodot.impl.settings;
 
 import com.google.common.collect.ImmutableSet;
 import dd.kms.zenodot.api.common.AccessModifier;
+import dd.kms.zenodot.api.common.Nullable;
 import dd.kms.zenodot.api.debug.ParserLogger;
 import dd.kms.zenodot.api.settings.CompletionMode;
 import dd.kms.zenodot.api.settings.EvaluationMode;
@@ -15,7 +16,6 @@ import dd.kms.zenodot.impl.settings.operators.binary.BinaryOperatorRegistryImpl;
 import dd.kms.zenodot.impl.settings.operators.unary.UnaryOperatorRegistryImpl;
 import dd.kms.zenodot.impl.utils.ClassUtils;
 
-import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;

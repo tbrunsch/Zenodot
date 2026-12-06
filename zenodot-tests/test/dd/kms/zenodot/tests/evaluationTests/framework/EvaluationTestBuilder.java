@@ -1,18 +1,19 @@
 package dd.kms.zenodot.tests.evaluationTests.framework;
 
 import com.google.common.collect.ImmutableList;
+import dd.kms.zenodot.api.common.Nullable;
 import dd.kms.zenodot.tests.common.AbstractTest;
 import dd.kms.zenodot.tests.common.ResettableTestClass;
 
-import javax.annotation.Nullable;
 import java.util.List;
 
 public class EvaluationTestBuilder
 {
 	private final ImmutableList.Builder<Object>	testDataBuilder	= ImmutableList.builder();
 
-	private Object						testInstance;
-	private @Nullable TestConfigurator	testConfigurator;
+	private Object				testInstance;
+	@Nullable
+	private TestConfigurator	testConfigurator;
 
 	public EvaluationTestBuilder testInstance(Object testInstance) {
 		this.testInstance = testInstance;

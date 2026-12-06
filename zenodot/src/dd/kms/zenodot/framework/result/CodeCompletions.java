@@ -1,10 +1,10 @@
 package dd.kms.zenodot.framework.result;
 
 import com.google.common.collect.ImmutableList;
+import dd.kms.zenodot.api.common.Nullable;
 import dd.kms.zenodot.api.result.CodeCompletion;
 import dd.kms.zenodot.api.result.ExecutableArgumentInfo;
 
-import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,8 +19,9 @@ public class CodeCompletions
 		return new CodeCompletions(ImmutableList.of(codeCompletion));
 	}
 
-	private final List<CodeCompletion>				completions;
-	private final @Nullable ExecutableArgumentInfo	executableArgumentInfo;
+	private final List<CodeCompletion>		completions;
+	@Nullable
+	private final ExecutableArgumentInfo	executableArgumentInfo;
 
 	public CodeCompletions(List<CodeCompletion> completions) {
 		this(completions, null);

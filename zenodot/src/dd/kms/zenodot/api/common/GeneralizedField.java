@@ -1,6 +1,5 @@
 package dd.kms.zenodot.api.common;
 
-import javax.annotation.Nullable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Member;
 import java.lang.reflect.Type;

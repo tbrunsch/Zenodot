@@ -1,12 +1,13 @@
 package dd.kms.zenodot.tests.completionTests.framework;
 
-import javax.annotation.Nullable;
+import dd.kms.zenodot.api.common.Nullable;
 
 public class TestData
 {
-	private final Object						testInstance;
-	private final @Nullable TestConfigurator	configureSettings;
-	private final TestExecutor					testExecutor;
+	private final Object			testInstance;
+	@Nullable
+	private final TestConfigurator	configureSettings;
+	private final TestExecutor		testExecutor;
 
 	TestData(Object testInstance, @Nullable TestConfigurator configureSettings, TestExecutor testExecutor) {
 		this.testInstance = testInstance;

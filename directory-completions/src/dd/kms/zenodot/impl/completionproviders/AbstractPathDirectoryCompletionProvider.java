@@ -1,12 +1,12 @@
 package dd.kms.zenodot.impl.completionproviders;
 
 import com.google.common.collect.ImmutableList;
+import dd.kms.zenodot.api.common.Nullable;
 import dd.kms.zenodot.api.directories.PathDirectoryStructure;
 import dd.kms.zenodot.api.result.CodeCompletion;
 import dd.kms.zenodot.api.settings.CompletionMode;
 import dd.kms.zenodot.framework.parsers.CallerContext;
 
-import javax.annotation.Nullable;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
 import java.nio.file.Path;

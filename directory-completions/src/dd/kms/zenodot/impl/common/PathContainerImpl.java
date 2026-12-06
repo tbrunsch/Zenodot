@@ -1,8 +1,8 @@
 package dd.kms.zenodot.impl.common;
 
+import dd.kms.zenodot.api.common.Nullable;
 import dd.kms.zenodot.api.directories.PathContainer;
 
-import javax.annotation.Nullable;
 import java.io.IOException;
 import java.nio.file.Path;
 

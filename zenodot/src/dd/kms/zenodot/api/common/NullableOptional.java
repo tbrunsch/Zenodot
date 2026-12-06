@@ -1,6 +1,5 @@
 package dd.kms.zenodot.api.common;
 
-import javax.annotation.Nullable;
 import java.util.NoSuchElementException;
 
 public class NullableOptional<T>

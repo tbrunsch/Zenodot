@@ -1,9 +1,9 @@
 package dd.kms.zenodot.impl.completionproviders;
 
+import dd.kms.zenodot.api.common.Nullable;
 import dd.kms.zenodot.api.directories.PathDirectoryStructure;
 import dd.kms.zenodot.framework.parsers.CallerContext;
 
-import javax.annotation.Nullable;
 import java.io.IOException;
 import java.nio.file.FileSystem;
 import java.nio.file.Path;

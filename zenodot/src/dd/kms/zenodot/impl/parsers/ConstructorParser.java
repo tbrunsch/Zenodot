@@ -6,6 +6,7 @@ import dd.kms.zenodot.api.Variables;
 import dd.kms.zenodot.api.common.AccessModifier;
 import dd.kms.zenodot.api.common.ConstructorScanner;
 import dd.kms.zenodot.api.common.ConstructorScannerBuilder;
+import dd.kms.zenodot.api.common.Nullable;
 import dd.kms.zenodot.api.debug.LogLevel;
 import dd.kms.zenodot.framework.common.ObjectInfoProvider;
 import dd.kms.zenodot.framework.flowcontrol.CodeCompletionException;
@@ -25,7 +26,6 @@ import dd.kms.zenodot.framework.wrappers.InfoProvider;
 import dd.kms.zenodot.framework.wrappers.ObjectInfo;
 import dd.kms.zenodot.impl.utils.dataproviders.ExecutableDataProvider;
 
-import javax.annotation.Nullable;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.List;
@@ -68,7 +68,7 @@ public class ConstructorParser extends AbstractParserWithObjectTail<ObjectInfo>
 			case '[':
 				return parseArrayConstructor(tokenStream, type);
 			default:
-				throw new InternalErrorException(tokenStream.toString() +  ": Expected '(' or '[', but found '" + nextChar + "'. This case should have been handled earlier.");
+				throw new InternalErrorException(tokenStream +  ": Expected '(' or '[', but found '" + nextChar + "'. This case should have been handled earlier.");
 		}
 	}
 

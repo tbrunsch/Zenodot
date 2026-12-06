@@ -1,5 +1,6 @@
 package dd.kms.zenodot.framework.parsers;
 
+import dd.kms.zenodot.api.common.Nullable;
 import dd.kms.zenodot.api.debug.LogLevel;
 import dd.kms.zenodot.api.settings.CompletionMode;
 import dd.kms.zenodot.api.settings.ParserSettings;
@@ -15,8 +16,6 @@ import dd.kms.zenodot.framework.tokenizer.TokenStream;
 import dd.kms.zenodot.framework.utils.ParseUtils;
 import dd.kms.zenodot.framework.utils.ParserToolbox;
 import dd.kms.zenodot.framework.wrappers.ObjectInfo;
-
-import javax.annotation.Nullable;
 
 /**
  * Base class of all parsers. Each parser assumes that it is called in a certain context. This is

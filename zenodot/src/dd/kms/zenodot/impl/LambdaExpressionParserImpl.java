@@ -6,6 +6,7 @@ import com.google.common.collect.Iterables;
 import dd.kms.zenodot.api.CompiledLambdaExpression;
 import dd.kms.zenodot.api.LambdaExpressionParser;
 import dd.kms.zenodot.api.ParseException;
+import dd.kms.zenodot.api.common.Nullable;
 import dd.kms.zenodot.api.common.ReflectionUtils;
 import dd.kms.zenodot.api.matching.TypeMatch;
 import dd.kms.zenodot.api.settings.ParserSettings;
@@ -17,15 +18,15 @@ import dd.kms.zenodot.framework.tokenizer.TokenStream;
 import dd.kms.zenodot.framework.wrappers.InfoProvider;
 import dd.kms.zenodot.framework.wrappers.ObjectInfo;
 
-import javax.annotation.Nullable;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.List;
 
 class LambdaExpressionParserImpl<T> extends ExpressionParserImpl implements LambdaExpressionParser<T>
 {
-	private final Class<T>				functionalInterface;
-	private final @Nullable Class<?>[]	parameterTypes;
+	private final Class<T>		functionalInterface;
+	@Nullable
+	private final Class<?>[]	parameterTypes;
 
 	LambdaExpressionParserImpl(ParserSettings settings, VariablesImpl variables, Class<T> functionalInterface, Class<?>... parameterTypes) {
 		super(settings, variables);

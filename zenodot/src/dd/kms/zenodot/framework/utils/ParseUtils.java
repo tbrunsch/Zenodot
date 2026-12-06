@@ -3,6 +3,7 @@ package dd.kms.zenodot.framework.utils;
 import com.google.common.collect.ImmutableList;
 import dd.kms.zenodot.api.ParseException;
 import dd.kms.zenodot.api.Variables;
+import dd.kms.zenodot.api.common.Nullable;
 import dd.kms.zenodot.api.debug.LogLevel;
 import dd.kms.zenodot.api.result.CodeCompletion;
 import dd.kms.zenodot.api.result.ExecutableArgumentInfo;
@@ -26,7 +27,6 @@ import dd.kms.zenodot.framework.result.ParseResult;
 import dd.kms.zenodot.framework.tokenizer.TokenStream;
 import dd.kms.zenodot.framework.wrappers.ObjectInfo;
 
-import javax.annotation.Nullable;
 import java.util.*;
 import java.util.stream.Collectors;
 

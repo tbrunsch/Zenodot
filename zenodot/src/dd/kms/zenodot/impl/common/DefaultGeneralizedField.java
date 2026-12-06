@@ -3,8 +3,8 @@ package dd.kms.zenodot.impl.common;
 import com.google.common.base.Preconditions;
 import dd.kms.zenodot.api.common.AccessDeniedException;
 import dd.kms.zenodot.api.common.GeneralizedField;
+import dd.kms.zenodot.api.common.Nullable;
 
-import javax.annotation.Nullable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Type;
 import java.util.Objects;

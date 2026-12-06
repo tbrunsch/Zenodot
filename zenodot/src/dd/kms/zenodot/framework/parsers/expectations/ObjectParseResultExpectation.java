@@ -1,21 +1,23 @@
 package dd.kms.zenodot.framework.parsers.expectations;
 
+import dd.kms.zenodot.api.common.Nullable;
 import dd.kms.zenodot.api.matching.TypeMatch;
 import dd.kms.zenodot.framework.common.ObjectInfoProvider;
 import dd.kms.zenodot.framework.flowcontrol.SyntaxException;
 import dd.kms.zenodot.framework.matching.MatchRatings;
 import dd.kms.zenodot.framework.result.ObjectParseResult;
 
-import javax.annotation.Nullable;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 
 public class ObjectParseResultExpectation extends AbstractParseResultExpectation<ObjectParseResult>
 {
-	private final @Nullable List<Class<?>>	expectedTypes;
-	private final boolean					resultTypeMustMatch;
-	private final @Nullable Class<?>[]		parameterTypes;
+	@Nullable
+	private final List<Class<?>>	expectedTypes;
+	private final boolean			resultTypeMustMatch;
+	@Nullable
+	private final Class<?>[]		parameterTypes;
 
 	public ObjectParseResultExpectation() {
 		this(null, false);

@@ -1,8 +1,8 @@
 package dd.kms.zenodot.api.settings.operators.binary;
 
+import dd.kms.zenodot.api.common.Nullable;
 import dd.kms.zenodot.api.common.NullableOptional;
 
-import javax.annotation.Nullable;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 

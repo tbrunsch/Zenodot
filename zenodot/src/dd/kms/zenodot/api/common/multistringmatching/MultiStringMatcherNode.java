@@ -2,8 +2,8 @@ package dd.kms.zenodot.api.common.multistringmatching;
 
 import com.google.common.collect.ArrayListMultimap;
 import com.google.common.collect.Multimap;
+import dd.kms.zenodot.api.common.Nullable;
 
-import javax.annotation.Nullable;
 import java.util.*;
 
 class MultiStringMatcherNode<T>
@@ -51,7 +51,8 @@ class MultiStringMatcherNode<T>
 		return values;
 	}
 
-	@Nullable MultiStringMatcherNode<T> getChild(char c) {
+	@Nullable
+	MultiStringMatcherNode<T> getChild(char c) {
 		return children.get(c);
 	}
 

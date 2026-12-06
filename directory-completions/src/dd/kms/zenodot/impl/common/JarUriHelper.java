@@ -2,9 +2,9 @@ package dd.kms.zenodot.impl.common;
 
 import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableMap;
+import dd.kms.zenodot.api.common.Nullable;
 import dd.kms.zenodot.api.directories.PathContainer;
 
-import javax.annotation.Nullable;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.*;
