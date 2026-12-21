@@ -25,6 +25,8 @@
         <module>zenodot-java-tests</module>
         <module>custom-hierarchy-v2</module>
         <module>custom-hierarchy-v2-tests</module>
+        <module>directory-completions-v2</module>
+        <module>directory-completions-v2-tests</module>
     </modules>
 
     <properties>
