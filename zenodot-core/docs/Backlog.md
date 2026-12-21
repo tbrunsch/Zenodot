@@ -2,6 +2,12 @@
 
 Items postponed on purpose and points not decided yet. See [Concept](Concept.md).
 
+## Next
+
+| Item | Note |
+|---|---|
+| Method references (`::`) | `String::valueOf`, `list::add`, `ArrayList::new`, `int[]::new`. Not supported yet: `String::valueOf` fails with "Expected an expression, but found type 'java.lang.String'". Needs an infix parselet for `::` and a handler that selects the method by the functional interface, like lambdas. |
+
 ## Postponed
 
 | Item | Note |
