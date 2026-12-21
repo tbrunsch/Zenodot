@@ -21,6 +21,7 @@
         <module>directory-completions-tests</module>
         <module>directory-completions-samples</module>
         <module>zenodot-core</module>
+        <module>zenodot-java</module>
     </modules>
 
     <properties>

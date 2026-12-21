@@ -1,0 +1,115 @@
+package dd.kms.zenodot.v2.java.api;
+
+import dd.kms.zenodot.v2.core.common.Nullable;
+import dd.kms.zenodot.v2.java.common.ReflectionUtils;
+
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * A modifiable collection of variables that scripts can read and, if not final, write. Assignments in a
+ * script are written back after the script has been executed successfully.
+ */
+public final class Variables
+{
+	public static Variables create() {
+		return new Variables();
+	}
+
+	private final Map<String, Variable>	variables	= new LinkedHashMap<>();
+
+	private Variables() {}
+
+	/**
+	 * Creates a variable whose declared type is the class of {@code value} ({@code null} for the null type)
+	 *
+	 * @throws IllegalArgumentException if a variable with that name already exists
+	 */
+	public Variables createVariable(String name, @Nullable Object value, boolean isFinal) {
+		return createVariable(name, value == null ? null : value.getClass(), value, isFinal);
+	}
+
+	/**
+	 * Creates a variable with a declared type
+	 *
+	 * @throws IllegalArgumentException if a variable with that name already exists or if the value is not
+	 * assignable to the type
+	 */
+	public Variables createVariable(String name, @Nullable Class<?> type, @Nullable Object value, boolean isFinal) {
+		if (variables.containsKey(name)) {
+			throw new IllegalArgumentException("Variable '" + name + "' already exists");
+		}
+		if (type != null && value != null && !ReflectionUtils.isConvertibleTo(value.getClass(), type, false, true)) {
+			throw new IllegalArgumentException("Value '" + value + "' is not assignable to type " + type.getName());
+		}
+		variables.put(name, new Variable(type, value, isFinal));
+		return this;
+	}
+
+	/**
+	 * @throws IllegalArgumentException if no variable with this name exists
+	 */
+	@Nullable
+	public Object getValue(String name) {
+		return getVariable(name).value;
+	}
+
+	/**
+	 * Returns the declared type of the variable or {@code null} for the null type
+	 *
+	 * @throws IllegalArgumentException if no variable with this name exists
+	 */
+	@Nullable
+	public Class<?> getType(String name) {
+		return getVariable(name).type;
+	}
+
+	/**
+	 * @throws IllegalArgumentException if no variable with this name exists
+	 */
+	public boolean isFinal(String name) {
+		return getVariable(name).isFinal;
+	}
+
+	/**
+	 * Sets the value of a non-final variable. Its declared type does not change.
+	 *
+	 * @throws IllegalArgumentException if no variable with this name exists or if it is final
+	 */
+	public void setValue(String name, @Nullable Object value) {
+		Variable variable = getVariable(name);
+		if (variable.isFinal) {
+			throw new IllegalArgumentException("Variable '" + name + "' is final");
+		}
+		variable.value = value;
+	}
+
+	public Collection<String> getNames() {
+		return Collections.unmodifiableSet(variables.keySet());
+	}
+
+	private Variable getVariable(String name) {
+		Variable variable = variables.get(name);
+		if (variable == null) {
+			throw new IllegalArgumentException("Variable '" + name + "' does not exist");
+		}
+		return variable;
+	}
+
+	private static class Variable
+	{
+		@Nullable
+		private final Class<?>	type;
+		@Nullable
+		private Object			value;
+		private final boolean	isFinal;
+
+		Variable(@Nullable Class<?> type, @Nullable Object value, boolean isFinal) {
+			this.type = type;
+			this.value = value;
+			this.isFinal = isFinal;
+		}
+	}
+}

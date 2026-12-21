@@ -1,0 +1,144 @@
+package dd.kms.zenodot.v2.java.syntax;
+
+/**
+ * Converts the text of Java literals into values
+ */
+public final class JavaLiterals
+{
+	/**
+	 * Converts a number literal into an {@link Integer}, {@link Long}, {@link Float} or {@link Double}
+	 *
+	 * @throws IllegalArgumentException if the literal is invalid or out of range
+	 */
+	public static Object parseNumber(String literal) {
+		String text = literal.replace("_", "");
+		char last = Character.toLowerCase(text.charAt(text.length() - 1));
+		boolean isHex = text.startsWith("0x") || text.startsWith("0X");
+		boolean isBinary = text.startsWith("0b") || text.startsWith("0B");
+		if (!isHex && !isBinary) {
+			if (last == 'f') {
+				return checkFinite(Float.parseFloat(text), literal);
+			}
+			if (last == 'd' || text.contains(".") || text.contains("e") || text.contains("E")) {
+				return checkFinite(Double.parseDouble(text), literal);
+			}
+		}
+		boolean isLong = last == 'l';
+		String digits = isLong ? text.substring(0, text.length() - 1) : text;
+		int radix = 10;
+		if (isHex) {
+			radix = 16;
+			digits = digits.substring(2);
+		} else if (isBinary) {
+			radix = 2;
+			digits = digits.substring(2);
+		} else if (digits.length() > 1 && digits.startsWith("0")) {
+			radix = 8;
+			digits = digits.substring(1);
+		}
+		if (digits.isEmpty()) {
+			throw new IllegalArgumentException("Invalid number literal '" + literal + "'");
+		}
+		if (radix == 10) {
+			try {
+				return isLong ? (Object) Long.parseLong(digits) : (Object) Integer.parseInt(digits);
+			} catch (NumberFormatException e) {
+				throw new IllegalArgumentException("Number literal '" + literal + "' is out of range");
+			}
+		}
+		// hexadecimal, octal and binary literals may use all bits (e.g. 0xFFFFFFFF == -1)
+		try {
+			return isLong ? (Object) Long.parseUnsignedLong(digits, radix) : (Object) Integer.parseUnsignedInt(digits, radix);
+		} catch (NumberFormatException e) {
+			throw new IllegalArgumentException("Number literal '" + literal + "' is out of range or contains invalid digits");
+		}
+	}
+
+	private static Object checkFinite(float value, String literal) {
+		if (Float.isInfinite(value)) {
+			throw new IllegalArgumentException("Number literal '" + literal + "' is out of range");
+		}
+		return value;
+	}
+
+	private static Object checkFinite(double value, String literal) {
+		if (Double.isInfinite(value)) {
+			throw new IllegalArgumentException("Number literal '" + literal + "' is out of range");
+		}
+		return value;
+	}
+
+	/**
+	 * Converts a character literal including the single quotes
+	 */
+	public static char parseCharacter(String literal) {
+		if (literal.length() < 2 || !literal.endsWith("'")) {
+			throw new IllegalArgumentException("Missing \"'\"");
+		}
+		String unescaped = unescape(literal.substring(1, literal.length() - 1));
+		if (unescaped.length() != 1) {
+			throw new IllegalArgumentException("A character literal must contain exactly one character");
+		}
+		return unescaped.charAt(0);
+	}
+
+	/**
+	 * Converts a string literal including the double quotes. An unterminated literal is converted up to
+	 * its end.
+	 */
+	public static String parseString(String literal) {
+		boolean terminated = literal.length() >= 2 && literal.endsWith("\"");
+		String content = literal.substring(1, terminated ? literal.length() - 1 : literal.length());
+		return unescape(content);
+	}
+
+	public static String unescape(String text) {
+		StringBuilder builder = new StringBuilder(text.length());
+		for (int i = 0; i < text.length(); i++) {
+			char c = text.charAt(i);
+			if (c != '\\') {
+				builder.append(c);
+				continue;
+			}
+			if (i + 1 >= text.length()) {
+				throw new IllegalArgumentException("Incomplete escape sequence");
+			}
+			char next = text.charAt(++i);
+			switch (next) {
+				case 't':	builder.append('\t'); break;
+				case 'b':	builder.append('\b'); break;
+				case 'n':	builder.append('\n'); break;
+				case 'r':	builder.append('\r'); break;
+				case 'f':	builder.append('\f'); break;
+				case '\'':	builder.append('\''); break;
+				case '"':	builder.append('"'); break;
+				case '\\':	builder.append('\\'); break;
+				case 'u': {
+					int pos = i;
+					while (pos < text.length() && text.charAt(pos) == 'u') {
+						pos++;
+					}
+					if (pos + 4 > text.length()) {
+						throw new IllegalArgumentException("Invalid unicode escape sequence");
+					}
+					builder.append((char) Integer.parseInt(text.substring(pos, pos + 4), 16));
+					i = pos + 3;
+					break;
+				}
+				default:
+					if ('0' <= next && next <= '7') {
+						int maxDigits = next <= '3' ? 3 : 2;
+						int end = i;
+						while (end < text.length() && end - i < maxDigits && '0' <= text.charAt(end) && text.charAt(end) <= '7') {
+							end++;
+						}
+						builder.append((char) Integer.parseInt(text.substring(i, end), 8));
+						i = end - 1;
+						break;
+					}
+					throw new IllegalArgumentException("Invalid escape sequence '\\" + next + "'");
+			}
+		}
+		return builder.toString();
+	}
+}

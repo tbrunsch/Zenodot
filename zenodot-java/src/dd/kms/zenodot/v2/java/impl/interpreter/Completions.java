@@ -1,0 +1,284 @@
+package dd.kms.zenodot.v2.java.impl.interpreter;
+
+import com.google.common.collect.ImmutableList;
+import dd.kms.zenodot.v2.core.common.Nullable;
+import dd.kms.zenodot.v2.core.nodes.ErrorNode;
+import dd.kms.zenodot.v2.core.nodes.IncompleteOperatorNode;
+import dd.kms.zenodot.v2.core.parselets.LiteralNode;
+import dd.kms.zenodot.v2.core.parselets.NameNode;
+import dd.kms.zenodot.v2.java.api.completion.CallerContext;
+import dd.kms.zenodot.v2.java.api.completion.CompletionInfo;
+import dd.kms.zenodot.v2.java.api.completion.CompletionRequest;
+import dd.kms.zenodot.v2.java.api.completion.StringLiteralCompletionProvider;
+import dd.kms.zenodot.v2.java.api.eval.Expectation;
+import dd.kms.zenodot.v2.java.api.eval.Value;
+import dd.kms.zenodot.v2.java.api.matching.MatchRating;
+import dd.kms.zenodot.v2.java.api.matching.StringMatch;
+import dd.kms.zenodot.v2.java.api.matching.TypeMatch;
+import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
+import dd.kms.zenodot.v2.java.common.GeneralizedField;
+import dd.kms.zenodot.v2.java.common.ReflectionUtils;
+import dd.kms.zenodot.v2.java.impl.classes.ClassDataProvider;
+import dd.kms.zenodot.v2.java.impl.matching.MatchRatings;
+import dd.kms.zenodot.v2.java.impl.result.codecompletions.CodeCompletionFactory;
+import dd.kms.zenodot.v2.java.syntax.nodes.ThisNode;
+
+import java.lang.reflect.Executable;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+
+/**
+ * The completion providers of the Java language
+ */
+final class Completions
+{
+	private static final String		CLASS_KEYWORD	= "class";
+
+	/*
+	 * Names
+	 */
+	static List<CodeCompletion> completeName(NameNode node, CompletionRequest request) {
+		Context ctx = (Context) request.getContext();
+		int begin = request.getInsertionBegin();
+		int end = request.getInsertionEnd();
+		String prefix = request.getTextToComplete();
+		Value qualifier = request.getQualifier();
+		boolean typeContext = request.getNameContext() == CompletionRequest.NameContext.TYPE;
+		Expectation expectation = request.getExpectation();
+
+		List<CodeCompletion> completions = new ArrayList<>();
+		if (request.getNameContext() == CompletionRequest.NameContext.PACKAGE) {
+			String packagePrefix = qualifier == null ? prefix : qualifier.getPackageName() + "." + prefix;
+			return ClassDataProvider.completePackage(begin, end, packagePrefix);
+		}
+		if (qualifier == null) {
+			if (!typeContext) {
+				completions.addAll(completeKeywords(ctx, prefix, begin, end, expectation));
+				completions.addAll(completeVariables(ctx, prefix, begin, end, expectation));
+				Value thisValue = ctx.getThis();
+				Class<?> thisClass = ctx.getEffectiveType(thisValue).toClass();
+				if (thisClass != null) {
+					completions.addAll(completeFields(ctx, thisValue, thisClass, false, prefix, begin, end, expectation));
+					completions.addAll(completeMethods(ctx, thisClass, false, prefix, begin, end, expectation));
+				}
+			}
+			completions.addAll(ctx.run.classDataProvider.completeClassName(begin, end, prefix, ctx.getSettings().isConsiderAllClassesForClassCompletions()));
+			completions.addAll(ClassDataProvider.completePackage(begin, end, prefix));
+			return completions;
+		}
+		switch (qualifier.getKind()) {
+			case PACKAGE: {
+				String packageName = qualifier.getPackageName();
+				completions.addAll(ClassDataProvider.completeClassesInPackage(begin, end, packageName, prefix));
+				completions.addAll(ClassDataProvider.completePackage(begin, end, packageName + "." + prefix));
+				return completions;
+			}
+			case TYPE: {
+				Class<?> clazz = qualifier.getDeclaredClass();
+				if (clazz == null) {
+					return completions;
+				}
+				if (!typeContext) {
+					completions.addAll(completeFields(ctx, qualifier, clazz, true, prefix, begin, end, expectation));
+					completions.addAll(completeMethods(ctx, clazz, true, prefix, begin, end, expectation));
+				}
+				completions.addAll(ClassDataProvider.completeInnerClass(prefix, clazz, begin, end));
+				if (!typeContext && CLASS_KEYWORD.startsWith(prefix)) {
+					MatchRating rating = MatchRatings.create(MatchRatings.rateStringMatch(CLASS_KEYWORD, prefix), TypeMatch.NONE, false);
+					completions.add(CodeCompletionFactory.keywordCompletion(CLASS_KEYWORD, begin, end, rating));
+				}
+				return completions;
+			}
+			case OBJECT: {
+				Class<?> clazz = ctx.getEffectiveType(qualifier).toClass();
+				if (clazz == null || ctx.isEvaluateValues() && ctx.isUseRuntimeTypes() && qualifier.getObject() == null) {
+					throw ctx.error(node, "Cannot access members of null");
+				}
+				completions.addAll(completeFields(ctx, qualifier, clazz, false, prefix, begin, end, expectation));
+				completions.addAll(completeMethods(ctx, clazz, false, prefix, begin, end, expectation));
+				return completions;
+			}
+			default:
+				return completions;
+		}
+	}
+
+	private static List<CodeCompletion> completeKeywords(Context ctx, String prefix, int begin, int end, Expectation expectation) {
+		List<CodeCompletion> completions = new ArrayList<>();
+		addKeywordCompletion(completions, "null", null, prefix, begin, end, expectation);
+		addKeywordCompletion(completions, "false", boolean.class, prefix, begin, end, expectation);
+		addKeywordCompletion(completions, "true", boolean.class, prefix, begin, end, expectation);
+		addKeywordCompletion(completions, "this", ctx.getThisUnchecked().getDeclaredClass(), prefix, begin, end, expectation);
+		return completions;
+	}
+
+	private static void addKeywordCompletion(List<CodeCompletion> completions, String keyword, @Nullable Class<?> type, String prefix, int begin, int end, Expectation expectation) {
+		if (!keyword.startsWith(prefix)) {
+			return;
+		}
+		StringMatch stringMatch = MatchRatings.rateStringMatch(keyword, prefix);
+		MatchRating rating = MatchRatings.create(stringMatch, expectation.rateTypeMatch(type), false);
+		completions.add(CodeCompletionFactory.keywordCompletion(keyword, begin, end, rating));
+	}
+
+	private static List<CodeCompletion> completeVariables(Context ctx, String prefix, int begin, int end, Expectation expectation) {
+		List<CodeCompletion> completions = new ArrayList<>();
+		Set<String> names = new TreeSet<>(ctx.scope.getNames());
+		for (String name : names) {
+			Value variable = ctx.lookupVariable(name);
+			if (variable == null) {
+				continue;
+			}
+			MatchRating rating = MatchRatings.create(MatchRatings.rateStringMatch(prefix, name), expectation.rateTypeMatch(variable.getDeclaredClass()), false);
+			completions.add(CodeCompletionFactory.variableCompletion(name, begin, end, rating));
+		}
+		return completions;
+	}
+
+	private static List<CodeCompletion> completeFields(Context ctx, Value target, Class<?> clazz, boolean contextIsStatic, String prefix, int begin, int end, Expectation expectation) {
+		List<CodeCompletion> completions = new ArrayList<>();
+		for (GeneralizedField field : Members.getFields(ctx, clazz, null, contextIsStatic, true)) {
+			TypeMatch typeMatch;
+			try {
+				typeMatch = expectation.rateTypeMatch(getFieldValueType(ctx, field, target));
+			} catch (Exception e) {
+				// as in the old implementation, fields whose values cannot be determined are skipped
+				continue;
+			}
+			boolean accessDiscouraged = Modifier.isStatic(field.getModifiers()) && !contextIsStatic;
+			MatchRating rating = MatchRatings.create(MatchRatings.rateStringMatch(prefix, field.getName()), typeMatch, accessDiscouraged);
+			completions.add(CodeCompletionFactory.fieldCompletion(field, begin, end, rating));
+		}
+		return completions;
+	}
+
+	/**
+	 * Returns the runtime type of the field's value if runtime types are used and the value is known, else
+	 * its declared type
+	 */
+	@Nullable
+	private static Class<?> getFieldValueType(Context ctx, GeneralizedField field, Value target) throws IllegalAccessException {
+		Class<?> declaredType = field.getType();
+		boolean isStatic = Modifier.isStatic(field.getModifiers());
+		Object targetObject = isStatic ? null : target.getObject();
+		if (!ctx.isEvaluateValues() || !ctx.isUseRuntimeTypes() || declaredType.isPrimitive() || targetObject == Value.INDETERMINATE || (!isStatic && targetObject == null)) {
+			return declaredType;
+		}
+		ReflectionUtils.tryMakeAccessible(field);
+		Object value = field.get(targetObject);
+		return value == null ? declaredType : value.getClass();
+	}
+
+	private static List<CodeCompletion> completeMethods(Context ctx, Class<?> clazz, boolean contextIsStatic, String prefix, int begin, int end, Expectation expectation) {
+		List<CodeCompletion> completions = new ArrayList<>();
+		for (Method method : Members.getMethods(ctx, clazz, null, contextIsStatic, true)) {
+			boolean accessDiscouraged = Modifier.isStatic(method.getModifiers()) && !contextIsStatic;
+			/*
+			 * Even under dynamic typing only the declared return type is considered. Otherwise, the method
+			 * would have to be invoked, possibly causing undesired side effects.
+			 */
+			MatchRating rating = MatchRatings.create(MatchRatings.rateStringMatch(prefix, method.getName()), expectation.rateTypeMatch(method.getReturnType()), accessDiscouraged);
+			completions.add(CodeCompletionFactory.methodCompletion(method, begin, end, rating));
+		}
+		return completions;
+	}
+
+	/*
+	 * Literals
+	 */
+	static List<CodeCompletion> completeLiteral(LiteralNode node, CompletionRequest request) {
+		String text = node.getText();
+		if (text.startsWith("\"")) {
+			return completeStringLiteral(node, request);
+		}
+		if (text.equals("null") || text.equals("true") || text.equals("false")) {
+			List<CodeCompletion> completions = new ArrayList<>();
+			Class<?> type = text.equals("null") ? null : boolean.class;
+			addKeywordCompletion(completions, text, type, request.getTextToComplete(), request.getInsertionBegin(), request.getInsertionEnd(), request.getExpectation());
+			return completions;
+		}
+		return ImmutableList.of();
+	}
+
+	private static List<CodeCompletion> completeStringLiteral(LiteralNode node, CompletionRequest request) {
+		Context ctx = (Context) request.getContext();
+		CallerContext callerContext = request.getExpectation().getCallerContext();
+		if (callerContext == null) {
+			return ImmutableList.of();
+		}
+		String text = node.getText();
+		boolean closed = text.length() >= 2 && text.endsWith("\"") && !text.endsWith("\\\"");
+		int textStart = node.getStart() + 1;
+		int textEnd = closed ? node.getEnd() - 1 : getEndOfUnterminatedStringLiteral(ctx.getText(), request.getCaretPosition(), node.getEnd());
+		int tokenEnd = closed ? node.getEnd() : textEnd;
+		CompletionInfo info = new CompletionInfo(ctx.getText(), request.getCaretPosition(), node.getStart(), tokenEnd, textStart, textEnd);
+		List<CodeCompletion> completions = new ArrayList<>();
+		for (Executable executable : callerContext.getExecutables()) {
+			for (StringLiteralCompletionProvider provider : ctx.run.config.getStringLiteralCompletionProviders(executable, callerContext.getParameterIndex())) {
+				completions.addAll(provider.getCodeCompletions(info, request.getCompletionMode(), callerContext));
+			}
+		}
+		return completions;
+	}
+
+	/**
+	 * An unterminated string literal extends to the end of the text. For completions, it ends like in Zenodot 1
+	 * at the first ')', ' ' or ',' after the caret, e.g. in {@code new File("/dir/fi^)}, so that these characters
+	 * are not replaced.
+	 */
+	private static int getEndOfUnterminatedStringLiteral(String text, int caretPosition, int literalEnd) {
+		for (int i = caretPosition; i < literalEnd; i++) {
+			char c = text.charAt(i);
+			if (c == ')' || c == ' ' || c == ',') {
+				return i;
+			}
+		}
+		return literalEnd;
+	}
+
+	/*
+	 * Other nodes
+	 */
+	static List<CodeCompletion> completeThis(ThisNode node, CompletionRequest request) {
+		Context ctx = (Context) request.getContext();
+		List<CodeCompletion> completions = new ArrayList<>();
+		addKeywordCompletion(completions, "this", ctx.getThisUnchecked().getDeclaredClass(), request.getTextToComplete(), request.getInsertionBegin(), request.getInsertionEnd(), request.getExpectation());
+		return completions;
+	}
+
+	/**
+	 * A missing expression at the caret, e.g. at the end of {@code f(}, is completed like an empty name
+	 */
+	/**
+	 * Completes an operator like {@code instanceof} that is still being typed. Like Zenodot 1, the completion
+	 * contains a trailing space.
+	 */
+	static List<CodeCompletion> completeOperator(IncompleteOperatorNode node, CompletionRequest request) {
+		String prefix = node.getPrefix();
+		int begin = node.getEnd() - prefix.length();
+		int end = node.getEnd();
+		List<CodeCompletion> completions = new ArrayList<>();
+		for (String operator : node.getCandidates()) {
+			StringMatch stringMatch = MatchRatings.rateStringMatch(prefix, operator);
+			MatchRating rating = MatchRatings.create(stringMatch, TypeMatch.NONE, false);
+			completions.add(CodeCompletionFactory.keywordCompletion(operator + " ", begin, end, rating));
+		}
+		return completions;
+	}
+
+	static List<CodeCompletion> completeError(ErrorNode node, CompletionRequest request) {
+		if (node.getStart() != node.getEnd() || node.getStart() != request.getCaretPosition()) {
+			return ImmutableList.of();
+		}
+		NameNode emptyName = new NameNode(node.getStart(), node.getEnd(), "");
+		CompletionRequest nameRequest = new CompletionRequest(emptyName, request.getContext(), request.getCaretPosition(), null, request.getExpectation(), CompletionRequest.NameContext.EXPRESSION);
+		return completeName(emptyName, nameRequest);
+	}
+
+	private Completions() {}
+
+}

@@ -1,0 +1,43 @@
+package dd.kms.zenodot.v2.java.syntax.nodes;
+
+import dd.kms.zenodot.v2.core.nodes.AbstractNode;
+import dd.kms.zenodot.v2.core.nodes.Node;
+import dd.kms.zenodot.v2.core.parselets.NameNode;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * A type as written in the source: a (possibly qualified) name or a primitive type, optional type arguments (ignored because of type erasure) and array dimensions
+ */
+public final class TypeNode extends AbstractNode
+{
+	private final List<NameNode>	nameParts;
+	private final List<TypeNode>	typeArguments;
+	private final int	dimensions;
+
+	public TypeNode(int start, int end, List<NameNode> nameParts, List<TypeNode> typeArguments, int dimensions) {
+		super(start, end);
+		this.nameParts = Collections.unmodifiableList(new ArrayList<>(nameParts));
+		this.typeArguments = Collections.unmodifiableList(new ArrayList<>(typeArguments));
+		this.dimensions = dimensions;
+	}
+
+	public List<NameNode> getNameParts() {
+		return nameParts;
+	}
+
+	public List<TypeNode> getTypeArguments() {
+		return typeArguments;
+	}
+
+	public int getDimensions() {
+		return dimensions;
+	}
+
+	@Override
+	public List<Node> getChildren() {
+		return children(nameParts, typeArguments);
+	}
+}

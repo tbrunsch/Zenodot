@@ -1,0 +1,98 @@
+package dd.kms.zenodot.v2.java.impl.interpreter;
+
+import dd.kms.zenodot.v2.core.common.Nullable;
+import dd.kms.zenodot.v2.core.nodes.Node;
+import dd.kms.zenodot.v2.java.api.eval.SemanticException;
+import dd.kms.zenodot.v2.java.api.eval.Value;
+import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
+import dd.kms.zenodot.v2.java.api.result.ExecutableArgumentInfo;
+
+import java.util.List;
+
+/**
+ * Exceptions used for control flow within the interpreter
+ */
+final class Signals
+{
+	static class ControlFlowSignal extends RuntimeException
+	{
+		ControlFlowSignal() {
+			super(null, null, false, false);
+		}
+	}
+
+	/**
+	 * Lenient analysis (dynamic typing): a member cannot be found in the declared type of a value that is
+	 * not known. The member will be resolved at runtime, so the analysis of the statement stops without
+	 * an error.
+	 */
+	static final class UnresolvableUntilRuntime extends ControlFlowSignal {}
+
+	static final class BreakSignal extends ControlFlowSignal {}
+
+	static final class ContinueSignal extends ControlFlowSignal {}
+
+	static final class ReturnSignal extends ControlFlowSignal
+	{
+		final Value	value;
+
+		ReturnSignal(Value value) {
+			this.value = value;
+		}
+	}
+
+	/**
+	 * A throwable thrown by the script or by code it called. Scripts can catch it with try/catch.
+	 */
+	static final class ScriptException extends RuntimeException
+	{
+		final Node	node;
+
+		ScriptException(Node node, Throwable thrown) {
+			super(thrown.toString(), thrown, false, false);
+			this.node = node;
+		}
+
+		Throwable getThrown() {
+			return getCause();
+		}
+	}
+
+	/**
+	 * Evaluation reached a node with a syntax error. The parser has already reported it.
+	 */
+	static final class SyntaxErrorReached extends SemanticException
+	{
+		SyntaxErrorReached(Node node) {
+			super(node, "Syntax error", null);
+		}
+	}
+
+	/**
+	 * A completion provider has found an error, e.g. that members of {@code null} are requested
+	 */
+	static final class CompletionFailed extends RuntimeException
+	{
+		final SemanticException	error;
+
+		CompletionFailed(SemanticException error) {
+			super(error.getMessage(), error, false, false);
+			this.error = error;
+		}
+	}
+
+	/**
+	 * The completion target has been reached; ends the run
+	 */
+	static final class CompletionFound extends RuntimeException
+	{
+		final List<CodeCompletion>		completions;
+		@Nullable
+		ExecutableArgumentInfo			executableArgumentInfo;
+
+		CompletionFound(List<CodeCompletion> completions) {
+			super(null, null, false, false);
+			this.completions = completions;
+		}
+	}
+}

@@ -1,0 +1,52 @@
+package dd.kms.zenodot.v2.java.api;
+
+import dd.kms.zenodot.v2.core.nodes.Node;
+import dd.kms.zenodot.v2.java.api.completion.CompletionProvider;
+import dd.kms.zenodot.v2.java.api.completion.StringLiteralCompletionProvider;
+import dd.kms.zenodot.v2.java.api.eval.NodeHandler;
+import dd.kms.zenodot.v2.java.api.tags.TagListener;
+
+import java.lang.reflect.Executable;
+
+/**
+ * Collects the semantic parts of extensions: node handlers, completion providers, tags and tag listeners.
+ * The grammar part is configured with a {@link dd.kms.zenodot.v2.core.grammar.GrammarBuilder}.
+ */
+public interface ResolverBuilder
+{
+	/**
+	 * Registers the handler for nodes of class {@code nodeClass}. A handler registered earlier for that class
+	 * is replaced; get it first with {@link #getHandler(Class)} to delegate to it.
+	 */
+	<N extends Node> ResolverBuilder handler(Class<N> nodeClass, NodeHandler<? super N> handler);
+
+	<N extends Node> NodeHandler<? super N> getHandler(Class<N> nodeClass);
+
+	/**
+	 * Adds a completion provider for nodes of class {@code nodeClass}. Completions of all providers of a
+	 * class are merged.
+	 */
+	<N extends Node> ResolverBuilder completionProvider(Class<N> nodeClass, CompletionProvider<? super N> provider);
+
+	/**
+	 * Adds a completion provider for string literals passed as argument {@code parameterIndex} of
+	 * {@code executable}
+	 */
+	ResolverBuilder stringLiteralCompletionProvider(Executable executable, int parameterIndex, StringLiteralCompletionProvider provider);
+
+	/**
+	 * Assigns tags to a construct: a {@link dd.kms.zenodot.v2.java.api.tags.PackageRef}, a class, a field, a
+	 * method, a constructor or a node class
+	 */
+	ResolverBuilder tag(Object construct, String... tags);
+
+	/**
+	 * Declares that {@code tag} belongs to {@code parentTag}. Tags may be introduced by other modules.
+	 */
+	ResolverBuilder tagRelation(String tag, String parentTag);
+
+	/**
+	 * Adds a listener that is informed at runtime before tagged constructs are accessed
+	 */
+	ResolverBuilder tagListener(TagListener listener);
+}

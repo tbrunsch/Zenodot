@@ -1,0 +1,191 @@
+package dd.kms.zenodot.v2.java.impl.interpreter;
+
+import com.google.common.collect.ArrayListMultimap;
+import com.google.common.collect.LinkedHashMultimap;
+import com.google.common.collect.ListMultimap;
+import com.google.common.collect.SetMultimap;
+import dd.kms.zenodot.v2.core.common.Nullable;
+import dd.kms.zenodot.v2.core.grammar.Grammar;
+import dd.kms.zenodot.v2.core.grammar.GrammarBuilder;
+import dd.kms.zenodot.v2.core.nodes.Node;
+import dd.kms.zenodot.v2.java.api.ResolverBuilder;
+import dd.kms.zenodot.v2.java.api.ZenodotExtension;
+import dd.kms.zenodot.v2.java.api.completion.CompletionProvider;
+import dd.kms.zenodot.v2.java.api.completion.StringLiteralCompletionProvider;
+import dd.kms.zenodot.v2.java.api.eval.NodeHandler;
+import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
+import dd.kms.zenodot.v2.java.api.tags.TagListener;
+import dd.kms.zenodot.v2.java.api.tags.Tags;
+import dd.kms.zenodot.v2.java.common.ReflectionUtils;
+import dd.kms.zenodot.v2.java.syntax.JavaGrammar;
+
+import java.lang.reflect.Executable;
+import java.util.*;
+
+/**
+ * The grammar and the semantic configuration (handlers, completion providers, tags) of a parser. Created
+ * once per {@link ParserSettings} from the Java defaults and the extensions.
+ */
+public final class ResolverConfiguration implements ResolverBuilder
+{
+	private static final Map<ParserSettings, ResolverConfiguration>	CONFIGURATIONS	= Collections.synchronizedMap(new WeakHashMap<>());
+
+	public static ResolverConfiguration get(ParserSettings settings) {
+		return CONFIGURATIONS.computeIfAbsent(settings, ResolverConfiguration::new);
+	}
+
+	private final Map<Class<? extends Node>, NodeHandler<?>>						handlers					= new HashMap<>();
+	private final ListMultimap<Class<? extends Node>, CompletionProvider<?>>		completionProviders			= ArrayListMultimap.create();
+	private final ListMultimap<StringLiteralKey, StringLiteralCompletionProvider>	stringLiteralProviders		= ArrayListMultimap.create();
+	private final SetMultimap<Object, String>										tagsByConstruct				= LinkedHashMultimap.create();
+	private final SetMultimap<String, String>										parentTagsByTag				= LinkedHashMultimap.create();
+	private final List<TagListener>													tagListeners				= new ArrayList<>();
+
+	private final Grammar	grammar;
+	private final Tags		tags;
+	private boolean			frozen;
+
+	private ResolverConfiguration(ParserSettings settings) {
+		GrammarBuilder grammarBuilder = JavaGrammar.builder();
+		JavaHandlers.register(this);
+		for (ZenodotExtension extension : settings.getExtensions()) {
+			extension.configure(grammarBuilder, this);
+		}
+		grammar = grammarBuilder.build();
+		tags = new Tags(tagsByConstruct, parentTagsByTag);
+		frozen = true;
+	}
+
+	public Grammar getGrammar() {
+		return grammar;
+	}
+
+	public Tags getTags() {
+		return tags;
+	}
+
+	List<TagListener> getTagListeners() {
+		return tagListeners;
+	}
+
+	@Nullable
+	@SuppressWarnings("unchecked")
+	<N extends Node> NodeHandler<N> findHandler(Class<?> nodeClass) {
+		for (Class<?> clazz = nodeClass; clazz != null && Node.class.isAssignableFrom(clazz); clazz = clazz.getSuperclass()) {
+			NodeHandler<?> handler = handlers.get(clazz);
+			if (handler != null) {
+				return (NodeHandler<N>) handler;
+			}
+		}
+		return null;
+	}
+
+	List<CompletionProvider<?>> findCompletionProviders(Class<?> nodeClass) {
+		List<CompletionProvider<?>> providers = new ArrayList<>();
+		for (Class<?> clazz = nodeClass; clazz != null && Node.class.isAssignableFrom(clazz); clazz = clazz.getSuperclass()) {
+			providers.addAll(completionProviders.get((Class<? extends Node>) clazz));
+		}
+		return providers;
+	}
+
+	boolean hasCompletionProvider(Class<?> nodeClass) {
+		return !findCompletionProviders(nodeClass).isEmpty();
+	}
+
+	/**
+	 * Returns the providers registered for {@code executable} or for an executable it overrides, e.g. for
+	 * {@code Path.resolve(String)} when the implementation of a concrete file system is called
+	 */
+	List<StringLiteralCompletionProvider> getStringLiteralCompletionProviders(Executable executable, int parameterIndex) {
+		List<StringLiteralCompletionProvider> providers = new ArrayList<>();
+		for (Map.Entry<StringLiteralKey, StringLiteralCompletionProvider> entry : stringLiteralProviders.entries()) {
+			StringLiteralKey key = entry.getKey();
+			if (key.parameterIndex == parameterIndex && (key.executable.equals(executable) || ReflectionUtils.isOverriddenBy(key.executable, executable))) {
+				providers.add(entry.getValue());
+			}
+		}
+		return providers;
+	}
+
+	/*
+	 * ResolverBuilder
+	 */
+	@Override
+	public <N extends Node> ResolverBuilder handler(Class<N> nodeClass, NodeHandler<? super N> handler) {
+		checkNotFrozen();
+		handlers.put(nodeClass, handler);
+		return this;
+	}
+
+	@Override
+	@SuppressWarnings("unchecked")
+	public <N extends Node> NodeHandler<? super N> getHandler(Class<N> nodeClass) {
+		return (NodeHandler<? super N>) handlers.get(nodeClass);
+	}
+
+	@Override
+	public <N extends Node> ResolverBuilder completionProvider(Class<N> nodeClass, CompletionProvider<? super N> provider) {
+		checkNotFrozen();
+		completionProviders.put(nodeClass, provider);
+		return this;
+	}
+
+	@Override
+	public ResolverBuilder stringLiteralCompletionProvider(Executable executable, int parameterIndex, StringLiteralCompletionProvider provider) {
+		checkNotFrozen();
+		stringLiteralProviders.put(new StringLiteralKey(executable, parameterIndex), provider);
+		return this;
+	}
+
+	@Override
+	public ResolverBuilder tag(Object construct, String... tags) {
+		checkNotFrozen();
+		tagsByConstruct.putAll(construct, Arrays.asList(tags));
+		return this;
+	}
+
+	@Override
+	public ResolverBuilder tagRelation(String tag, String parentTag) {
+		checkNotFrozen();
+		parentTagsByTag.put(tag, parentTag);
+		return this;
+	}
+
+	@Override
+	public ResolverBuilder tagListener(TagListener listener) {
+		checkNotFrozen();
+		tagListeners.add(listener);
+		return this;
+	}
+
+	private void checkNotFrozen() {
+		if (frozen) {
+			throw new IllegalStateException("The configuration cannot be changed after it has been created");
+		}
+	}
+
+	private static final class StringLiteralKey
+	{
+		private final Executable	executable;
+		private final int			parameterIndex;
+
+		StringLiteralKey(Executable executable, int parameterIndex) {
+			this.executable = executable;
+			this.parameterIndex = parameterIndex;
+		}
+
+		@Override
+		public boolean equals(Object o) {
+			if (!(o instanceof StringLiteralKey)) {
+				return false;
+			}
+			StringLiteralKey that = (StringLiteralKey) o;
+			return parameterIndex == that.parameterIndex && executable.equals(that.executable);
+		}
+
+		@Override
+		public int hashCode() {
+			return Objects.hash(executable, parameterIndex);
+		}
+	}
+}

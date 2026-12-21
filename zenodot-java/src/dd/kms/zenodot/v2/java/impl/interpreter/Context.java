@@ -1,0 +1,329 @@
+package dd.kms.zenodot.v2.java.impl.interpreter;
+
+import com.google.common.collect.ImmutableList;
+import dd.kms.zenodot.v2.core.common.Nullable;
+import dd.kms.zenodot.v2.core.eval.Scope;
+import dd.kms.zenodot.v2.core.nodes.Node;
+import dd.kms.zenodot.v2.core.parselets.NameNode;
+import dd.kms.zenodot.v2.java.api.completion.CompletionProvider;
+import dd.kms.zenodot.v2.java.api.completion.CompletionRequest;
+import dd.kms.zenodot.v2.java.api.eval.*;
+import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
+import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
+import dd.kms.zenodot.v2.java.api.tags.TagListener;
+import dd.kms.zenodot.v2.java.api.tags.TaggedConstruct;
+
+import java.util.*;
+
+/**
+ * The implementation of {@link EvaluationContext}. A context is immutable; derived contexts share the
+ * {@link RunState}.
+ */
+final class Context implements EvaluationContext
+{
+	final RunState						run;
+	final Policy						policy;
+	final Scope<LocalVariable>			scope;
+	private final Value					thisValue;
+	private final Expectation			expectation;
+
+	Context(RunState run, Policy policy, Scope<LocalVariable> scope, Value thisValue, Expectation expectation) {
+		this.run = run;
+		this.policy = policy;
+		this.scope = scope;
+		this.thisValue = thisValue;
+		this.expectation = expectation;
+	}
+
+	Context withPolicy(Policy policy) {
+		return policy == this.policy ? this : new Context(run, policy, scope, thisValue, expectation);
+	}
+
+	Context withExpectation(Expectation expectation) {
+		return expectation == this.expectation ? this : new Context(run, policy, scope, thisValue, expectation);
+	}
+
+	Context withScope(Scope<LocalVariable> scope) {
+		return new Context(run, policy, scope, thisValue, expectation);
+	}
+
+	/*
+	 * Evaluation
+	 */
+	@Override
+	public Value evaluate(Node node) {
+		return evaluate(node, Expectation.NONE);
+	}
+
+	@Override
+	public Value evaluate(Node node, Expectation expectation) {
+		NodeHandler<Node> handler = run.config.findHandler(node.getClass());
+		if (handler == null) {
+			throw error(node, "Unsupported construct: " + node.getClass().getSimpleName());
+		}
+		return handler.evaluate(node, withExpectation(expectation));
+	}
+
+	@Override
+	public Value evaluateObject(Node node) {
+		return evaluateObject(node, Expectation.NONE);
+	}
+
+	@Override
+	public Value evaluateObject(Node node, Expectation expectation) {
+		Value value = evaluate(node, expectation);
+		switch (value.getKind()) {
+			case OBJECT:	return value;
+			case TYPE:		throw error(node, "Expected an expression, but found type '" + value.getDeclaredType() + "'");
+			case PACKAGE:	throw error(node, "Expected an expression, but found package '" + value.getPackageName() + "'");
+			default:		throw error(node, "Expected an expression, but found an expression of type void");
+		}
+	}
+
+	@Override
+	public Expectation getExpectation() {
+		return expectation;
+	}
+
+	/*
+	 * Policy
+	 */
+	@Override
+	public boolean isEvaluateValues() {
+		return policy.evaluateValues;
+	}
+
+	@Override
+	public boolean isExecuteSideEffects() {
+		return policy.executeSideEffects;
+	}
+
+	@Override
+	public boolean isUseRuntimeTypes() {
+		return policy.useRuntimeTypes;
+	}
+
+	@Override
+	public boolean isExecution() {
+		return policy.execution;
+	}
+
+	boolean isLenient() {
+		return policy.lenient;
+	}
+
+	@Override
+	public Value createValue(@Nullable Object object, JavaType declaredType) {
+		return policy.evaluateValues ? Value.of(object, declaredType) : Value.indeterminate(declaredType);
+	}
+
+	@Override
+	public JavaType getEffectiveType(Value value) {
+		JavaType declaredType = value.getDeclaredType();
+		if (!policy.useRuntimeTypes) {
+			return declaredType;
+		}
+		Object object = value.getObject();
+		if (object == null || object == Value.INDETERMINATE || declaredType.isPrimitive()) {
+			return declaredType;
+		}
+		return JavaTypes.of(object.getClass());
+	}
+
+	@Override
+	public Value getThis() {
+		return policy.evaluateValues ? thisValue : Value.indeterminate(thisValue.getDeclaredType());
+	}
+
+	Value getThisUnchecked() {
+		return thisValue;
+	}
+
+	@Override
+	public ParserSettings getSettings() {
+		return run.settings;
+	}
+
+	@Override
+	public String getText() {
+		return run.text;
+	}
+
+	/*
+	 * Variables
+	 */
+	@Override
+	@Nullable
+	public Value lookupVariable(String name) {
+		LocalVariable variable = scope.lookup(name);
+		if (variable == null) {
+			return null;
+		}
+		Object object = policy.evaluateValues ? variable.value : Value.INDETERMINATE;
+		Value.Setter setter = variable.isFinal ? null : new LocalSetter(variable, policy.executeSideEffects);
+		return Value.of(object, variable.declaredType, setter);
+	}
+
+	@Override
+	public void declareVariable(Node node, String name, Value value, boolean isFinal) {
+		if (scope.lookup(name) != null && isLocalVariableName(name)) {
+			throw error(node, "Variable '" + name + "' is already defined");
+		}
+		Object object = policy.evaluateValues ? value.getObject() : Value.INDETERMINATE;
+		scope.declare(name, new LocalVariable(name, value.getDeclaredType(), object, isFinal, null));
+	}
+
+	private boolean isLocalVariableName(String name) {
+		// user variables (in the root scope) may be shadowed by local variables
+		for (Scope<LocalVariable> s = scope; s != null; s = s.getParent()) {
+			if (s.isDeclaredLocally(name)) {
+				return s.getParent() != null;
+			}
+		}
+		return false;
+	}
+
+	@Override
+	public Context withNewScope() {
+		return withScope(scope.createChild());
+	}
+
+	@Override
+	public Context typesOnly() {
+		return withPolicy(policy.typesOnly());
+	}
+
+	/*
+	 * Errors
+	 */
+	@Override
+	public SemanticException error(Node node, String message) {
+		return new SemanticException(node, message, null);
+	}
+
+	@Override
+	public SemanticException error(Node node, String message, Throwable cause) {
+		return new SemanticException(node, message, cause);
+	}
+
+	/**
+	 * Creates the error for a type mismatch. In a lenient analysis (dynamic typing), the mismatch may be
+	 * caused by a value whose runtime type is not known yet. Then the check is left to the execution.
+	 */
+	RuntimeException typeError(Node node, String message, Value... involvedValues) {
+		if (policy.lenient) {
+			for (Value value : involvedValues) {
+				if (value != null && value.isIndeterminate()) {
+					return new Signals.UnresolvableUntilRuntime();
+				}
+			}
+		}
+		return error(node, message);
+	}
+
+	/*
+	 * Code completion
+	 */
+	@Override
+	public boolean isCompletionTarget(Node node) {
+		return run.isCompletionTarget(node);
+	}
+
+	@Override
+	public boolean containsCompletionTarget(Node node) {
+		return run.containsCompletionTarget(node);
+	}
+
+	@Override
+	public Value accessMember(Node node, Value target, NameNode name, @Nullable List<Node> arguments) {
+		return JavaHandlers.accessMember(this, node, target, name, arguments);
+	}
+
+	@Override
+	@SuppressWarnings("unchecked")
+	public void completeIfTarget(Node node, @Nullable Value qualifier, Expectation expectation) {
+		completeIfTarget(node, qualifier, expectation, CompletionRequest.NameContext.EXPRESSION);
+	}
+
+	@Override
+	public void completeTypeIfTarget(Node node, @Nullable Value qualifier) {
+		completeIfTarget(node, qualifier, Expectation.NONE, CompletionRequest.NameContext.TYPE);
+	}
+
+	@SuppressWarnings("unchecked")
+	void completeIfTarget(Node node, @Nullable Value qualifier, Expectation expectation, CompletionRequest.NameContext nameContext) {
+		if (!run.isCompletionTarget(node)) {
+			return;
+		}
+		CompletionRequest request = new CompletionRequest(node, this, run.caretPosition, qualifier, expectation, nameContext);
+		Set<CodeCompletion> completions = new LinkedHashSet<>();
+		try {
+			for (CompletionProvider<?> provider : run.config.findCompletionProviders(node.getClass())) {
+				completions.addAll(((CompletionProvider<Node>) provider).getCompletions(node, request));
+			}
+		} catch (SemanticException e) {
+			// e.g. members of null: an error at the caret that must not be ignored like errors in incomplete text
+			throw new Signals.CompletionFailed(e);
+		}
+		throw new Signals.CompletionFound(ImmutableList.copyOf(completions));
+	}
+
+	/*
+	 * Tags
+	 */
+	@Override
+	public void recordConstruct(Node node, Object construct) {
+		if (!run.collectTags || run.config.getTags().isEmpty()) {
+			return;
+		}
+		Set<String> tags = run.config.getTags().getTags(construct, false);
+		if (!tags.isEmpty()) {
+			String key = node.getStart() + ":" + node.getEnd() + ":" + construct;
+			run.taggedConstructs.putIfAbsent(key, new TaggedConstruct(node.getStart(), node.getEnd(), construct, tags));
+		}
+	}
+
+	@Override
+	public void beforeAccess(Node node, Object construct, @Nullable Object instance, Object[] arguments) {
+		List<TagListener> listeners = run.config.getTagListeners();
+		if (!policy.executeSideEffects || listeners.isEmpty()) {
+			return;
+		}
+		Set<String> tags = run.config.getTags().getTags(construct, false);
+		if (tags.isEmpty()) {
+			return;
+		}
+		TaggedConstruct taggedConstruct = new TaggedConstruct(node.getStart(), node.getEnd(), construct, tags);
+		TagListener.Access access = new TagListener.Access(taggedConstruct, run.config.getTags(), instance, Collections.unmodifiableList(Arrays.asList(arguments)));
+		for (TagListener listener : listeners) {
+			try {
+				listener.beforeAccess(access);
+			} catch (Exception e) {
+				throw error(node, "Access to " + construct + " has been denied: " + e.getMessage(), e);
+			}
+		}
+	}
+
+	/**
+	 * Sets local variables. Local variables are part of the run, so they may be set even without side
+	 * effects. User variables are only written back in runs with side effects.
+	 */
+	static final class LocalSetter implements Value.Setter
+	{
+		private final LocalVariable	variable;
+		private final boolean		writeThrough;
+
+		LocalSetter(LocalVariable variable, boolean writeThrough) {
+			this.variable = variable;
+			this.writeThrough = writeThrough;
+		}
+
+		@Override
+		public void set(@Nullable Object object) {
+			variable.value = object;
+			if (writeThrough && variable.writeThrough != null && object != Value.INDETERMINATE) {
+				variable.writeThrough.accept(object);
+			}
+		}
+	}
+}

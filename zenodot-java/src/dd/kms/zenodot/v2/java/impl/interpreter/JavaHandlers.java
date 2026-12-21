@@ -1,0 +1,971 @@
+package dd.kms.zenodot.v2.java.impl.interpreter;
+
+import com.google.common.primitives.Primitives;
+import dd.kms.zenodot.v2.core.common.Nullable;
+import dd.kms.zenodot.v2.core.nodes.ErrorNode;
+import dd.kms.zenodot.v2.core.nodes.IncompleteOperatorNode;
+import dd.kms.zenodot.v2.core.nodes.Node;
+import dd.kms.zenodot.v2.core.nodes.SequenceNode;
+import dd.kms.zenodot.v2.core.operators.BinaryOperationNode;
+import dd.kms.zenodot.v2.core.operators.NumericOperations;
+import dd.kms.zenodot.v2.core.operators.UnaryOperationNode;
+import dd.kms.zenodot.v2.core.parselets.ExpressionStatementNode;
+import dd.kms.zenodot.v2.core.parselets.LiteralNode;
+import dd.kms.zenodot.v2.core.parselets.NameNode;
+import dd.kms.zenodot.v2.core.parselets.ParenthesizedNode;
+import dd.kms.zenodot.v2.java.api.eval.*;
+import dd.kms.zenodot.v2.java.common.ReflectionUtils;
+import dd.kms.zenodot.v2.java.syntax.JavaGrammar;
+import dd.kms.zenodot.v2.java.syntax.nodes.*;
+
+import java.lang.reflect.Array;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.function.BiFunction;
+
+/**
+ * The node handlers of the Java language
+ */
+final class JavaHandlers
+{
+	static void register(ResolverConfiguration config) {
+		// expressions
+		config.handler(LiteralNode.class,				handler(JavaHandlers::literal));
+		config.handler(NameNode.class,					handler(JavaHandlers::simpleName));
+		config.handler(ThisNode.class,					handler(JavaHandlers::thisNode));
+		config.handler(ParenthesizedNode.class,			handler(JavaHandlers::parenthesized));
+		config.handler(FieldAccessNode.class,			handler(JavaHandlers::fieldAccess));
+		config.handler(MethodCallNode.class,			handler(JavaHandlers::methodCall));
+		config.handler(ArrayAccessNode.class,			handler(JavaHandlers::arrayAccess));
+		config.handler(ClassLiteralNode.class,			handler(JavaHandlers::classLiteral));
+		config.handler(NewObjectNode.class,				handler(JavaHandlers::newObject));
+		config.handler(NewArrayNode.class,				handler(JavaHandlers::newArray));
+		config.handler(ArrayInitializerNode.class,		handler(JavaHandlers::arrayInitializer));
+		config.handler(CastNode.class,					handler(JavaHandlers::cast));
+		config.handler(InstanceOfNode.class,			handler(JavaHandlers::instanceOf));
+		config.handler(ConditionalNode.class,			handler(JavaHandlers::conditional));
+		config.handler(UnaryOperationNode.class,		handler(JavaHandlers::unaryOperation));
+		config.handler(BinaryOperationNode.class,		handler(JavaHandlers::binaryOperation));
+		config.handler(LambdaNode.class,				handler(Lambdas::evaluate));
+		config.handler(ErrorNode.class,					handler(JavaHandlers::error));
+		config.handler(IncompleteOperatorNode.class,	handler(JavaHandlers::incompleteOperator));
+
+		// statements
+		config.handler(SequenceNode.class,				handler((node, ctx) -> evaluateStatements(ctx, node.getStatements())));
+		config.handler(BlockNode.class,					handler((node, ctx) -> evaluateStatements(ctx.withNewScope(), node.getStatements())));
+		config.handler(ExpressionStatementNode.class,	handler(JavaHandlers::expressionStatement));
+		config.handler(EmptyStatementNode.class,		handler((node, ctx) -> Value.VOID));
+		config.handler(LocalVariableDeclarationNode.class, handler(JavaHandlers::localVariableDeclaration));
+		config.handler(IfNode.class,					handler(JavaHandlers::ifStatement));
+		config.handler(WhileNode.class,					handler(JavaHandlers::whileStatement));
+		config.handler(DoWhileNode.class,				handler(JavaHandlers::doWhileStatement));
+		config.handler(ForNode.class,					handler(JavaHandlers::forStatement));
+		config.handler(ForEachNode.class,				handler(JavaHandlers::forEachStatement));
+		config.handler(BreakNode.class,					handler(JavaHandlers::breakStatement));
+		config.handler(ContinueNode.class,				handler(JavaHandlers::continueStatement));
+		config.handler(ReturnNode.class,				handler(JavaHandlers::returnStatement));
+		config.handler(ThrowNode.class,					handler(JavaHandlers::throwStatement));
+		config.handler(TryNode.class,					handler(JavaHandlers::tryStatement));
+
+		// completion
+		config.completionProvider(NameNode.class,		Completions::completeName);
+		config.completionProvider(LiteralNode.class,	Completions::completeLiteral);
+		config.completionProvider(ThisNode.class,		Completions::completeThis);
+		config.completionProvider(ErrorNode.class,		Completions::completeError);
+		config.completionProvider(IncompleteOperatorNode.class,	Completions::completeOperator);
+	}
+
+	private static <N extends Node> NodeHandler<N> handler(BiFunction<N, Context, Value> handler) {
+		return (node, context) -> handler.apply(node, (Context) context);
+	}
+
+	/*
+	 * Simple expressions
+	 */
+	private static Value literal(LiteralNode node, Context ctx) {
+		ctx.completeIfTarget(node, null, ctx.getExpectation());
+		Object value = node.getValue();
+		if (value == null) {
+			if (!node.getText().equals("null")) {
+				// invalid literal: the parser has reported the error
+				throw new Signals.SyntaxErrorReached(node);
+			}
+			return Value.of(null, JavaTypes.NULL_TYPE);
+		}
+		// literal values are known even if values are not evaluated
+		return Value.of(value, JavaTypes.of(Primitives.unwrap(value.getClass())));
+	}
+
+	private static Value thisNode(ThisNode node, Context ctx) {
+		ctx.completeIfTarget(node, null, ctx.getExpectation());
+		return ctx.getThis();
+	}
+
+	private static Value parenthesized(ParenthesizedNode node, Context ctx) {
+		return ctx.evaluateObject(node.getExpression(), ctx.getExpectation());
+	}
+
+	private static Value incompleteOperator(IncompleteOperatorNode node, Context ctx) {
+		ctx.evaluate(node.getOperand());
+		ctx.completeIfTarget(node, null, Expectation.NONE);
+		throw new Signals.SyntaxErrorReached(node);
+	}
+
+	private static Value error(ErrorNode node, Context ctx) {
+		ctx.completeIfTarget(node, null, ctx.getExpectation());
+		throw new Signals.SyntaxErrorReached(node);
+	}
+
+	/*
+	 * Names and members
+	 */
+
+	/**
+	 * Resolves a simple name as local or user variable, field of {@code this}, class or package (JLS 6.5.2)
+	 */
+	private static Value simpleName(NameNode node, Context ctx) {
+		ctx.completeIfTarget(node, null, ctx.getExpectation());
+		if (node.isEmpty()) {
+			throw new Signals.SyntaxErrorReached(node);
+		}
+		String name = node.getName();
+		Value variable = ctx.lookupVariable(name);
+		if (variable != null) {
+			return variable;
+		}
+		Value thisTarget = getThisTarget(ctx);
+		if (thisTarget != null && Members.findField(ctx, thisTarget, name) != null) {
+			return Members.accessField(ctx, node, thisTarget);
+		}
+		Value typeOrPackage = Types.tryResolveNamePart(ctx, node, null);
+		if (typeOrPackage != null) {
+			return typeOrPackage;
+		}
+		throw ctx.error(node, "Cannot resolve symbol '" + name + "'");
+	}
+
+	/**
+	 * Returns {@code this} as target for unqualified members, or its type if {@code this} is {@code null}
+	 */
+	@Nullable
+	private static Value getThisTarget(Context ctx) {
+		Value thisValue = ctx.getThis();
+		if (thisValue.getDeclaredClass() == null) {
+			return null;
+		}
+		return thisValue.getObject() == null ? Value.ofType(thisValue.getDeclaredType()) : thisValue;
+	}
+
+	private static Value evaluateQualifier(Context ctx, Node node) {
+		Value value = ctx.evaluate(node);
+		if (value.getKind() == Value.Kind.VOID) {
+			throw ctx.error(node, "Cannot access members of an expression of type void");
+		}
+		return value;
+	}
+
+	private static Value fieldAccess(FieldAccessNode node, Context ctx) {
+		Value qualifier = evaluateQualifier(ctx, node.getTarget());
+		return accessMember(ctx, node, qualifier, node.getName(), null);
+	}
+
+	/**
+	 * Accesses the field (or inner class or subpackage) {@code name} of {@code qualifier} if {@code arguments}
+	 * is {@code null}, otherwise calls method {@code name}. Offers completions if {@code name} is the
+	 * completion target.
+	 */
+	static Value accessMember(Context ctx, Node node, Value qualifier, NameNode name, @Nullable List<Node> arguments) {
+		ctx.completeIfTarget(name, qualifier, ctx.getExpectation());
+		if (arguments != null && qualifier.getKind() == Value.Kind.PACKAGE) {
+			throw ctx.error(name, "Cannot call a method on package '" + qualifier.getPackageName() + "'");
+		}
+		if (name.isEmpty()) {
+			throw new Signals.SyntaxErrorReached(name);
+		}
+		if (arguments != null) {
+			return Members.callMethod(ctx, node, name, qualifier, arguments);
+		}
+		switch (qualifier.getKind()) {
+			case PACKAGE:
+				return Types.resolveNamePart(ctx, name, qualifier, false);
+			case TYPE: {
+				if (Members.findField(ctx, qualifier, name.getName()) != null) {
+					return Members.accessField(ctx, name, qualifier);
+				}
+				Value innerClass = Types.tryResolveNamePart(ctx, name, qualifier);
+				if (innerClass != null) {
+					return innerClass;
+				}
+				throw ctx.error(name, "Unknown field or inner class '" + name.getName() + "'");
+			}
+			default:
+				return Members.accessField(ctx, name, qualifier);
+		}
+	}
+
+	private static Value methodCall(MethodCallNode node, Context ctx) {
+		NameNode name = node.getName();
+		Value target;
+		if (node.getTarget() == null) {
+			ctx.completeIfTarget(name, null, ctx.getExpectation());
+			target = getThisTarget(ctx);
+			if (target == null) {
+				throw ctx.error(name, "Unknown method '" + name.getName() + "'");
+			}
+		} else {
+			target = evaluateQualifier(ctx, node.getTarget());
+			return accessMember(ctx, node, target, name, node.getArguments());
+		}
+		if (name.isEmpty()) {
+			throw new Signals.SyntaxErrorReached(name);
+		}
+		return Members.callMethod(ctx, node, name, target, node.getArguments());
+	}
+
+	private static Value classLiteral(ClassLiteralNode node, Context ctx) {
+		Class<?> clazz = Types.resolve(ctx, node.getType());
+		ctx.completeIfTarget(node.getClassKeyword(), Value.ofType(JavaTypes.of(clazz)), ctx.getExpectation());
+		return Value.of(clazz, JavaTypes.of(Class.class));
+	}
+
+	/*
+	 * Arrays
+	 */
+	private static Value arrayAccess(ArrayAccessNode node, Context ctx) {
+		Value array = ctx.evaluateObject(node.getArray());
+		Class<?> arrayClass = ctx.getEffectiveType(array).toClass();
+		if (arrayClass == null || !arrayClass.isArray()) {
+			throw ctx.typeError(node, "Cannot apply [] to non-array types", array);
+		}
+		Value index = evaluateIntExpression(ctx, node.getIndex());
+		Class<?> componentType = arrayClass.getComponentType();
+		JavaType componentJavaType = JavaTypes.of(componentType);
+		Object arrayObject = array.getObject();
+		Object indexObject = index.getObject();
+		boolean executeSideEffects = ctx.isExecuteSideEffects();
+		Value.Setter setter = value -> {
+			if (executeSideEffects && value != Value.INDETERMINATE && arrayObject != Value.INDETERMINATE && indexObject != Value.INDETERMINATE) {
+				Array.set(arrayObject, ((Number) ReflectionUtils.convertTo(indexObject, int.class, false)).intValue(), ReflectionUtils.convertTo(value, componentType, false));
+			}
+		};
+		if (arrayObject == Value.INDETERMINATE || indexObject == Value.INDETERMINATE || !ctx.isEvaluateValues()) {
+			return Value.of(Value.INDETERMINATE, componentJavaType, setter);
+		}
+		try {
+			int i = ((Number) ReflectionUtils.convertTo(indexObject, int.class, false)).intValue();
+			return Value.of(Array.get(arrayObject, i), componentJavaType, setter);
+		} catch (RuntimeException e) {
+			if (ctx.isExecution()) {
+				throw new Signals.ScriptException(node, e);
+			}
+			if (!ctx.isUseRuntimeTypes()) {
+				// static typing only relies on declared types, so the value is treated as unknown
+				return Value.of(Value.INDETERMINATE, componentJavaType, setter);
+			}
+			// the values are known (no side effects so far), so the access will fail, e.g. due to an invalid index
+			throw ctx.error(node, e.getClass().getSimpleName() + ": " + e.getMessage(), e);
+		}
+	}
+
+	private static Value evaluateIntExpression(Context ctx, Node node) {
+		Value value = ctx.evaluateObject(node, Expectation.of(int.class));
+		Class<?> type = NumericOperations.unbox(ctx.getEffectiveType(value).toClass());
+		if (type != int.class && type != short.class && type != char.class && type != byte.class) {
+			throw ctx.typeError(node, "Expected an expression of type int, but found '" + JavaTypes.of(ctx.getEffectiveType(value).toClass()).getName() + "'", value);
+		}
+		return value;
+	}
+
+	private static Value newArray(NewArrayNode node, Context ctx) {
+		Class<?> elementClass = Types.resolve(ctx, node.getElementType());
+		if (elementClass == void.class) {
+			throw ctx.error(node.getElementType(), "Cannot create arrays of void");
+		}
+		List<Node> dimensionExpressions = node.getDimensionExpressions();
+		// the number of dimensions includes those with dimension expressions
+		Class<?> arrayClass = Types.getArrayClass(elementClass, node.getDimensions());
+		if (node.getInitializer() != null) {
+			return ctx.evaluateObject(node.getInitializer(), Expectation.of(arrayClass));
+		}
+		int[] dimensions = new int[dimensionExpressions.size()];
+		boolean known = ctx.isEvaluateValues();
+		for (int i = 0; i < dimensions.length; i++) {
+			Value dimension = evaluateIntExpression(ctx, dimensionExpressions.get(i));
+			if (dimension.isIndeterminate()) {
+				known = false;
+			} else {
+				dimensions[i] = ((Number) ReflectionUtils.convertTo(dimension.getObject(), int.class, false)).intValue();
+			}
+		}
+		JavaType arrayType = JavaTypes.of(arrayClass);
+		if (!known) {
+			return Value.indeterminate(arrayType);
+		}
+		try {
+			Class<?> componentClass = Types.getArrayClass(elementClass, node.getDimensions() - dimensions.length);
+			return Value.of(Array.newInstance(componentClass, dimensions), arrayType);
+		} catch (RuntimeException e) {
+			if (ctx.isExecution()) {
+				throw new Signals.ScriptException(node, e);
+			}
+			return Value.indeterminate(arrayType);
+		}
+	}
+
+	private static Value arrayInitializer(ArrayInitializerNode node, Context ctx) {
+		List<Class<?>> expectedTypes = ctx.getExpectation().getExpectedTypes();
+		Class<?> arrayClass = expectedTypes == null ? null : expectedTypes.stream().filter(Class::isArray).findFirst().orElse(null);
+		if (arrayClass == null) {
+			throw ctx.error(node, "An array initializer is only allowed where an array type is expected");
+		}
+		Class<?> componentClass = arrayClass.getComponentType();
+		JavaType componentType = JavaTypes.of(componentClass);
+		List<Object> elements = new ArrayList<>();
+		boolean known = ctx.isEvaluateValues();
+		for (Node elementNode : node.getElements()) {
+			Value element = ctx.evaluateObject(elementNode, Expectation.of(componentClass));
+			Value converted = Operators.convertForAssignment(ctx, elementNode, element, componentType);
+			known &= !converted.isIndeterminate();
+			elements.add(converted.getObject());
+		}
+		JavaType arrayType = JavaTypes.of(arrayClass);
+		if (!known) {
+			return Value.indeterminate(arrayType);
+		}
+		Object array = Array.newInstance(componentClass, elements.size());
+		for (int i = 0; i < elements.size(); i++) {
+			Array.set(array, i, elements.get(i));
+		}
+		return Value.of(array, arrayType);
+	}
+
+	/*
+	 * Object creation, casts and type checks
+	 */
+	private static Value newObject(NewObjectNode node, Context ctx) {
+		Class<?> clazz = Types.resolve(ctx, node.getType());
+		return Members.callConstructor(ctx, node, node.getType(), clazz, node.getArguments());
+	}
+
+	private static Value cast(CastNode node, Context ctx) {
+		Class<?> targetClass = Types.resolve(ctx, node.getType());
+		Value operand = ctx.evaluateObject(node.getOperand(), Expectation.of(targetClass));
+		Class<?> sourceClass = ctx.getEffectiveType(operand).toClass();
+		if (!isCastable(sourceClass, targetClass) && !isUnboxingAndPrimitiveCast(sourceClass, targetClass)) {
+			throw ctx.typeError(node, "Cannot cast '" + JavaTypes.of(sourceClass).getName() + "' to '" + JavaTypes.of(targetClass).getName() + "'", operand);
+		}
+		JavaType targetType = JavaTypes.of(targetClass);
+		if (operand.isIndeterminate()) {
+			return Value.indeterminate(targetType);
+		}
+		try {
+			Object object = operand.getObject();
+			Object converted = targetClass.isPrimitive() && object != null
+				? NumericOperations.isNumericType(targetClass) ? NumericOperations.convert(object, targetClass) : ReflectionUtils.convertTo(object, targetClass, true)
+				: ReflectionUtils.convertTo(object, targetClass, true);
+			return Value.of(converted, targetType);
+		} catch (RuntimeException e) {
+			if (ctx.isExecution()) {
+				throw new Signals.ScriptException(node, e);
+			}
+			return Value.indeterminate(targetType);
+		}
+	}
+
+	/**
+	 * Zenodot 1 accepted casts like {@code (int) doubleObject} (unboxing followed by a narrowing primitive
+	 * conversion), which Java rejects. They are kept for compatibility.
+	 */
+	private static boolean isUnboxingAndPrimitiveCast(@Nullable Class<?> source, Class<?> target) {
+		if (source == null || source.isPrimitive() || !target.isPrimitive()) {
+			return false;
+		}
+		Class<?> unboxedSource = Primitives.unwrap(source);
+		return unboxedSource.isPrimitive() && NumericOperations.isNumericType(unboxedSource) && NumericOperations.isNumericType(target);
+	}
+
+	static boolean isCastable(@Nullable Class<?> source, Class<?> target) {
+		if (source == null) {
+			return !target.isPrimitive();
+		}
+		if (source == void.class || target == void.class) {
+			return false;
+		}
+		if (target.isPrimitive()) {
+			Class<?> unboxedSource = Primitives.unwrap(source);
+			if (!unboxedSource.isPrimitive()) {
+				// e.g. (int) object
+				return source.isAssignableFrom(Primitives.wrap(target));
+			}
+			return unboxedSource == target
+				|| NumericOperations.isNumericType(unboxedSource) && NumericOperations.isNumericType(target) && (source.isPrimitive() || ReflectionUtils.isPrimitiveConvertibleTo(unboxedSource, target, false, false));
+		}
+		if (source.isPrimitive()) {
+			return target.isAssignableFrom(Primitives.wrap(source));
+		}
+		return isReferenceCastable(source, target);
+	}
+
+	private static boolean isReferenceCastable(Class<?> source, Class<?> target) {
+		if (source.isAssignableFrom(target) || target.isAssignableFrom(source)) {
+			return true;
+		}
+		if (source.isArray() && target.isArray()) {
+			Class<?> sourceComponent = source.getComponentType();
+			Class<?> targetComponent = target.getComponentType();
+			return !sourceComponent.isPrimitive() && !targetComponent.isPrimitive() && isReferenceCastable(sourceComponent, targetComponent);
+		}
+		if (source.isArray() || target.isArray()) {
+			return false;
+		}
+		boolean sourceIsFinal = java.lang.reflect.Modifier.isFinal(source.getModifiers());
+		boolean targetIsFinal = java.lang.reflect.Modifier.isFinal(target.getModifiers());
+		if (source.isInterface()) {
+			return !targetIsFinal || source.isAssignableFrom(target);
+		}
+		if (target.isInterface()) {
+			return !sourceIsFinal || target.isAssignableFrom(source);
+		}
+		return false;
+	}
+
+	private static Value instanceOf(InstanceOfNode node, Context ctx) {
+		Value operand = ctx.evaluateObject(node.getOperand());
+		Class<?> targetClass = Types.resolve(ctx, node.getType());
+		Class<?> sourceClass = ctx.getEffectiveType(operand).toClass();
+		if (targetClass.isPrimitive() || sourceClass != null && sourceClass.isPrimitive()) {
+			throw ctx.error(node, "Inconvertible types: '" + JavaTypes.of(sourceClass).getName() + "' cannot be checked against '" + JavaTypes.of(targetClass).getName() + "'");
+		}
+		JavaType booleanType = JavaTypes.of(boolean.class);
+		if (operand.isIndeterminate()) {
+			return Value.indeterminate(booleanType);
+		}
+		return Value.of(targetClass.isInstance(operand.getObject()), booleanType);
+	}
+
+	/*
+	 * Conditions
+	 */
+	private static Value evaluateCondition(Context ctx, Node node) {
+		Value value = ctx.evaluateObject(node, Expectation.of(boolean.class));
+		Class<?> type = ctx.getEffectiveType(value).toClass();
+		if (type == null || Primitives.unwrap(type) != boolean.class) {
+			throw ctx.typeError(node, "Expected a boolean expression, but found '" + JavaTypes.of(type).getName() + "'", value);
+		}
+		return value;
+	}
+
+	/**
+	 * Returns the value of a condition, or {@code null} if it is not known
+	 */
+	@Nullable
+	private static Boolean getKnownCondition(Context ctx, Node node, Value condition) {
+		if (!ctx.isEvaluateValues()) {
+			return null;
+		}
+		Object object = condition.getObject();
+		if (object == null) {
+			if (ctx.isExecution()) {
+				throw new Signals.ScriptException(node, new NullPointerException("Condition is null"));
+			}
+			return null;
+		}
+		return object instanceof Boolean ? (Boolean) object : null;
+	}
+
+	/**
+	 * Evaluates a loop condition in an execution run
+	 */
+	private static boolean isTrue(Context ctx, Node condition) {
+		Boolean value = getKnownCondition(ctx, condition, evaluateCondition(ctx, condition));
+		return value != null && value;
+	}
+
+	private static Value conditional(ConditionalNode node, Context ctx) {
+		Value condition = evaluateCondition(ctx, node.getCondition());
+		Boolean knownCondition = getKnownCondition(ctx, node.getCondition(), condition);
+		Expectation expectation = ctx.getExpectation();
+		Value thenValue;
+		Value elseValue;
+		if (knownCondition == null) {
+			thenValue = ctx.evaluateObject(node.getThenExpression(), expectation);
+			elseValue = ctx.evaluateObject(node.getElseExpression(), expectation);
+		} else if (knownCondition) {
+			thenValue = ctx.evaluateObject(node.getThenExpression(), expectation);
+			elseValue = ctx.typesOnly().evaluateObject(node.getElseExpression(), expectation);
+		} else {
+			thenValue = ctx.typesOnly().evaluateObject(node.getThenExpression(), expectation);
+			elseValue = ctx.evaluateObject(node.getElseExpression(), expectation);
+		}
+		Class<?> resultClass = getConditionalType(ctx.getEffectiveType(thenValue).toClass(), ctx.getEffectiveType(elseValue).toClass());
+		JavaType resultType = JavaTypes.of(resultClass);
+		if (knownCondition == null) {
+			return Value.indeterminate(resultType);
+		}
+		Value chosen = knownCondition ? thenValue : elseValue;
+		Object object = chosen.getObject();
+		if (object == Value.INDETERMINATE) {
+			return Value.indeterminate(resultType);
+		}
+		if (resultClass != null && resultClass.isPrimitive() && NumericOperations.isNumericType(resultClass) && object != null) {
+			object = NumericOperations.convert(object, resultClass);
+		}
+		return Value.of(object, resultType);
+	}
+
+	@Nullable
+	private static Class<?> getConditionalType(@Nullable Class<?> thenType, @Nullable Class<?> elseType) {
+		if (thenType == elseType) {
+			return thenType;
+		}
+		if (thenType == null) {
+			return Primitives.wrap(elseType);
+		}
+		if (elseType == null) {
+			return Primitives.wrap(thenType);
+		}
+		Class<?> unboxedThen = Primitives.unwrap(thenType);
+		Class<?> unboxedElse = Primitives.unwrap(elseType);
+		if (NumericOperations.isNumericType(unboxedThen) && NumericOperations.isNumericType(unboxedElse)) {
+			return NumericOperations.binaryPromotion(unboxedThen, unboxedElse);
+		}
+		if (unboxedThen == boolean.class && unboxedElse == boolean.class) {
+			return boolean.class;
+		}
+		return ReflectionUtils.getCommonSuperClass(Primitives.wrap(thenType), Primitives.wrap(elseType));
+	}
+
+	/*
+	 * Operators
+	 */
+	private static Value unaryOperation(UnaryOperationNode node, Context ctx) {
+		String operator = node.getOperator();
+		if (!operator.equals("++") && !operator.equals("--")) {
+			Value operand = ctx.evaluateObject(node.getOperand(), ctx.getExpectation());
+			return Operators.unary(ctx, node, operator, operand);
+		}
+		Value operand = ctx.evaluateObject(node.getOperand());
+		Value.Setter setter = operand.getSetter();
+		if (setter == null) {
+			throw ctx.error(node, "Operator '" + operator + "' cannot be applied because the operand does not permit assignments");
+		}
+		Class<?> type = NumericOperations.unbox(ctx.getEffectiveType(operand).toClass());
+		if (!NumericOperations.isNumericType(type)) {
+			throw ctx.error(node, "Operator '" + operator + "' cannot be applied to '" + JavaTypes.of(operand.getDeclaredClass()).getName() + "'");
+		}
+		Value one = Value.of(1, JavaTypes.of(int.class));
+		Value result = Operators.binary(ctx, node, operator.equals("++") ? "+" : "-", operand, one);
+		Value newValue = Operators.castBack(ctx, node, result, operand.getDeclaredType());
+		assign(ctx, node, setter, newValue.getObject());
+		return node.isPostfix() ? operand.withoutSetter() : newValue.withoutSetter();
+	}
+
+	private static Value binaryOperation(BinaryOperationNode node, Context ctx) {
+		String operator = node.getOperator();
+		if (JavaGrammar.ASSIGNMENT_OPERATORS.contains(operator)) {
+			return assignment(node, ctx);
+		}
+		if (operator.equals("&&") || operator.equals("||")) {
+			return shortCircuitOperation(node, ctx);
+		}
+		Value left = ctx.evaluateObject(node.getLeft());
+		Value right = ctx.evaluateObject(node.getRight());
+		return Operators.binary(ctx, node, operator, left, right);
+	}
+
+	private static Value shortCircuitOperation(BinaryOperationNode node, Context ctx) {
+		String operator = node.getOperator();
+		boolean isAnd = operator.equals("&&");
+		Value left = ctx.evaluateObject(node.getLeft(), Expectation.of(boolean.class));
+		// the type of the left operand is checked with the right one; until then, it may be no boolean
+		Boolean knownLeft = !left.isIndeterminate() && ctx.isEvaluateValues() && left.getObject() instanceof Boolean ? (Boolean) left.getObject() : null;
+		boolean shortCircuit = knownLeft != null && knownLeft != isAnd;
+		JavaType booleanType = JavaTypes.of(boolean.class);
+		if (shortCircuit) {
+			if (!ctx.isExecution() || ctx.containsCompletionTarget(node.getRight())) {
+				// check the skipped operand, e.g. for errors and code completion
+				Value right = ctx.typesOnly().evaluateObject(node.getRight(), Expectation.of(boolean.class));
+				Operators.getBinaryResultType(ctx, node, operator, ctx.getEffectiveType(left).toClass(), ctx.getEffectiveType(right).toClass());
+			}
+			return Value.of(knownLeft, booleanType);
+		}
+		Value right = ctx.evaluateObject(node.getRight(), Expectation.of(boolean.class));
+		Operators.getBinaryResultType(ctx, node, operator, ctx.getEffectiveType(left).toClass(), ctx.getEffectiveType(right).toClass());
+		if (knownLeft == null || right.isIndeterminate() || !ctx.isEvaluateValues()) {
+			return Value.indeterminate(booleanType);
+		}
+		Object rightObject = right.getObject();
+		if (rightObject == null) {
+			throw new Signals.ScriptException(node.getRight(), new NullPointerException("Unboxing of null"));
+		}
+		return Value.of(rightObject, booleanType);
+	}
+
+	private static Value assignment(BinaryOperationNode node, Context ctx) {
+		String operator = node.getOperator();
+		Value left = ctx.evaluateObject(node.getLeft());
+		Value.Setter setter = left.getSetter();
+		if (setter == null) {
+			throw ctx.error(node, "Operator '" + operator + "' cannot be applied because the left operand does not permit assignments");
+		}
+		Value newValue;
+		if (operator.equals("=")) {
+			Value right = ctx.evaluateObject(node.getRight(), Expectation.of(left.getDeclaredClass()));
+			newValue = Operators.convertForAssignment(ctx, node.getRight(), right, left.getDeclaredType());
+		} else {
+			Value right = ctx.evaluateObject(node.getRight());
+			String binaryOperator = operator.substring(0, operator.length() - 1);
+			Value result = Operators.binary(ctx, node, binaryOperator, left, right);
+			Operators.checkCompoundAssignment(ctx, node, operator, left, result);
+			newValue = Operators.castBack(ctx, node, result, left.getDeclaredType());
+		}
+		assign(ctx, node, setter, newValue.getObject());
+		return newValue.withoutSetter();
+	}
+
+	private static void assign(Context ctx, Node node, Value.Setter setter, @Nullable Object value) {
+		try {
+			setter.set(value);
+		} catch (SemanticException | Signals.ControlFlowSignal | Signals.ScriptException e) {
+			throw e;
+		} catch (Exception e) {
+			if (ctx.isExecution()) {
+				throw new Signals.ScriptException(node, e);
+			}
+			throw ctx.error(node, "Cannot assign value: " + e.getMessage(), e);
+		}
+	}
+
+	/*
+	 * Statements
+	 */
+
+	/**
+	 * Evaluates statements. In analysis runs, a statement with an error is recorded and skipped, so errors in
+	 * later statements are found as well.
+	 */
+	private static Value evaluateStatements(Context ctx, List<Node> statements) {
+		for (Node statement : statements) {
+			if (!ctx.run.tolerant) {
+				ctx.evaluate(statement);
+				continue;
+			}
+			try {
+				ctx.evaluate(statement);
+			} catch (Signals.SyntaxErrorReached | Signals.UnresolvableUntilRuntime e) {
+				// syntax errors have been reported by the parser
+			} catch (SemanticException e) {
+				Interpreter.record(ctx.run, e);
+			}
+		}
+		return Value.VOID;
+	}
+
+	private static Value expressionStatement(ExpressionStatementNode node, Context ctx) {
+		ctx.evaluate(node.getExpression());
+		return Value.VOID;
+	}
+
+	private static Value localVariableDeclaration(LocalVariableDeclarationNode node, Context ctx) {
+		Class<?> type = Types.resolve(ctx, node.getType());
+		if (type == void.class) {
+			throw ctx.error(node.getType(), "Variables cannot be of type void");
+		}
+		for (VariableDeclaratorNode declarator : node.getDeclarators()) {
+			Class<?> variableClass = Types.getArrayClass(type, declarator.getAdditionalDimensions());
+			JavaType variableType = JavaTypes.of(variableClass);
+			Node initializer = declarator.getInitializer();
+			Value value;
+			if (initializer != null) {
+				Value initialValue = ctx.evaluateObject(initializer, Expectation.of(variableClass));
+				value = Operators.convertForAssignment(ctx, initializer, initialValue, variableType);
+			} else {
+				// Java requires an assignment before the first read, so the default value is never read
+				value = Value.of(variableClass.isPrimitive() ? Array.get(Array.newInstance(variableClass, 1), 0) : null, variableType);
+			}
+			ctx.declareVariable(declarator.getName(), declarator.getName().getName(), value, node.isFinal());
+		}
+		return Value.VOID;
+	}
+
+	private static Value ifStatement(IfNode node, Context ctx) {
+		Value condition = evaluateCondition(ctx, node.getCondition());
+		Boolean knownCondition = getKnownCondition(ctx, node.getCondition(), condition);
+		Node thenStatement = node.getThenStatement();
+		Node elseStatement = node.getElseStatement();
+		if (ctx.isExecution() && knownCondition != null) {
+			Node chosen = knownCondition ? thenStatement : elseStatement;
+			Node other = knownCondition ? elseStatement : thenStatement;
+			if (chosen != null) {
+				ctx.withNewScope().evaluate(chosen);
+			}
+			analyseIfContainsCompletionTarget(ctx, other);
+			return Value.VOID;
+		}
+		// analysis: a branch that is known to be taken is analysed normally, other branches types-only
+		evaluateBranch(ctx, thenStatement, knownCondition != null && knownCondition);
+		if (elseStatement != null) {
+			evaluateBranch(ctx, elseStatement, knownCondition != null && !knownCondition);
+		}
+		return Value.VOID;
+	}
+
+	private static void evaluateBranch(Context ctx, Node branch, boolean taken) {
+		Context branchCtx = ctx.withNewScope();
+		(taken ? branchCtx : branchCtx.typesOnly()).evaluate(branch);
+	}
+
+	private static void analyseIfContainsCompletionTarget(Context ctx, @Nullable Node node) {
+		if (node != null && ctx.containsCompletionTarget(node)) {
+			ctx.withNewScope().typesOnly().evaluate(node);
+		}
+	}
+
+	private static Value whileStatement(WhileNode node, Context ctx) {
+		if (!ctx.isExecution()) {
+			Context loopCtx = ctx.withNewScope().typesOnly();
+			evaluateCondition(loopCtx, node.getCondition());
+			loopCtx.evaluate(node.getBody());
+			return Value.VOID;
+		}
+		while (isTrue(ctx, node.getCondition())) {
+			if (!executeIteration(ctx, node.getBody())) {
+				break;
+			}
+		}
+		analyseIfContainsCompletionTarget(ctx, node.getBody());
+		return Value.VOID;
+	}
+
+	private static Value doWhileStatement(DoWhileNode node, Context ctx) {
+		if (!ctx.isExecution()) {
+			Context loopCtx = ctx.withNewScope().typesOnly();
+			loopCtx.evaluate(node.getBody());
+			evaluateCondition(loopCtx, node.getCondition());
+			return Value.VOID;
+		}
+		do {
+			if (!executeIteration(ctx, node.getBody())) {
+				break;
+			}
+		} while (isTrue(ctx, node.getCondition()));
+		return Value.VOID;
+	}
+
+	/**
+	 * Executes the body of a loop. Returns false if the loop is left by {@code break}.
+	 */
+	private static boolean executeIteration(Context ctx, Node body) {
+		try {
+			ctx.withNewScope().evaluate(body);
+			return true;
+		} catch (Signals.BreakSignal e) {
+			return false;
+		} catch (Signals.ContinueSignal e) {
+			return true;
+		}
+	}
+
+	private static Value forStatement(ForNode node, Context ctx) {
+		Context forCtx = ctx.withNewScope();
+		for (Node initializer : node.getInitializers()) {
+			forCtx.evaluate(initializer);
+		}
+		Node condition = node.getCondition();
+		if (!ctx.isExecution()) {
+			Context loopCtx = forCtx.typesOnly();
+			if (condition != null) {
+				evaluateCondition(loopCtx, condition);
+			}
+			loopCtx.withNewScope().evaluate(node.getBody());
+			for (Node update : node.getUpdates()) {
+				loopCtx.evaluate(update);
+			}
+			return Value.VOID;
+		}
+		while (condition == null || isTrue(forCtx, condition)) {
+			if (!executeIteration(forCtx, node.getBody())) {
+				break;
+			}
+			for (Node update : node.getUpdates()) {
+				forCtx.evaluate(update);
+			}
+		}
+		analyseIfContainsCompletionTarget(forCtx, node.getBody());
+		return Value.VOID;
+	}
+
+	private static Value forEachStatement(ForEachNode node, Context ctx) {
+		Class<?> variableClass = Types.resolve(ctx, node.getType());
+		Value iterable = ctx.evaluateObject(node.getIterable());
+		Class<?> iterableClass = ctx.getEffectiveType(iterable).toClass();
+		Class<?> elementClass;
+		if (iterableClass != null && iterableClass.isArray()) {
+			elementClass = iterableClass.getComponentType();
+			if (!Operators.isAssignable(elementClass, variableClass)) {
+				throw ctx.error(node.getType(), "Cannot assign elements of type '" + JavaTypes.of(elementClass).getName() + "' to '" + JavaTypes.of(variableClass).getName() + "'");
+			}
+		} else if (iterableClass != null && Iterable.class.isAssignableFrom(iterableClass)) {
+			// generic types are not tracked, so any reference type is accepted for the elements
+			if (variableClass.isPrimitive() && !Number.class.isAssignableFrom(Primitives.wrap(variableClass)) && variableClass != boolean.class && variableClass != char.class) {
+				throw ctx.error(node.getType(), "Unsupported element type");
+			}
+			elementClass = Object.class;
+		} else {
+			throw ctx.error(node.getIterable(), "Expected an array or an Iterable, but found '" + JavaTypes.of(iterableClass).getName() + "'");
+		}
+		String name = node.getName().getName();
+		JavaType variableType = JavaTypes.of(variableClass);
+		if (!ctx.isExecution()) {
+			Context loopCtx = ctx.withNewScope().typesOnly();
+			loopCtx.declareVariable(node.getName(), name, Value.indeterminate(variableType), node.isFinal());
+			loopCtx.evaluate(node.getBody());
+			return Value.VOID;
+		}
+		Object iterableObject = iterable.getObject();
+		if (iterableObject == null) {
+			throw new Signals.ScriptException(node.getIterable(), new NullPointerException("Cannot iterate over null"));
+		}
+		Iterator<?> iterator = iterableClass.isArray() ? arrayIterator(iterableObject) : ((Iterable<?>) iterableObject).iterator();
+		while (iterator.hasNext()) {
+			Object element;
+			try {
+				element = ReflectionUtils.convertTo(iterator.next(), variableClass, true);
+			} catch (RuntimeException e) {
+				throw new Signals.ScriptException(node, e);
+			}
+			Context iterationCtx = ctx.withNewScope();
+			iterationCtx.declareVariable(node.getName(), name, Value.of(element, variableType), node.isFinal());
+			if (!executeIteration(iterationCtx, node.getBody())) {
+				break;
+			}
+		}
+		if (ctx.containsCompletionTarget(node.getBody())) {
+			Context loopCtx = ctx.withNewScope().typesOnly();
+			loopCtx.declareVariable(node.getName(), name, Value.indeterminate(variableType), node.isFinal());
+			loopCtx.evaluate(node.getBody());
+		}
+		return Value.VOID;
+	}
+
+	private static Iterator<Object> arrayIterator(Object array) {
+		int length = Array.getLength(array);
+		return new Iterator<Object>() {
+			private int index = 0;
+
+			@Override
+			public boolean hasNext() {
+				return index < length;
+			}
+
+			@Override
+			public Object next() {
+				return Array.get(array, index++);
+			}
+		};
+	}
+
+	private static Value breakStatement(BreakNode node, Context ctx) {
+		if (ctx.isExecution()) {
+			throw new Signals.BreakSignal();
+		}
+		return Value.VOID;
+	}
+
+	private static Value continueStatement(ContinueNode node, Context ctx) {
+		if (ctx.isExecution()) {
+			throw new Signals.ContinueSignal();
+		}
+		return Value.VOID;
+	}
+
+	private static Value returnStatement(ReturnNode node, Context ctx) {
+		Value value = node.getExpression() == null ? Value.VOID : ctx.evaluateObject(node.getExpression());
+		if (ctx.isExecution()) {
+			throw new Signals.ReturnSignal(value);
+		}
+		return Value.VOID;
+	}
+
+	private static Value throwStatement(ThrowNode node, Context ctx) {
+		Value value = ctx.evaluateObject(node.getExpression(), Expectation.of(Throwable.class));
+		Class<?> type = ctx.getEffectiveType(value).toClass();
+		if (type != null && !Throwable.class.isAssignableFrom(type)) {
+			throw ctx.error(node.getExpression(), "Expected a Throwable, but found '" + JavaTypes.of(type).getName() + "'");
+		}
+		if (ctx.isExecution()) {
+			Object thrown = value.getObject();
+			throw new Signals.ScriptException(node, thrown == null ? new NullPointerException("Cannot throw null") : (Throwable) thrown);
+		}
+		return Value.VOID;
+	}
+
+	private static Value tryStatement(TryNode node, Context ctx) {
+		if (!ctx.isExecution()) {
+			ctx.evaluate(node.getBody());
+			for (CatchClauseNode catchClause : node.getCatchClauses()) {
+				analyseCatchClause(ctx, catchClause);
+			}
+			if (node.getFinallyBlock() != null) {
+				ctx.evaluate(node.getFinallyBlock());
+			}
+			return Value.VOID;
+		}
+		CatchClauseNode executedCatchClause = null;
+		try {
+			ctx.evaluate(node.getBody());
+		} catch (Signals.ScriptException e) {
+			Throwable thrown = e.getThrown();
+			for (CatchClauseNode catchClause : node.getCatchClauses()) {
+				Class<?> exceptionType = getCatchType(ctx, catchClause);
+				boolean matches = catchClause.getTypes().stream().anyMatch(type -> Types.resolve(ctx, type).isInstance(thrown));
+				if (matches) {
+					executedCatchClause = catchClause;
+					Context catchCtx = ctx.withNewScope();
+					catchCtx.declareVariable(catchClause.getName(), catchClause.getName().getName(), Value.of(thrown, JavaTypes.of(exceptionType)), false);
+					catchCtx.evaluate(catchClause.getBody());
+					break;
+				}
+			}
+			if (executedCatchClause == null) {
+				throw e;
+			}
+		} finally {
+			if (node.getFinallyBlock() != null) {
+				ctx.evaluate(node.getFinallyBlock());
+			}
+		}
+		for (CatchClauseNode catchClause : node.getCatchClauses()) {
+			if (catchClause != executedCatchClause && ctx.containsCompletionTarget(catchClause)) {
+				analyseCatchClause(ctx, catchClause);
+			}
+		}
+		return Value.VOID;
+	}
+
+	private static void analyseCatchClause(Context ctx, CatchClauseNode catchClause) {
+		Class<?> exceptionType = getCatchType(ctx, catchClause);
+		Context catchCtx = ctx.withNewScope().typesOnly();
+		catchCtx.declareVariable(catchClause.getName(), catchClause.getName().getName(), Value.indeterminate(JavaTypes.of(exceptionType)), false);
+		catchCtx.evaluate(catchClause.getBody());
+	}
+
+	/**
+	 * Returns the type of the exception variable: the caught type or, for multiple types, their common
+	 * super class
+	 */
+	private static Class<?> getCatchType(Context ctx, CatchClauseNode catchClause) {
+		Class<?> commonType = null;
+		for (TypeNode typeNode : catchClause.getTypes()) {
+			Class<?> type = Types.resolve(ctx, typeNode);
+			if (!Throwable.class.isAssignableFrom(type)) {
+				throw ctx.error(typeNode, "Expected a Throwable, but found '" + JavaTypes.of(type).getName() + "'");
+			}
+			commonType = commonType == null ? type : ReflectionUtils.getCommonSuperClass(commonType, type);
+		}
+		return commonType == null ? Throwable.class : commonType;
+	}
+
+	private JavaHandlers() {}
+}

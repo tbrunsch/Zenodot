@@ -1,0 +1,390 @@
+package dd.kms.zenodot.v2.java.impl.interpreter;
+
+import dd.kms.zenodot.v2.core.common.Nullable;
+import dd.kms.zenodot.v2.core.nodes.ErrorNode;
+import dd.kms.zenodot.v2.core.nodes.Node;
+import dd.kms.zenodot.v2.core.parselets.NameNode;
+import dd.kms.zenodot.v2.java.api.completion.CallerContext;
+import dd.kms.zenodot.v2.java.api.eval.Expectation;
+import dd.kms.zenodot.v2.java.api.eval.JavaType;
+import dd.kms.zenodot.v2.java.api.eval.JavaTypes;
+import dd.kms.zenodot.v2.java.api.eval.Value;
+import dd.kms.zenodot.v2.java.common.*;
+import dd.kms.zenodot.v2.java.syntax.nodes.LambdaNode;
+
+import java.lang.reflect.*;
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * Lookup and access of fields, methods and constructors
+ */
+final class Members
+{
+	/*
+	 * Fields
+	 */
+	static List<GeneralizedField> getFields(Context ctx, Class<?> clazz, @Nullable String name, boolean staticOnly, boolean considerMinimumAccessModifier) {
+		FieldScannerBuilder builder = FieldScannerBuilder.create()
+			.staticMode(staticOnly ? StaticMode.STATIC : StaticMode.BOTH)
+			.minimumAccessModifier(considerMinimumAccessModifier ? ctx.getSettings().getMinimumFieldAccessModifier() : AccessModifier.PRIVATE);
+		if (name != null) {
+			builder.name(name);
+		}
+		return builder.build().getFields(clazz);
+	}
+
+	/**
+	 * Returns the field {@code name} of the target (an object or a type) or {@code null} if there is none
+	 */
+	@Nullable
+	static GeneralizedField findField(Context ctx, Value target, String name) {
+		Class<?> clazz = getTargetClass(ctx, target);
+		if (clazz == null) {
+			return null;
+		}
+		List<GeneralizedField> fields = getFields(ctx, clazz, name, target.getKind() == Value.Kind.TYPE, true);
+		return fields.isEmpty() ? null : fields.get(0);
+	}
+
+	static Value accessField(Context ctx, NameNode nameNode, Value target) {
+		String name = nameNode.getName();
+		GeneralizedField field = findField(ctx, target, name);
+		if (field == null) {
+			throw fieldNotFound(ctx, nameNode, target, name);
+		}
+		ctx.recordConstruct(nameNode, getConstruct(field));
+		return readField(ctx, nameNode, field, target);
+	}
+
+	private static RuntimeException fieldNotFound(Context ctx, NameNode nameNode, Value target, String name) {
+		Class<?> clazz = getTargetClass(ctx, target);
+		if (clazz == null) {
+			return nullTarget(ctx, nameNode, "field '" + name + "'");
+		}
+		if (ctx.isLenient() && target.isIndeterminate()) {
+			return new Signals.UnresolvableUntilRuntime();
+		}
+		// distinguish between "unknown field" and "field not visible"
+		boolean exists = !getFields(ctx, clazz, name, target.getKind() == Value.Kind.TYPE, false).isEmpty();
+		return ctx.error(nameNode, exists ? "Field '" + name + "' is not visible" : "Unknown field '" + name + "'");
+	}
+
+	static Object getConstruct(GeneralizedField field) {
+		Field wrappedField = field.getWrappedField();
+		return wrappedField != null ? wrappedField : field;
+	}
+
+	static Value readField(Context ctx, Node node, GeneralizedField field, Value target) {
+		boolean isStatic = Modifier.isStatic(field.getModifiers());
+		JavaType fieldType = JavaTypes.of(field.getType());
+		Object targetObject = isStatic ? null : target.getObject();
+		Value.Setter setter = Modifier.isFinal(field.getModifiers()) ? null : createFieldSetter(ctx, node, field, targetObject);
+		if (!ctx.isEvaluateValues() || targetObject == Value.INDETERMINATE) {
+			return Value.of(Value.INDETERMINATE, fieldType, setter);
+		}
+		if (!isStatic && targetObject == null) {
+			if (!ctx.isExecution() && !ctx.isUseRuntimeTypes()) {
+				// static typing only relies on declared types, so the value is treated as unknown
+				return Value.of(Value.INDETERMINATE, fieldType, setter);
+			}
+			throw nullTarget(ctx, node, "field '" + field.getName() + "'");
+		}
+		ctx.beforeAccess(node, getConstruct(field), targetObject, new Object[0]);
+		try {
+			ReflectionUtils.tryMakeAccessible(field);
+			return Value.of(field.get(targetObject), fieldType, setter);
+		} catch (IllegalAccessException e) {
+			throw ctx.error(node, "Cannot access field '" + field.getName() + "': " + e.getMessage(), e);
+		} catch (Throwable t) {
+			if (ctx.isExecution()) {
+				throw new Signals.ScriptException(node, t);
+			}
+			return Value.of(Value.INDETERMINATE, fieldType, setter);
+		}
+	}
+
+	private static Value.Setter createFieldSetter(Context ctx, Node node, GeneralizedField field, @Nullable Object targetObject) {
+		boolean executeSideEffects = ctx.isExecuteSideEffects();
+		return value -> {
+			if (!executeSideEffects || value == Value.INDETERMINATE || targetObject == Value.INDETERMINATE) {
+				return;
+			}
+			if (targetObject == null && !Modifier.isStatic(field.getModifiers())) {
+				throw new NullPointerException("Cannot set field '" + field.getName() + "' of null");
+			}
+			ctx.beforeAccess(node, getConstruct(field), targetObject, new Object[]{ value });
+			ReflectionUtils.tryMakeAccessible(field);
+			field.set(targetObject, ReflectionUtils.convertTo(value, field.getType(), false));
+		};
+	}
+
+	/*
+	 * Methods
+	 */
+	static List<Method> getMethods(Context ctx, Class<?> clazz, @Nullable String name, boolean staticOnly, boolean considerMinimumAccessModifier) {
+		MethodScannerBuilder builder = MethodScannerBuilder.create()
+			.staticMode(staticOnly ? StaticMode.STATIC : StaticMode.BOTH)
+			.minimumAccessModifier(considerMinimumAccessModifier ? ctx.getSettings().getMinimumMethodAccessModifier() : AccessModifier.PRIVATE);
+		if (name != null) {
+			builder.name(name);
+		}
+		return builder.build().getMethods(clazz);
+	}
+
+	/**
+	 * Calls method {@code nameNode} on the target (an object or a type)
+	 */
+	static Value callMethod(Context ctx, Node callNode, NameNode nameNode, Value target, List<Node> argumentNodes) {
+		String name = nameNode.getName();
+		Class<?> clazz = getTargetClass(ctx, target);
+		if (clazz == null) {
+			throw nullTarget(ctx, nameNode, "method '" + name + "'");
+		}
+		boolean staticOnly = target.getKind() == Value.Kind.TYPE;
+		List<Method> methods = getMethods(ctx, clazz, name, staticOnly, true);
+		if (methods.isEmpty()) {
+			if (ctx.isLenient() && target.isIndeterminate()) {
+				throw new Signals.UnresolvableUntilRuntime();
+			}
+			boolean exists = !getMethods(ctx, clazz, name, staticOnly, false).isEmpty();
+			throw ctx.error(nameNode, exists ? "Method '" + name + "' is not visible" : "Unknown method '" + name + "'");
+		}
+		Object callerObject = staticOnly ? null : target.getObject();
+		Arguments<Method> arguments = evaluateArguments(ctx, callNode, methods, argumentNodes, callerObject);
+		Method method = selectExecutable(ctx, callNode, nameNode, clazz, arguments,
+			"No method '" + name + "' matches the given arguments", "Ambiguous method call");
+		ctx.recordConstruct(nameNode, method);
+		List<Value> argumentValues = arguments.completeLambdas(ctx, method);
+
+		boolean isStatic = Modifier.isStatic(method.getModifiers());
+		Class<?> returnType = method.getReturnType();
+		Object instance = isStatic ? null : callerObject;
+		if (!ctx.isExecuteSideEffects() || instance == Value.INDETERMINATE || containsIndeterminate(argumentValues)) {
+			return returnType == void.class ? Value.VOID : Value.indeterminate(JavaTypes.of(returnType));
+		}
+		if (!isStatic && instance == null) {
+			throw nullTarget(ctx, nameNode, "method '" + name + "'");
+		}
+		Object result = invoke(ctx, callNode, nameNode, method, instance, argumentValues);
+		return returnType == void.class ? Value.VOID : Value.of(result, JavaTypes.of(returnType));
+	}
+
+	/*
+	 * Constructors
+	 */
+	static Value callConstructor(Context ctx, Node callNode, Node typeNode, Class<?> clazz, List<Node> argumentNodes) {
+		if (clazz.isPrimitive() || clazz.isArray()) {
+			throw ctx.error(typeNode, "Cannot instantiate '" + JavaTypes.of(clazz).getName() + "' with 'new'");
+		}
+		if (clazz.isInterface() || Modifier.isAbstract(clazz.getModifiers())) {
+			throw ctx.error(typeNode, "Cannot instantiate abstract class or interface '" + clazz.getName() + "'");
+		}
+		if (clazz.getEnclosingClass() != null && !Modifier.isStatic(clazz.getModifiers())) {
+			throw ctx.error(typeNode, "Cannot instantiate non-static inner class '" + clazz.getName() + "'");
+		}
+		List<Constructor<?>> constructors = ConstructorScannerBuilder.create()
+			.minimumAccessModifier(ctx.getSettings().getMinimumMethodAccessModifier())
+			.build()
+			.getConstructors(clazz);
+		if (constructors.isEmpty()) {
+			throw ctx.error(typeNode, "Class '" + clazz.getName() + "' has no visible constructor");
+		}
+		Arguments<Constructor<?>> arguments = evaluateArguments(ctx, callNode, constructors, argumentNodes, null);
+		Constructor<?> constructor = selectExecutable(ctx, callNode, typeNode, clazz, arguments,
+			"No constructor matches the given arguments", "Ambiguous constructor call");
+		ctx.recordConstruct(typeNode, constructor);
+		List<Value> argumentValues = arguments.completeLambdas(ctx, constructor);
+		JavaType type = JavaTypes.of(clazz);
+		if (!ctx.isExecuteSideEffects() || containsIndeterminate(argumentValues)) {
+			return Value.indeterminate(type);
+		}
+		Object result = invoke(ctx, callNode, typeNode, constructor, null, argumentValues);
+		return Value.of(result, type);
+	}
+
+	/*
+	 * Arguments and overload resolution
+	 */
+
+	/**
+	 * Evaluates the arguments one after another. The expectation of an argument consists of the parameter
+	 * types of all executables that still accept the previous arguments. Lambdas are evaluated after the
+	 * overload resolution because their types depend on it.
+	 */
+	static <T extends Executable> Arguments<T> evaluateArguments(Context ctx, Node callNode, List<T> executables, List<Node> argumentNodes, @Nullable Object callerObject) {
+		List<T> candidates = new ArrayList<>(executables);
+		List<Value> values = new ArrayList<>();
+		List<Object> previousObjects = new ArrayList<>();
+		Class<?>[] argumentTypes = new Class<?>[argumentNodes.size()];
+		for (int i = 0; i < argumentNodes.size(); i++) {
+			int argIndex = i;
+			Node argumentNode = argumentNodes.get(i);
+			checkArgumentInfoRequest(ctx, callNode, i, executables, argumentTypes);
+			candidates.removeIf(executable -> !Executables.isArgumentIndexValid(executable, argIndex));
+			if (candidates.isEmpty()) {
+				/*
+				 * An empty first argument (e.g. "f(") may still become an empty argument list. After a comma,
+				 * there is definitely one argument too many, which is reported at the call because the
+				 * argument itself is incomplete.
+				 */
+				boolean mayBecomeEmptyArgumentList = i == 0 && argumentNode instanceof ErrorNode && argumentNode.getStart() == argumentNode.getEnd();
+				throw ctx.error(mayBecomeEmptyArgumentList ? argumentNode : callNode, "No further arguments expected");
+			}
+			if (argumentNode instanceof LambdaNode) {
+				int numParameters = ((LambdaNode) argumentNode).getParameters().size();
+				candidates.removeIf(executable -> !acceptsLambda(executable, argIndex, numParameters));
+				values.add(null);
+				previousObjects.add(Value.INDETERMINATE);
+				argumentTypes[i] = null;
+				if (candidates.isEmpty()) {
+					throw ctx.error(argumentNode, "No executable expects a lambda with " + numParameters + " parameters here");
+				}
+				continue;
+			}
+			Set<Class<?>> expectedTypes = new LinkedHashSet<>();
+			for (T candidate : candidates) {
+				expectedTypes.addAll(Executables.getExpectedArgumentTypes(candidate, argIndex));
+			}
+			CallerContext callerContext = new CallerContext(candidates, previousObjects, callerObject);
+			Expectation expectation = new Expectation(new ArrayList<>(expectedTypes), callerContext, null);
+			Value value = ctx.evaluateObject(argumentNode, expectation);
+			Class<?> argumentType = ctx.getEffectiveType(value).toClass();
+			candidates.removeIf(executable -> !Executables.acceptsArgument(executable, argIndex, argumentType));
+			if (candidates.isEmpty() && ctx.isLenient() && value.isIndeterminate()) {
+				throw new Signals.UnresolvableUntilRuntime();
+			}
+			values.add(value);
+			previousObjects.add(value.getObject());
+			argumentTypes[i] = argumentType;
+		}
+		checkArgumentInfoRequest(ctx, callNode, argumentNodes.size(), executables, argumentTypes);
+		candidates.removeIf(executable -> !Executables.acceptsNumberOfArguments(executable, argumentNodes.size()));
+		return new Arguments<>(candidates, argumentNodes, values, argumentTypes);
+	}
+
+	/**
+	 * Ends the run with information about the executables if this argument has been requested
+	 */
+	private static void checkArgumentInfoRequest(Context ctx, Node callNode, int argIndex, List<? extends Executable> executables, Class<?>[] argumentTypes) {
+		RunState run = ctx.run;
+		if (run.argumentInfoCall != callNode || run.argumentInfoIndex != argIndex) {
+			return;
+		}
+		Map<Executable, Boolean> applicableExecutables = new LinkedHashMap<>();
+		for (Executable executable : executables) {
+			boolean applicable = true;
+			for (int i = 0; i < argIndex && applicable; i++) {
+				Class<?> argumentType = argumentTypes[i];
+				applicable = Executables.isArgumentIndexValid(executable, i)
+					&& (argumentType == null && !Executables.getExpectedArgumentTypes(executable, i).isEmpty() || Executables.acceptsArgument(executable, i, argumentType));
+			}
+			applicableExecutables.put(executable, applicable);
+		}
+		Signals.CompletionFound result = new Signals.CompletionFound(Collections.emptyList());
+		result.executableArgumentInfo = new dd.kms.zenodot.v2.java.impl.result.ExecutableArgumentInfoImpl(argIndex, applicableExecutables);
+		throw result;
+	}
+
+	private static boolean acceptsLambda(Executable executable, int argIndex, int numParameters) {
+		for (Class<?> expectedType : Executables.getExpectedArgumentTypes(executable, argIndex)) {
+			Method method = Lambdas.getFunctionalMethod(expectedType);
+			if (method != null && method.getParameterCount() == numParameters) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static <T extends Executable> T selectExecutable(Context ctx, Node callNode, Node nameNode, Class<?> clazz, Arguments<T> arguments, String noMatchMessage, String ambiguityMessage) {
+		List<Object> cacheKey = Arrays.asList(clazz, Arrays.asList(arguments.argumentTypes), arguments.candidates.size());
+		List<T> bestMatches = ctx.run.cache.get(callNode, cacheKey, () -> Executables.getBestMatchingExecutables(arguments.candidates, arguments.argumentTypes));
+		Value[] involvedValues = arguments.values.toArray(new Value[0]);
+		switch (bestMatches.size()) {
+			case 0:
+				throw ctx.typeError(nameNode, noMatchMessage, involvedValues);
+			case 1:
+				return bestMatches.get(0);
+			default:
+				throw ctx.typeError(nameNode, ambiguityMessage + ". Possible candidates are: " + Executables.formatAll(bestMatches), involvedValues);
+		}
+	}
+
+	private static Object invoke(Context ctx, Node callNode, Node nameNode, Executable executable, @Nullable Object instance, List<Value> argumentValues) {
+		List<Object> objects = argumentValues.stream().map(Value::getObject).collect(Collectors.toList());
+		Object[] arguments;
+		try {
+			arguments = Executables.createArgumentArray(executable, objects);
+		} catch (RuntimeException e) {
+			throw new Signals.ScriptException(callNode, e);
+		}
+		ctx.beforeAccess(nameNode, executable, instance, arguments);
+		try {
+			return Executables.invoke(executable, instance, arguments);
+		} catch (InvocationTargetException e) {
+			throw new Signals.ScriptException(callNode, e.getCause());
+		} catch (IllegalAccessException | AccessDeniedException e) {
+			throw ctx.error(nameNode, "Cannot access " + Executables.format(executable) + ": " + e.getMessage(), e);
+		} catch (Throwable t) {
+			throw new Signals.ScriptException(callNode, t);
+		}
+	}
+
+	private static boolean containsIndeterminate(List<Value> values) {
+		return values.stream().anyMatch(Value::isIndeterminate);
+	}
+
+	/**
+	 * Returns the class whose members are accessed, or {@code null} for the null type
+	 */
+	@Nullable
+	static Class<?> getTargetClass(Context ctx, Value target) {
+		return target.getKind() == Value.Kind.TYPE ? target.getDeclaredClass() : ctx.getEffectiveType(target).toClass();
+	}
+
+	private static RuntimeException nullTarget(Context ctx, Node node, String memberDescription) {
+		if (ctx.isExecution()) {
+			return new Signals.ScriptException(node, new NullPointerException("Cannot access " + memberDescription + " of null"));
+		}
+		return ctx.error(node, "Cannot access " + memberDescription + " of null");
+	}
+
+	/**
+	 * The evaluated arguments of a call. Lambdas are represented by {@code null} until the executable has
+	 * been selected.
+	 */
+	static final class Arguments<T extends Executable>
+	{
+		final List<T>			candidates;
+		final List<Node>		argumentNodes;
+		final List<Value>		values;
+		final Class<?>[]		argumentTypes;
+
+		Arguments(List<T> candidates, List<Node> argumentNodes, List<Value> values, Class<?>[] argumentTypes) {
+			this.candidates = candidates;
+			this.argumentNodes = argumentNodes;
+			this.values = values;
+			this.argumentTypes = argumentTypes;
+		}
+
+		/**
+		 * Evaluates the lambdas with the parameter types of the selected executable and converts the
+		 * arguments to them
+		 */
+		List<Value> completeLambdas(Context ctx, Executable executable) {
+			List<Value> result = new ArrayList<>(values.size());
+			for (int i = 0; i < values.size(); i++) {
+				Value value = values.get(i);
+				if (value == null) {
+					Class<?> parameterType = Executables.getExpectedArgumentTypes(executable, i).stream()
+						.filter(type -> Lambdas.getFunctionalMethod(type) != null)
+						.findFirst()
+						.orElse(Object.class);
+					value = ctx.evaluateObject(argumentNodes.get(i), Expectation.of(parameterType));
+				}
+				result.add(value);
+			}
+			return result;
+		}
+	}
+}
