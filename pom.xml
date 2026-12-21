@@ -23,6 +23,8 @@
         <module>zenodot-core</module>
         <module>zenodot-java</module>
         <module>zenodot-java-tests</module>
+        <module>custom-hierarchy-v2</module>
+        <module>custom-hierarchy-v2-tests</module>
     </modules>
 
     <properties>
