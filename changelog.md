@@ -1,5 +1,34 @@
 # Changelog
 
+## v1.0.0
+
+Zenodot 1.0 is a rework of the parser. It consists of new modules with the root package `dd.kms.zenodot.v2`. The modules of version 0.5 are still part of the project and unchanged.
+
+  - New module `zenodot-core`: a parsing core (tokenizer, Pratt parser for expressions, statements, error reporting) without Java-specific parts. It can also be used for simple DSLs.
+  - New module `zenodot-java`: Java expressions and code on top of `zenodot-core`. It replaces the module `zenodot`.
+  - New modules `custom-hierarchy-v2` and `directory-completions-v2`: the extensions of version 0.5 for `zenodot-java`.
+  - Code blocks: `ExpressionParser.execute()`, `getCodeCompletions()` and `compileCode()` support local variables, `if`, `while`, `do`, `for` (including enhanced `for`), `break`, `continue`, `return`, `throw` and `try`/`catch`/`finally`.
+  - Added support for the postfix operators `++` and `--`, the conditional operator `? :`, lambdas with code blocks, comments, and hexadecimal, octal and binary number literals with underscores.
+  - Tags: classes, fields, methods and constructors can be tagged. Zenodot reports the tagged constructs of an expression, and tag listeners are called before each access and can deny it.
+  - Extensions can add syntax, node handlers, code completions and tags via `ZenodotExtension`. See `zenodot-core/docs/ExtensionGuide.md`.
+  - Errors: the reported error is the one that starts furthest left. At the same position a semantic error is preferred over a syntax error.
+  - The custom hierarchy uses the characters `[`, `#` and `]` by default instead of `{`, `#` and `}`.
+  - Assignments of a reference value to a more specific type are accepted if a cast would be valid. The type is checked at runtime. Reason: generic types are not inferred.
+  - Compiling an expression with dynamic typing does not execute it anymore.
+  - Method references (`::`) are not supported yet.
+
+API changes:
+
+  - The API is in the package `dd.kms.zenodot.v2.java.api` and its subpackages.
+  - `ParserSettingsBuilder.setParserExtension(String, ParserExtension)` has been replaced by `ParserSettingsBuilder.extension(ZenodotExtension)`.
+  - `ParserSettingsBuilder.logger()`, `unaryOperatorRegistry()` and `binaryOperatorRegistry()` have been removed.
+  - New: `ExpressionParser.execute()`, `getCodeCompletions()`, `getCodeExecutableArgumentInfo()`, `compileCode()`, `getTaggedConstructs()` and `getTags()`.
+
+Dependency changes:
+
+  - `zenodot-core` has no dependencies.
+  - The tests use JUnit 5 instead of JUnit 4.
+
 ## v0.5.0
 
   - Fixed a bug when evaluating an operator in mixed typing mode when one of the operands could not be evaluated without side effect.

@@ -32,6 +32,32 @@ Zenodot is a Java library for parsing Java expressions. Notable features are:
 
 <!-- END doctoc generated TOC please keep comment here to allow auto update -->
 
+# Version 1.0
+
+Version 1.0 is a rework of the parser in new modules with the root package `dd.kms.zenodot.v2`:
+
+  - `zenodot-core`: parsing core without Java-specific parts. It can also be used for simple DSLs.
+  - `zenodot-java`: Java expressions and code. It replaces the module `zenodot`.
+  - `custom-hierarchy-v2` and `directory-completions-v2`: the extensions for `zenodot-java`.
+
+The modules of version 0.5 are still part of the project. The rest of this document describes version 0.5; most of it also applies to version 1.0. The main differences:
+
+  - Code blocks with local variables, loops, `if`, `try`/`catch` and `return` can be executed and completed.
+  - The postfix operators `++` and `--`, the conditional operator `? :` and lambdas with code blocks are supported. Method references are not supported yet.
+  - Constructs can be tagged, and tag listeners can deny access to them.
+  - Extensions are registered via `ParserSettingsBuilder.extension(ZenodotExtension)` and can add syntax, code completions and tags.
+
+```
+ParserSettings settings = ParserSettingsBuilder.create()
+	.extension(DirectoryCompletionExtension.create())
+	.build();
+ExpressionParser parser = Parsers.createExpressionParser(settings);
+String code = "int sum = 0; for (int i = 1; i <= 10; i++) { sum += i % 2 == 0 ? i : 0; } return sum;";
+System.out.println("Result: " + parser.execute(code, null));	// prints 30
+```
+
+More documentation is in `zenodot-core/docs`: the [architecture](zenodot-core/docs/Architecture.md), the [extension guide](zenodot-core/docs/ExtensionGuide.md) and the [changelog](changelog.md).
+
 # Target
 Zenodot has been developed to complement the traditional IDE-based debugging. The traditional debugging steps are as follows:
 
