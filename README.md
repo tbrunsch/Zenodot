@@ -10,6 +10,7 @@ Zenodot is a Java library for parsing Java expressions. Notable features are:
 <!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 # Table of Contents
 
+- [Version 1.0](#version-10)
 - [Target](#target)
 - [When not to use Zenodot](#when-not-to-use-zenodot)
 - [Example](#example)
