@@ -20,6 +20,7 @@
         <module>directory-completions-commons</module>
         <module>directory-completions-tests</module>
         <module>directory-completions-samples</module>
+        <module>zenodot-core</module>
     </modules>
 
     <properties>
