@@ -45,7 +45,7 @@ The modules of version 0.5 are still part of the project. The rest of this docum
 
   - Code blocks with local variables, loops, `if`, `try`/`catch` and `return` can be executed and completed.
   - The postfix operators `++` and `--`, the conditional operator `? :` and lambdas with code blocks are supported. Method references are not supported yet.
-  - Constructs can be tagged, and tag listeners can deny access to them.
+  - Access listeners are called before every access of a script and can deny it; constructs can be tagged.
   - Extensions are registered via `ParserSettingsBuilder.extension(ZenodotExtension)` and can add syntax, code completions and tags.
 
 ```

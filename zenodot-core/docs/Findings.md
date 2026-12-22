@@ -100,7 +100,7 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
 - The core does not use Guava; `zenodot-java` and the extensions do.
 - New public API for extensions beyond the concept: `EvaluationContext.accessMember` (member access on an evaluated
   target, used by `?.`), `CompletionRatings`, `SimpleCodeCompletion`, `StringLiteralCompletionProvider.createCompletion`,
-  `TagListener.Access.getTags(boolean)`.
+  `Access.getTags(boolean)`.
 - Logger options of the old settings have no effect.
 - Method references (2026-12-22): the body of an expression lambda was executed without the expected return type,
   so a lambda or method reference returned by a lambda had no target type at runtime (the analysis had it). Fixed in
@@ -109,7 +109,7 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
 - Method references in mixed typing report a known `null` receiver during the analysis, like field accesses do;
   static and dynamic typing report it only at execution (NPE), like method calls.
 - Exceptions (2026-12-22): a `NodeException` raised in a lambda or method reference called by Java code was wrapped
-  as an exception of the script, so a script could catch an access blocked by a tag listener with
+  as an exception of the script, so a script could catch an access blocked by an access listener with
   `try { names.forEach(this::delete); } catch (Exception e) {}`. `Members.invoke` now passes it through.
 - The 49 error expectations of the tests were narrowed to `SyntaxException`, `SemanticException` or
   `EvaluationException`; all of them already matched. Judgement calls: an index out of bounds or a `null` receiver
@@ -128,6 +128,26 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     thread share that budget, so nested lambdas cannot multiply the limits.
   - Read from the code, not tested: a lambda from a finished run that a new script calls gets its own budget per
     call, not the budget of the new run. Method references evaluate no nodes, so they take no steps.
-  - `ExpressionParser.getTaggedConstructs` cannot throw a checked exception, so it throws `ExecutionAbortedError`.
-- Test counts of the last full run: `zenodot-core` 16, `zenodot-java` 4, `zenodot-java-tests` 22,816 (4 skipped as in
-  the old suite), `custom-hierarchy-v2-tests` 64, `directory-completions-v2-tests` 196.
+  - `ExpressionParser.getConstructs` cannot throw a checked exception, so it throws `ExecutionAbortedError`.
+- Accesses and tags (2026-12-22), see Concept, [Accesses and tags](Concept.md#accesses-and-tags):
+  - Analysis runs read field values (policy evaluate values) but call no access listener, so reading a static field
+    there initialized its class without a check. Found when the first version of `ClassInitializationTest` failed for
+    the analysis of `ClassInitializationTarget.value`. Now runs without side effects do not read static fields. With
+    this change all v2 tests passed before any test was adapted, also the directory completion tests that need
+    earlier argument values (those are variables and instance fields). The test fails without the change.
+  - The report listed primitive types as class uses (`int` in `int n = ...`); they are filtered out now
+    (`AccessListenerTest`).
+  - Whether a node belongs to an extension is decided by the class its handler is registered for: a class without a
+    Java handler. `ResolverConfiguration` keeps the classes registered by `JavaHandlers` and caches the answer per node
+    class.
+  - The direct tags of a construct are cached per run, because the lookup for a method calls `getDeclaredMethods` on
+    every supertype. Without tags, no lookup takes place.
+  - `ParserSettingsBuilder.importClassesByName` and `ClassInfo.asClass` load classes without initializing them as
+    well, so all class lookups behave alike.
+  - Read from the code, not tested: a class whose static initializer fails was reported when it was looked up; now the
+    `ExceptionInInitializerError` comes from the first access to a static member or constructor.
+  - The tests of the static initialization (`ClassInitializationTest`) and of the reported extension node
+    (`CustomHierarchyAccessTest`) fail when the fix is reverted (`Class.forName(name)`, no call in `Context.evaluate`);
+    the step limit test of `CalculatorDslTest` fails without the step in `EvaluationRun.evaluate`.
+- Test counts of the last full run: `zenodot-core` 20, `zenodot-java` 4, `zenodot-java-tests` 22,821 (4 skipped as in
+  the old suite), `custom-hierarchy-v2-tests` 67, `directory-completions-v2-tests` 196.

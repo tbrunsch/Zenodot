@@ -9,8 +9,8 @@ The diagrams are Mermaid diagrams; GitHub renders them, IntelliJ needs the Merma
 
 ```mermaid
 flowchart BT
-    core["zenodot-core<br/><i>tokenizer, Pratt parser, statements,<br/>syntax tree, errors</i>"]
-    java["zenodot-java<br/><i>Java grammar, resolution and evaluation,<br/>completion, tags, public API</i>"]
+    core["zenodot-core<br/><i>tokenizer, Pratt parser, statements,<br/>syntax tree, errors, evaluator,<br/>access listeners, tags, execution limits</i>"]
+    java["zenodot-java<br/><i>Java grammar, resolution and evaluation,<br/>completion, public API</i>"]
     hierarchy["custom-hierarchy-v2<br/><i>[parent#child]</i>"]
     directories["directory-completions-v2<br/><i>file paths in string literals</i>"]
     java --> core
@@ -33,7 +33,7 @@ flowchart LR
     tokenizer --> parser["Parser<br/>(prefix, infix and<br/>statement parselets)"]
     parser --> tree["syntax tree<br/>+ syntax errors"]
     tree --> run["Interpreter run<br/>(node handlers,<br/>completion providers)"]
-    run --> result["value / completions /<br/>tagged constructs / errors"]
+    run --> result["value / completions /<br/>construct uses / errors"]
 ```
 
 The parse step knows no types and no values. It always produces a complete tree: missing parts become an
@@ -50,7 +50,8 @@ the nodes. It finds all its node handlers and completion providers in a `Resolve
 | `nodes` | `Node`, `AbstractNode`, `ErrorNode`, `IncompleteOperatorNode`, `SequenceNode`, `Nodes` (path to a position). |
 | `parselets` | Reusable parselets and nodes: literals, names, parentheses, calls, expression statements. |
 | `operators` | Unary and binary operator parselets and nodes, numeric operations for DSLs. |
-| `eval` | `Scope` and a minimal `Evaluator` for DSLs that do not need the Java layer. |
+| `eval` | `Scope`, a minimal `Evaluator` with `EvaluationRun` for DSLs that do not need the Java layer, and the execution limits (`ExecutionLimits`, `ExecutionBudget`, `ExecutionAbortedError`, `AbortReason`), which the Java layer uses too. |
+| `access` | `Tags` (with a pluggable inheritance rule), `ConstructUse`, `Access` and `AccessListener`: uses of constructs, their tags, and the listeners called before an access. Used by the Java layer and by DSLs. |
 
 ### Pratt parsing
 
@@ -95,9 +96,9 @@ flowchart TD
 
 | Package | Content |
 |---|---|
-| `api` | Public API: `Parsers`, `ExpressionParser`, `CompiledExpression`, settings, results, and the extension API (`ZenodotExtension`, `ResolverBuilder`, `NodeHandler`, `EvaluationContext`, `CompletionProvider`, tags). |
+| `api` | Public API: `Parsers`, `ExpressionParser`, `CompiledExpression`, settings, results, and the extension API (`ZenodotExtension`, `ResolverBuilder`, `NodeHandler`, `EvaluationContext`, `CompletionProvider`), and `PackageRef` and `JavaConstructs` for the constructs of Java scripts. |
 | `syntax` | `JavaGrammar` (binding powers, all parselets), `JavaTokens`, `JavaLiterals`, and the Java node classes in `syntax.nodes`. |
-| `impl.interpreter` | The run step: `Interpreter`, `Context`, `Policy`, `ExecutionBudget`, `JavaHandlers`, `Completions`, `Members`, `Executables`, `Operators`, `Types`, `Lambdas`, `MethodReferences`, `ResolverConfiguration`. |
+| `impl.interpreter` | The run step: `Interpreter`, `Context`, `Policy`, `JavaHandlers`, `Completions`, `Members`, `Executables`, `Operators`, `Types`, `Lambdas`, `MethodReferences`, `ResolverConfiguration`. |
 | `impl.*`, `common` | Ported from Zenodot 1: class lookup, overload resolution, match ratings, reflection utilities, code completion classes. |
 
 ### Configuration
@@ -113,7 +114,7 @@ flowchart LR
     javahandlers["JavaHandlers.register()"] --> config
     ext["extensions:<br/>configure(grammar, resolver)"] --> config
     config --> grammar["Grammar"]
-    config --> handlers["node handlers,<br/>completion providers,<br/>tags, tag listeners"]
+    config --> handlers["node handlers,<br/>completion providers,<br/>tags, access listeners"]
 ```
 
 ### Runs and policies
@@ -131,8 +132,9 @@ what the handlers compute:
 | Completion | like analysis; under dynamic typing like execution | | |
 | Analysis of parts that may not run: loop and catch bodies, branches not taken, lambda bodies | no | no | no |
 
-"Evaluate values" means side-effect-free values: literals, variables, fields, array elements. Method calls and
-assignments are side effects. A value that is not computed is `Value.INDETERMINATE`; its declared type is still known.
+"Evaluate values" means side-effect-free values: literals, variables, instance fields, array elements. Method calls and
+assignments are side effects. Static fields are only read in runs with side effects, because reading one may
+initialize its class (see [Constructs, tags and access listeners](#constructs-tags-and-access-listeners)). A value that is not computed is `Value.INDETERMINATE`; its declared type is still known.
 
 `Interpreter.evaluate` first runs an analysis and reports its errors; only a text without errors is executed. So an
 error at the end of the text prevents the side effects at its beginning. Under dynamic typing, a text without syntax
@@ -160,11 +162,13 @@ sequenceDiagram
 
 ### Execution limits
 
-Each `RunState` creates an `ExecutionBudget` from the `ExecutionLimits` of the settings, and the root context of the
-run gets it. `Context.evaluate` calls `budget.step(...)` before it looks up the handler, so every node counts,
+Each `RunState` creates an `ExecutionBudget` (`zenodot-core`) from the `ExecutionLimits` of the settings, and the root
+context of the run gets it. `Context.evaluate` calls `budget.step(...)` before it looks up the handler, so every node counts,
 including nodes of extensions. When a limit is reached, the budget throws an `ExecutionAbortedError`; `Interpreter`
 turns it into an `ExecutionAbortedException` at the end of the run and marks the budget as finished. A lambda whose
-budget is finished gets a new one for each call from outside (`Lambdas.invokeBody`).
+budget is finished gets a new one for each call from outside (`Lambdas.invokeBody`). The core `Evaluator` does the
+same for DSLs: each `evaluate` call is an `EvaluationRun` with its own budget, and `EvaluationRun.evaluate` takes a step
+before each node.
 
 ### Values
 
@@ -188,12 +192,27 @@ an argument (for string literal completions) and the parameter types of a lambda
 The handler passes what only it knows: the qualifier (`text` in `text.len`) and the expectation (the parameter types
 of the method whose argument is being typed).
 
-### Tags
+### Constructs, tags and access listeners
 
-The `Context` records tagged constructs (classes, fields, methods, constructors, node classes) during a run, with
-their source range. Before each access in an execution run, it calls the tag listeners, which may block the access
-by throwing an exception. Results carry the directly assigned tags; `Tags.getEffectiveTags` and
+In analysis runs, the `Context` records every use of a construct (packages, classes, fields, methods, constructors,
+node classes of extensions) with its source range and tags; `getConstructs()` returns them. Before each access in a
+run with side effects (field read or write, call of a method or constructor, also through a method reference), it
+calls the access listeners, tagged construct or not; a listener may block the access by throwing an exception. The
+direct tags of a construct are looked up once per run (`RunState.tagsByConstruct`), because the lookup for a method
+searches the methods it overrides.
+
+`Context.evaluate` reports nodes of extensions itself: if the handler of a node is registered for a class that has no
+Java handler (`ResolverConfiguration.isExtensionNodeClass`), the node class is recorded and passed to the listeners.
+An extension that replaces a Java handler does not turn the Java node into a construct.
+
+`Tags` and the listener types are in `zenodot-core`; `ResolverConfiguration` plugs in the Java inheritance rule
+(overridden methods, supertypes). Results carry the directly assigned tags; `Tags.getEffectiveTags` and
 `Access.getTags(true)` add the tags they belong to.
+
+Class lookups (`ClassUtils.loadClass`) do not initialize classes, so naming a class in a script does not run its
+static initializer, and runs without side effects do not read static fields (`Members.readField`). The class is
+initialized on the first access to a static member or constructor in a run with side effects, after the listeners.
+Primitive types are not recorded as constructs (`Context.recordConstruct`).
 
 ## Behaviour changes compared to Zenodot 1
 

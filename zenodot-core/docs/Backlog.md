@@ -11,7 +11,6 @@ In the order of implementation.
 
 | Item | Theme | Note |
 |---|---|---|
-| Listener for all accesses | Security | A setting that calls the tag listener for every access, tagged or not, and adds untagged constructs to the report after analysis. Basis for default-deny (allow lists). Today the listener is only called for tagged constructs (`Context.java`, `beforeAccess`), and tags do not spread from packages to classes or from classes to members. Later Zenodot may ship a ready-made allow-list listener. |
 | Public list of all errors | Agents | Analysis runs already collect all errors (a statement with an error is recorded and skipped), but the list is not part of the API. The exception still reports the leftmost error. |
 | `import` and `import static` | Script | At the start of a script. Today `import` is a syntax error, and the settings cannot import static members. |
 | `var` | Java > 8 | Java 10 syntax. |
@@ -22,7 +21,7 @@ In the order of implementation.
 
 | Item | Theme | Note |
 |---|---|---|
-| Tag file module | Tags | Separate module that loads tag files and registers their tags. Line format with tag descriptions, relations and wildcards (e.g. `java.nio.file.Files#write(*)  file.write`). Reports entries that match nothing; whether this is an error or a warning is a setting. Can also hold an allow list (tag `allowed`). |
+| Tag file module | Tags | Separate module that loads tag files and registers their tags. Line format with tag descriptions, relations and wildcards (e.g. `java.nio.file.Files#write(*)  file.write`). Reports entries that match nothing; whether this is an error or a warning is a setting. Can also hold an allow list (tag `allowed`); the module then offers an access listener for it and a check of a `getConstructs()` list, so that a host rejects a script before it runs without writing the rule twice. Tags do not spread from packages to classes or from classes to members; the allow list needs a way to allow a whole class or package. |
 | Reflection providers | Tags | See Concept, [Reflection](Concept.md#reflection). Zenodot ships a provider for `java.lang.reflect`; external modules register providers for their own reflective APIs. Replaces the former item "Tags for reflective calls". |
 | API description for agents | Agents | A compact list of the allowed classes and methods with their tags, generated from the allow list and tag files, for the prompt of an agent. |
 | Top-level method declarations | Script | Script methods need no bytecode: they are called from the script, and method references to them get proxies. |
@@ -30,7 +29,7 @@ In the order of implementation.
 | Text blocks | Java > 8 | Java 15 syntax. |
 | `instanceof` patterns | Java > 8 | `x instanceof Foo f`, Java 16 syntax. |
 | `?.` module | Extras | An example exists in `SafeNavigationExtensionTest`. Ranked above the other extras because it is often useful. |
-| Class lookup without static initialization | Security | `Class.forName(name)` initializes the class, so naming a class in a script runs its static initializer, even in analysis and completion runs. Use `Class.forName(name, false, loader)` and a configurable class loader. |
+| Configurable class loader | Security | Class lookups use the class loader of Zenodot (`ClassUtils.loadClass`). A host could restrict which classes a script can name. Static initialization on lookup is solved. |
 
 ## P3: later
 

@@ -1,6 +1,6 @@
 # Zenodot v2: Extension Guide
 
-How to extend Zenodot: tags, string literal completions, new syntax, and own DSLs. The structure behind it is
+How to extend Zenodot: tags and access listeners, string literal completions, new syntax, and own DSLs. The structure behind it is
 described in [Architecture](Architecture.md).
 
 All examples are taken from tests, so they compile and work:
@@ -8,6 +8,7 @@ All examples are taken from tests, so they compile and work:
 | Example | Test |
 |---|---|
 | Tags | `zenodot-java-tests/.../tests/v2/TagTest` |
+| Access listeners, allow list | `zenodot-java-tests/.../tests/v2/AccessListenerTest` |
 | String literal completions | `zenodot-java-tests/.../tests/v2/StringLiteralExtensionTest` |
 | Operator `?.` | `zenodot-java-tests/.../tests/v2/SafeNavigationExtensionTest` |
 | Syntax with raw characters | module `custom-hierarchy-v2` |
@@ -26,7 +27,7 @@ public interface ZenodotExtension
 
 - `GrammarBuilder` takes the syntax: token rules and prefix, infix and statement parselets.
 - `ResolverBuilder` takes the semantics: node handlers, completion providers, string literal completion providers,
-  tags, tag relations and tag listeners.
+  tags, tag relations and access listeners.
 
 An extension may use only one of them. It is added to the settings; extensions are applied in this order, after the
 Java grammar and the Java handlers:
@@ -42,32 +43,57 @@ ExpressionParser parser = Parsers.createExpressionParser(settings);
 Zenodot builds the grammar and the handlers once per `ParserSettings` instance. Create the settings once and reuse
 them.
 
-## Tags
+## Tags and access listeners
 
-Mark constructs so that the application can warn, ask or block. Constructs are classes, fields, methods,
-constructors, `PackageRef`s and node classes of extensions.
+An access listener is called before every access of a script: a field read or write, a call of a method or
+constructor (also through a method reference), and nodes of extensions. It may block the access by throwing an
+exception. Tags are data on constructs (classes, fields, methods, constructors, `PackageRef`s and node classes of
+extensions), so that a listener can react to groups of constructs.
+
+A listener that warns about, asks for or blocks certain tags ignores all other accesses:
 
 ```java
 .extension((grammar, resolver) -> resolver
 	.tag(deleteAllMethod, "write access")
 	.tagRelation("write access", "dangerous")
-	.tagListener(access -> {
+	.accessListener(access -> {
 		if (access.getTags(true).contains("dangerous")) {
 			throw new SecurityException("Access to " + access.getConstruct() + " denied");
 		}
 	}))
 ```
 
-- `parser.getTaggedConstructs(text, code, thisValue)` lists the tagged constructs of a text with their source range,
-  e.g. to underline them while the user types. Nothing is executed.
-- A tag listener is called before each access during execution. An exception blocks the access; the evaluation fails
-  with an `EvaluationException` whose cause is that exception. The script cannot catch it.
+A listener that blocks everything not on a list allows only what the host chose (default-deny):
+
+```java
+Set<Object> allowedConstructs = ImmutableSet.of(TestClass.class.getDeclaredMethod("count"));
+...
+.accessListener(access -> {
+	if (!allowedConstructs.contains(access.getConstruct())) {
+		throw new SecurityException(access.getConstruct() + " is not allowed");
+	}
+})
+```
+
+- `parser.getConstructs(text, code, thisValue)` and `compiledExpression.getConstructs()` list every use of a construct
+  in a text, tagged or not, with its source range and tags, e.g. to underline tagged ones while the user types or to
+  check a script against an allow list before it runs. Nothing is executed. The list also contains classes and
+  packages (`String` in `String.valueOf(n)`, but not primitive types); the listener only gets members and node classes,
+  because naming a class has no effect at runtime.
+- A blocked access fails the evaluation with an `EvaluationException` whose cause is the listener's exception. The
+  script cannot catch it.
 - Results carry the directly assigned tags. `parser.getTags().getEffectiveTags(tags)` and `access.getTags(true)` add
   the tags they belong to through `tagRelation`.
 - Tags are inherited: a tag on a method applies to the methods overriding it, a tag on a class or interface to its
-  subtypes.
-- Limits: Zenodot only sees what appears in the text. Code inside called methods and calls via reflection are not
-  covered. Tags are no security sandbox.
+  subtypes. A tag on a class does not apply to its members; `JavaConstructs.getDeclaringClass(construct)` gives the
+  class whose tags a listener may check as well.
+- Naming a class does not initialize it: its static initializer runs on the first access to a static member or
+  constructor during an execution, after the listeners have allowed it. Analysis and completion do not read static
+  field values; they use the declared type.
+- Limits: Zenodot only sees what appears in the text. Code inside called methods, calls via reflection, and calls
+  Java makes on the script's behalf (`iterator()` in an enhanced `for`, `toString()` in a string concatenation) are
+  not reported. The objects these calls are made on come from accesses the listener has seen, from the host, or from
+  literals. Listeners are a protection layer, but no sandbox: an allowed method may itself do anything.
 
 ## String literal completions
 
@@ -281,6 +307,26 @@ ParseResult result = Parser.parseStatements(grammar, "x = 2; y = x * 3; if(x < y
 arithmetic and comparisons with Java's numeric promotion. The parse result contains the syntax errors and the tree;
 `Nodes.getPathAt(root, position)` gives the nodes at a position, e.g. for own completions.
 
+Each `evaluator.evaluate(parseResult, scope)` is one `EvaluationRun`. Node evaluators evaluate child nodes with
+`run.evaluate(node, scope)`, which takes a step of the execution limits, so a DSL is limited without further code.
+They report accesses the host should decide on, e.g. calls of functions, with `run.beforeAccess(...)`:
+
+```java
+Evaluator<Scope<Object>> evaluator = evaluatorBuilder()
+	.limits(new ExecutionLimits(Optional.empty(), OptionalLong.of(100)))
+	.tags(Tags.builder().tag("sqrt", "math").build())
+	.accessListener(access -> ...)
+	.build();
+
+// in the node evaluator of the call sqrt(x)
+Object argument = run.evaluate(node.getArguments().get(0), scope);
+run.beforeAccess(callee, name, null, new Object[]{ argument });
+return Math.sqrt(((Number) argument).doubleValue());
+```
+
+A reached limit throws an `ExecutionAbortedError`; a blocked access an `EvaluationException` whose cause is the
+listener's exception.
+
 ## Script result and output
 
 No extension is needed for this:
@@ -302,5 +348,9 @@ No extension is needed for this:
 - Handlers evaluate child nodes with `ctx.evaluate(...)`. Every call counts as a step for the execution limits (see
   [Concept](Concept.md#execution-limits)), so a handler that loops, e.g. over the elements of a collection, is
   limited as long as each iteration evaluates a node.
+- Zenodot reports the node class of every node an extension handles to the access listeners and in `getConstructs()`.
+  What the handler does in Java code is not reported: an extension is trusted code. To let the host decide on details,
+  e.g. which hierarchy node is referenced, call `ctx.beforeAccess(...)` with them. Member accesses through
+  `ctx.accessMember(...)` are reported anyway.
 - Test an extension in all three evaluation modes (`@EnumSource(EvaluationMode.class)`), for evaluation, errors and
   completion.
