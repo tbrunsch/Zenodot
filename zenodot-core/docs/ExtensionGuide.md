@@ -169,7 +169,8 @@ private static Node parse(Parser parser, Node left, Token operator, int bindingP
   statement. A token can have a prefix and an infix parselet at the same time (`-` in Java).
 - On errors, a parselet reports and continues: `parser.expect` reports a missing token and returns an empty token,
   `parser.parseExpression()` returns an `ErrorNode` for a missing expression. Never throw. The parser picks the
-  leftmost error later.
+  leftmost error later. `parser.expect` and `parser.reportUnexpected(token, description)` record what was expected;
+  several expectations at the same token are merged into one error.
 
 ### Node
 

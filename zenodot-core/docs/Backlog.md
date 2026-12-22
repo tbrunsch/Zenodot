@@ -11,7 +11,6 @@ In the order of implementation.
 
 | Item | Theme | Note |
 |---|---|---|
-| Public list of all errors | Agents | Analysis runs already collect all errors (a statement with an error is recorded and skipped), but the list is not part of the API. The exception still reports the leftmost error. |
 | `import` and `import static` | Script | At the start of a script. Today `import` is a syntax error, and the settings cannot import static members. |
 | `var` | Java > 8 | Java 10 syntax. |
 | `switch` | Script, Java > 8 | Classic statement, arrow form and switch expression. |
@@ -52,6 +51,7 @@ In the order of implementation.
 | Default methods of lambdas | Java 8 | A lambda implements only the functional method (plus `toString`, `hashCode`, `equals`). |
 | Extension methods | Extras | The host registers static methods, e.g. `ChannelUtils.mean(Channel)`, so that `channel.mean()` works. Lets a host offer a small, curated API. |
 | `??`, string interpolation, named arguments | Extras | Optional modules. |
+| Variables of an unknown type | Agents | `Foo s = …;` with an unknown `Foo` declares no variable, so every later use of `s` adds a follow-up error to `ParseException.getErrors()`. Avoiding them needs an "unknown" type that suppresses errors in all expressions using it. A failed initializer of a known type is already handled. |
 | Suggestions in errors | Agents | Expected tokens and "did you mean â€¦"; could reuse the completion providers. |
 | Completion without side effects | Security | Under dynamic typing, completion executes the code up to the caret. |
 | `instanceof` completion after a name in code | Java 8 | In code, `names inst` is parsed as the declaration `names inst;`, so `instanceof` is not suggested. In expressions it is. |

@@ -83,6 +83,8 @@ statement is the fallback.
 - Resolution also runs on a partial tree.
 - Of all syntax and semantic errors, the one that starts furthest left is reported. At the same position a semantic
   error wins over a syntax error.
+- Several expectations at the same token are merged into one syntax error ("Expected '.' or 'class', but found
+  '='"), and a token skipped after such an error gets no error of its own (decided on 2026-12-22).
 
 Example `a.b.c!`, where `a.b` does not exist: syntax error at `!` (position 5), semantic error at `b` (position 2).
 Reported: "`a.b` does not exist".
@@ -331,6 +333,17 @@ Exceptions (decided on 2026-12-22): the API throws one of three checked exceptio
 | `ExecutionAbortedException` (subclass of `EvaluationException`) | Execution has been aborted, see [Execution limits](#execution-limits). | timeout, step limit, interrupted thread |
 
 - The reported error is still the one that starts furthest left; the class tells its kind.
+- All errors (decided on 2026-12-22): `ParseException.getErrors()` lists all errors of the run that threw, so that an
+  agent can fix them in one round. The entries are the core's `Diagnostic` (kind `SYNTAX`, `SEMANTIC` or
+  `EVALUATION`, range, message, cause), sorted in the reporting order, so the first entry is the reported error. Code
+  completion lists only the errors before the caret. The message of the exception stays unchanged; the host formats
+  the list. There is no separate method to check a text: `compile` throws with the full list.
+- Only an analysis finds several errors: it records the first error of each statement and continues with the next.
+  An execution stops at its first error, so the list has one entry if the execution fails after a successful analysis
+  or if no analysis runs (dynamic typing without syntax errors).
+- Follow-up errors: if the initializer of a local variable fails, the analysis still declares the variable with its
+  declared type, as javac does. `String s = unknown(); int n = s.length();` then gives one error instead of two. A
+  variable whose type cannot be resolved stays undeclared (see Backlog).
 - Under dynamic typing, members are resolved at runtime. A member that is missing then is a `SemanticException`,
   although side effects may have happened before.
 - Internally, node handlers raise errors as the unchecked `NodeException` (`EvaluationContext.error`); the

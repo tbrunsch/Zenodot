@@ -149,5 +149,30 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   - The tests of the static initialization (`ClassInitializationTest`) and of the reported extension node
     (`CustomHierarchyAccessTest`) fail when the fix is reverted (`Class.forName(name)`, no call in `Context.evaluate`);
     the step limit test of `CalculatorDslTest` fails without the step in `EvaluationRun.evaluate`.
-- Test counts of the last full run: `zenodot-core` 20, `zenodot-java` 4, `zenodot-java-tests` 22,821 (4 skipped as in
+- All errors (2026-12-22), see Concept, [Public API](Concept.md#public-api):
+  - Evaluation failures found by an analysis were semantic diagnostics plus a map to their causes in `RunState`.
+    `Diagnostic` now has the kind `EVALUATION` and a cause; the map is gone.
+  - Access listeners are called only during the execution, so a denied access never appears in a list together with
+    analysis errors (`AccessListenerTest.testDeniedAccessIsListed`).
+  - The follow-up error was confirmed before the fix: `String s = unknown(); int n = s.length();` listed "Unknown
+    method 'unknown'" at 11 and "Cannot resolve symbol 's'" at 30. The variables after the failed one in the same
+    statement are declared as well. Both tests in `ErrorReportingTest` fail without the fix.
+  - One wrong token produced several syntax errors (71 cases in the test suites, logged temporarily): several
+    expectations (`int = 2;`: "Expected '.', but found '='" and "Expected 'class', but found '='"), and an
+    expectation followed by "Unexpected ')'" when the statement loop skipped the token. `Parser.getErrors()` now merges
+    the expectations per token into one error ("Expected '.' or 'class', but found '='") and drops the error for the
+    skipped token. The merge happens when the errors are read, because backtracking discards errors by count. The
+    merged message includes the expectations of enclosing constructs: `int[] a = new int[` gives "Expected an
+    expression, ']' or ';'". All tests passed without changes; the two new tests in `ErrorReportingTest` fail without
+    the merge.
+  - A name that the parser found missing (an empty `NameNode`, always created after `reportUnexpected`) gave a
+    semantic error "Expected a type" or "Expected a name" in `Types.resolveNamePart`, besides the syntax error at the
+    same position. It now throws `SyntaxErrorReached`, like the other handlers of empty names. Since the semantic error
+    won at the same position, `1 instanceof 2` is now a `SyntaxException`; `InstanceOfTest` was adapted.
+    `ErrorReportingTest.testNoSemanticErrorForMissingType` fails without the change. Read from the code, not tested:
+    when such a name is at the end of the text, code completion now returns no suggestions instead of throwing the
+    semantic error.
+  - Exceptions created with the four-argument constructors (`break` outside of a loop, a name that is no class name,
+    `LambdaExpressionParser`, `ExecutionAbortedException`) list one error with an empty range at the position.
+- Test counts of the last full run: `zenodot-core` 20, `zenodot-java` 4, `zenodot-java-tests` 22,830 (4 skipped as in
   the old suite), `custom-hierarchy-v2-tests` 67, `directory-completions-v2-tests` 196.
