@@ -11,6 +11,8 @@ import dd.kms.zenodot.v2.core.parser.Diagnostics;
 import dd.kms.zenodot.v2.core.parser.ParseResult;
 import dd.kms.zenodot.v2.core.parser.Parser;
 import dd.kms.zenodot.v2.java.api.EvaluationException;
+import dd.kms.zenodot.v2.java.api.ExecutionAbortedError;
+import dd.kms.zenodot.v2.java.api.ExecutionAbortedException;
 import dd.kms.zenodot.v2.java.api.ParseException;
 import dd.kms.zenodot.v2.java.api.SemanticException;
 import dd.kms.zenodot.v2.java.api.SyntaxException;
@@ -111,12 +113,17 @@ public final class Interpreter
 	}
 
 	/**
-	 * Returns the constructs with tags the text refers to. The text is analysed without side effects.
+	 * Returns the constructs with tags the text refers to. The text is analysed without side effects. This method
+	 * cannot throw a {@link ParseException}, so an abort is thrown as {@link ExecutionAbortedError}.
 	 */
 	public List<TaggedConstruct> getTaggedConstructs(Source source, Value thisValue) {
 		ParseResult parseResult = parse(source);
-		RunState analysis = analyse(parseResult, source, thisValue, Policy.analysis(settings.getEvaluationMode()), Expectation.NONE, new ResolutionCache());
-		return ImmutableList.copyOf(analysis.taggedConstructs.values());
+		try {
+			RunState analysis = analyse(parseResult, source, thisValue, Policy.analysis(settings.getEvaluationMode()), Expectation.NONE, new ResolutionCache());
+			return ImmutableList.copyOf(analysis.taggedConstructs.values());
+		} catch (ExecutionAbortedException e) {
+			throw (ExecutionAbortedError) e.getCause();
+		}
 	}
 
 	public final class Compiled
@@ -265,16 +272,16 @@ public final class Interpreter
 	/*
 	 * Runs
 	 */
-	private RunState analyse(ParseResult parseResult, Source source, Value thisValue, Policy policy, Expectation expectation, ResolutionCache cache) {
+	private RunState analyse(ParseResult parseResult, Source source, Value thisValue, Policy policy, Expectation expectation, ResolutionCache cache) throws ExecutionAbortedException {
 		RunState run = new RunState(config, settings, source.text, cache, thisValue.getDeclaredClass(), true, true, parseResult.getRoot(), null, -1);
 		runTolerant(run, policy, parseResult.getRoot(), source, thisValue, expectation);
 		return run;
 	}
 
 	/**
-	 * Runs over the tree and records errors instead of throwing them
+	 * Runs over the tree and records errors instead of throwing them. Only an abort is thrown.
 	 */
-	private void runTolerant(RunState run, Policy policy, Node root, Source source, Value thisValue, Expectation expectation) {
+	private void runTolerant(RunState run, Policy policy, Node root, Source source, Value thisValue, Expectation expectation) throws ExecutionAbortedException {
 		Context ctx = createRootContext(run, policy, thisValue);
 		// code completion does not care whether the whole expression is void, e.g. for "method()"
 		boolean completionRun = run.caretPosition >= 0;
@@ -288,11 +295,16 @@ public final class Interpreter
 		} catch (NodeException e) {
 			record(run, e);
 		} catch (Signals.ScriptException e) {
+			abortIfInterrupted(run, e);
 			Diagnostic diagnostic = Diagnostic.semanticError(e.node.getStart(), e.node.getEnd(), describe(e.getThrown()));
 			run.addDiagnostic(diagnostic);
 			run.evaluationFailures.put(diagnostic, e.getThrown());
 		} catch (Signals.ReturnSignal | Signals.BreakSignal | Signals.ContinueSignal e) {
 			// only in execution runs for code completion: the run ends before the target has been reached
+		} catch (ExecutionAbortedError e) {
+			throw new ExecutionAbortedException(e);
+		} finally {
+			run.budget.finish();
 		}
 	}
 
@@ -310,10 +322,25 @@ public final class Interpreter
 		} catch (Signals.BreakSignal | Signals.ContinueSignal e) {
 			throw new SemanticException(source.text, 0, "'break' or 'continue' outside of a loop", null);
 		} catch (Signals.ScriptException e) {
+			abortIfInterrupted(run, e);
 			Throwable thrown = e.getThrown();
 			throw new EvaluationException(source.text, e.node.getStart(), describe(thrown), thrown);
 		} catch (NodeException e) {
 			throw toParseException(source.text, e);
+		} catch (ExecutionAbortedError e) {
+			throw new ExecutionAbortedException(e);
+		} finally {
+			run.budget.finish();
+		}
+	}
+
+	/**
+	 * An {@link InterruptedException} thrown by called code clears the interrupt flag, which
+	 * {@link Signals.ScriptException} sets again. Then the run has been cancelled, which is no failure of the script.
+	 */
+	private static void abortIfInterrupted(RunState run, Signals.ScriptException e) {
+		if (e.getThrown() instanceof InterruptedException) {
+			run.budget.step(run.text, e.node);
 		}
 	}
 
@@ -328,7 +355,7 @@ public final class Interpreter
 			scope.declare(name, new LocalVariable(name, JavaTypes.of(type), variables.getValue(name), variables.isFinal(name), value -> variables.setValue(name, value)));
 		}
 		// the code gets its own scope so that its variables may shadow the user variables, but not each other
-		return new Context(run, policy, scope.createChild(), thisValue, Expectation.NONE, Expectation.NONE);
+		return new Context(run, run.budget, policy, scope.createChild(), thisValue, Expectation.NONE, Expectation.NONE);
 	}
 
 	/**

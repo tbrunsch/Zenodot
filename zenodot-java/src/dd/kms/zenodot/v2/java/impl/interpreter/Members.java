@@ -4,6 +4,7 @@ import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.nodes.ErrorNode;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.parselets.NameNode;
+import dd.kms.zenodot.v2.java.api.ExecutionAbortedError;
 import dd.kms.zenodot.v2.java.api.completion.CallerContext;
 import dd.kms.zenodot.v2.java.api.eval.Expectation;
 import dd.kms.zenodot.v2.java.api.eval.JavaType;
@@ -348,6 +349,10 @@ final class Members
 				 * tag listener: it is no exception of the script, so the script must not be able to catch it
 				 */
 				throw (NodeException) cause;
+			}
+			if (cause instanceof ExecutionAbortedError) {
+				// an abort in a lambda called by the invoked code: the script must not be able to catch it
+				throw (ExecutionAbortedError) cause;
 			}
 			throw new Signals.ScriptException(callNode, cause);
 		} catch (IllegalAccessException | AccessDeniedException e) {

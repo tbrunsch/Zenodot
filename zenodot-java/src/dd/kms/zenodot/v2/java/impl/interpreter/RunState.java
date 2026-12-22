@@ -22,6 +22,11 @@ final class RunState
 	final ClassDataProvider			classDataProvider;
 
 	/**
+	 * Each run gets the full {@link dd.kms.zenodot.v2.java.api.settings.ExecutionLimits}
+	 */
+	final ExecutionBudget			budget;
+
+	/**
 	 * If true, then a statement with a semantic error is recorded and skipped (analysis runs)
 	 */
 	final boolean					tolerant;
@@ -66,6 +71,7 @@ final class RunState
 		this.text = text;
 		this.cache = cache;
 		this.classDataProvider = new ClassDataProvider(settings.getImports(), thisClass);
+		this.budget = ExecutionBudget.start(settings.getExecutionLimits());
 		this.tolerant = tolerant;
 		this.collectTags = collectTags;
 		this.completionTarget = completionTarget;

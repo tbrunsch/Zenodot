@@ -174,8 +174,36 @@ final class Lambdas
 		});
 	}
 
+	/**
+	 * The budget of a lambda called after its run, see {@link #invokeBody}
+	 */
+	private static final ThreadLocal<ExecutionBudget>	CALL_BUDGET	= new ThreadLocal<>();
+
+	/**
+	 * While the run that created the lambda is active, the body counts against the budget of that run. A call after
+	 * the run gets its own budget with the same limits. Lambdas it calls, directly or through Java code, share that
+	 * budget, so nested lambdas cannot multiply the limits.
+	 */
 	private static Object invokeBody(Context captureCtx, LambdaNode node, Class<?>[] parameterTypes, Class<?> returnType, Object[] arguments) throws Throwable {
-		Context bodyCtx = captureCtx.withNewScope();
+		if (!captureCtx.budget.isFinished()) {
+			return evaluateBody(captureCtx, node, parameterTypes, returnType, arguments);
+		}
+		ExecutionBudget callBudget = CALL_BUDGET.get();
+		if (callBudget != null) {
+			return evaluateBody(captureCtx.withBudget(callBudget), node, parameterTypes, returnType, arguments);
+		}
+		callBudget = captureCtx.budget.restart();
+		CALL_BUDGET.set(callBudget);
+		try {
+			return evaluateBody(captureCtx.withBudget(callBudget), node, parameterTypes, returnType, arguments);
+		} finally {
+			callBudget.finish();
+			CALL_BUDGET.remove();
+		}
+	}
+
+	private static Object evaluateBody(Context ctx, LambdaNode node, Class<?>[] parameterTypes, Class<?> returnType, Object[] arguments) throws Throwable {
+		Context bodyCtx = ctx.withNewScope();
 		List<LambdaParameterNode> parameters = node.getParameters();
 		for (int i = 0; i < parameters.size(); i++) {
 			bodyCtx.declareVariable(parameters.get(i), parameters.get(i).getName().getName(), Value.of(arguments[i], JavaTypes.of(parameterTypes[i])), false);

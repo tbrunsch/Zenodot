@@ -17,11 +17,12 @@ import java.util.*;
 
 /**
  * The implementation of {@link EvaluationContext}. A context is immutable; derived contexts share the
- * {@link RunState}.
+ * {@link RunState} and the {@link ExecutionBudget}.
  */
 final class Context implements EvaluationContext
 {
 	final RunState						run;
+	final ExecutionBudget				budget;
 	final Policy						policy;
 	final Scope<LocalVariable>			scope;
 	private final Value					thisValue;
@@ -33,8 +34,9 @@ final class Context implements EvaluationContext
 	 */
 	private final Expectation			returnExpectation;
 
-	Context(RunState run, Policy policy, Scope<LocalVariable> scope, Value thisValue, Expectation expectation, Expectation returnExpectation) {
+	Context(RunState run, ExecutionBudget budget, Policy policy, Scope<LocalVariable> scope, Value thisValue, Expectation expectation, Expectation returnExpectation) {
 		this.run = run;
+		this.budget = budget;
 		this.policy = policy;
 		this.scope = scope;
 		this.thisValue = thisValue;
@@ -43,19 +45,23 @@ final class Context implements EvaluationContext
 	}
 
 	Context withPolicy(Policy policy) {
-		return policy == this.policy ? this : new Context(run, policy, scope, thisValue, expectation, returnExpectation);
+		return policy == this.policy ? this : new Context(run, budget, policy, scope, thisValue, expectation, returnExpectation);
 	}
 
 	Context withExpectation(Expectation expectation) {
-		return expectation == this.expectation ? this : new Context(run, policy, scope, thisValue, expectation, returnExpectation);
+		return expectation == this.expectation ? this : new Context(run, budget, policy, scope, thisValue, expectation, returnExpectation);
 	}
 
 	Context withScope(Scope<LocalVariable> scope) {
-		return new Context(run, policy, scope, thisValue, expectation, returnExpectation);
+		return new Context(run, budget, policy, scope, thisValue, expectation, returnExpectation);
+	}
+
+	Context withBudget(ExecutionBudget budget) {
+		return new Context(run, budget, policy, scope, thisValue, expectation, returnExpectation);
 	}
 
 	Context withReturnExpectation(Expectation returnExpectation) {
-		return new Context(run, policy, scope, thisValue, expectation, returnExpectation);
+		return new Context(run, budget, policy, scope, thisValue, expectation, returnExpectation);
 	}
 
 	Expectation getReturnExpectation() {
@@ -72,6 +78,7 @@ final class Context implements EvaluationContext
 
 	@Override
 	public Value evaluate(Node node, Expectation expectation) {
+		budget.step(run.text, node);
 		NodeHandler<Node> handler = run.config.findHandler(node.getClass());
 		if (handler == null) {
 			throw error(node, "Unsupported construct: " + node.getClass().getSimpleName());

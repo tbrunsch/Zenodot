@@ -14,15 +14,17 @@ public final class ParserSettings
 	private final EvaluationMode			evaluationMode;
 	private final CompletionMode			completionMode;
 	private final Imports					imports;
+	private final ExecutionLimits			executionLimits;
 	private final AccessModifier			minimumFieldAccessModifier;
 	private final AccessModifier			minimumMethodAccessModifier;
 	private final boolean					considerAllClassesForClassCompletions;
 	private final List<ZenodotExtension>	extensions;
 
-	ParserSettings(EvaluationMode evaluationMode, CompletionMode completionMode, Imports imports, AccessModifier minimumFieldAccessModifier, AccessModifier minimumMethodAccessModifier, boolean considerAllClassesForClassCompletions, List<ZenodotExtension> extensions) {
+	ParserSettings(EvaluationMode evaluationMode, CompletionMode completionMode, Imports imports, ExecutionLimits executionLimits, AccessModifier minimumFieldAccessModifier, AccessModifier minimumMethodAccessModifier, boolean considerAllClassesForClassCompletions, List<ZenodotExtension> extensions) {
 		this.evaluationMode = evaluationMode;
 		this.completionMode = completionMode;
 		this.imports = imports;
+		this.executionLimits = executionLimits;
 		this.minimumFieldAccessModifier = minimumFieldAccessModifier;
 		this.minimumMethodAccessModifier = minimumMethodAccessModifier;
 		this.considerAllClassesForClassCompletions = considerAllClassesForClassCompletions;
@@ -39,6 +41,10 @@ public final class ParserSettings
 
 	public Imports getImports() {
 		return imports;
+	}
+
+	public ExecutionLimits getExecutionLimits() {
+		return executionLimits;
 	}
 
 	public AccessModifier getMinimumFieldAccessModifier() {
