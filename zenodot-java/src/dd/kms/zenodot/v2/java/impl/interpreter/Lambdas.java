@@ -10,6 +10,7 @@ import dd.kms.zenodot.v2.java.common.ReflectionUtils;
 import dd.kms.zenodot.v2.java.syntax.nodes.BlockNode;
 import dd.kms.zenodot.v2.java.syntax.nodes.LambdaNode;
 import dd.kms.zenodot.v2.java.syntax.nodes.LambdaParameterNode;
+import dd.kms.zenodot.v2.java.syntax.nodes.TypeNode;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -81,10 +82,21 @@ final class Lambdas
 		if (parameterTypes.length != parameters.size()) {
 			throw ctx.error(node, "Expected " + parameterTypes.length + " lambda parameters, but found " + parameters.size());
 		}
+		// a parameter declared with 'var' is implicitly typed
+		boolean[] isVar = new boolean[parameters.size()];
+		for (int i = 0; i < parameters.size(); i++) {
+			TypeNode type = parameters.get(i).getType();
+			isVar[i] = type != null && Types.isVar(ctx, type);
+		}
+		for (int i = 0; i < parameters.size(); i++) {
+			if (isVar[i] != isVar[0]) {
+				throw ctx.error(parameters.get(i), "'var' must be used for all lambda parameters or for none");
+			}
+		}
 		Class<?>[] result = parameterTypes.clone();
 		for (int i = 0; i < parameters.size(); i++) {
 			LambdaParameterNode parameter = parameters.get(i);
-			if (parameter.getType() != null) {
+			if (parameter.getType() != null && !isVar[i]) {
 				Class<?> declaredType = Types.resolve(ctx, parameter.getType());
 				if (!declaredType.isAssignableFrom(parameterTypes[i]) && !parameterTypes[i].isAssignableFrom(declaredType)) {
 					throw ctx.error(parameter, "Lambda parameter type '" + JavaTypes.of(declaredType).getName() + "' is incompatible with '" + JavaTypes.of(parameterTypes[i]).getName() + "'");

@@ -691,6 +691,9 @@ final class JavaHandlers
 	}
 
 	private static Value localVariableDeclaration(LocalVariableDeclarationNode node, Context ctx) {
+		if (Types.isVar(ctx, node.getType())) {
+			return varDeclaration(node, ctx);
+		}
 		Class<?> type = Types.resolve(ctx, node.getType());
 		if (type == void.class) {
 			throw ctx.error(node.getType(), "Variables cannot be of type void");
@@ -718,6 +721,44 @@ final class JavaHandlers
 			}
 			ctx.declareVariable(declarator.getName(), declarator.getName().getName(), value, node.isFinal());
 		}
+		return Value.VOID;
+	}
+
+	/**
+	 * The variable gets the declared type of the initializer (generics are erased). If the initializer fails in an
+	 * analysis run, the variable is not declared, because its type is unknown.
+	 */
+	private static Value varDeclaration(LocalVariableDeclarationNode node, Context ctx) {
+		List<VariableDeclaratorNode> declarators = node.getDeclarators();
+		if (declarators.size() > 1) {
+			throw ctx.error(declarators.get(1), "'var' is not allowed in a declaration of several variables");
+		}
+		VariableDeclaratorNode declarator = declarators.get(0);
+		if (declarator.getAdditionalDimensions() > 0) {
+			throw ctx.error(declarator, "'var' is not allowed with array brackets");
+		}
+		Node initializer = declarator.getInitializer();
+		if (initializer == null) {
+			throw ctx.error(declarator, "Cannot infer the type of 'var' without an initializer");
+		}
+		Node expression = initializer;
+		while (expression instanceof ParenthesizedNode) {
+			expression = ((ParenthesizedNode) expression).getExpression();
+		}
+		if (expression instanceof ArrayInitializerNode) {
+			throw ctx.error(initializer, "Cannot infer the type of 'var' from an array initializer");
+		}
+		if (expression instanceof LambdaNode) {
+			throw ctx.error(initializer, "Cannot infer the type of 'var' from a lambda");
+		}
+		if (expression instanceof MethodReferenceNode) {
+			throw ctx.error(initializer, "Cannot infer the type of 'var' from a method reference");
+		}
+		Value value = ctx.evaluateObject(initializer);
+		if (value.getDeclaredType().toClass() == null) {
+			throw ctx.error(initializer, "Cannot infer the type of 'var' from null");
+		}
+		ctx.declareVariable(declarator.getName(), declarator.getName().getName(), value, node.isFinal());
 		return Value.VOID;
 	}
 
@@ -844,13 +885,19 @@ final class JavaHandlers
 	}
 
 	private static Value forEachStatement(ForEachNode node, Context ctx) {
-		Class<?> variableClass = Types.resolve(ctx, node.getType());
+		boolean isVar = Types.isVar(ctx, node.getType());
+		Class<?> variableClass = isVar ? null : Types.resolve(ctx, node.getType());
 		Value iterable = ctx.evaluateObject(node.getIterable());
 		Class<?> iterableClass = ctx.getEffectiveType(iterable).toClass();
+		if (isVar) {
+			// the declared type of the iterable, not its runtime type, determines the type of the variable
+			Class<?> declaredIterableClass = iterable.getDeclaredType().toClass();
+			variableClass = declaredIterableClass != null && declaredIterableClass.isArray() ? declaredIterableClass.getComponentType() : Object.class;
+		}
 		Class<?> elementClass;
 		if (iterableClass != null && iterableClass.isArray()) {
 			elementClass = iterableClass.getComponentType();
-			if (!Operators.isAssignable(elementClass, variableClass)) {
+			if (!isVar && !Operators.isAssignable(elementClass, variableClass)) {
 				throw ctx.error(node.getType(), "Cannot assign elements of type '" + JavaTypes.of(elementClass).getName() + "' to '" + JavaTypes.of(variableClass).getName() + "'");
 			}
 		} else if (iterableClass != null && Iterable.class.isAssignableFrom(iterableClass)) {

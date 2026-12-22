@@ -42,6 +42,25 @@ final class Types
 	}
 
 	/**
+	 * Returns whether the type is the reserved type name {@code var} of a local variable, a for-each variable or a
+	 * lambda parameter, whose type is inferred. Everywhere else, {@code var} is an ordinary identifier.
+	 */
+	static boolean isVar(Context ctx, TypeNode typeNode) {
+		List<NameNode> nameParts = typeNode.getNameParts();
+		if (nameParts.size() != 1 || !nameParts.get(0).getName().equals("var")) {
+			return false;
+		}
+		ctx.completeTypeIfTarget(nameParts.get(0), null);
+		if (typeNode.getDimensions() > 0) {
+			throw ctx.error(typeNode, "'var' is not allowed with array brackets");
+		}
+		if (!typeNode.getTypeArguments().isEmpty()) {
+			throw ctx.error(typeNode, "'var' is not allowed with type arguments");
+		}
+		return true;
+	}
+
+	/**
 	 * Resolves one part of a qualified name as class or package
 	 *
 	 * @param qualifier		{@code null}, a package or a type
