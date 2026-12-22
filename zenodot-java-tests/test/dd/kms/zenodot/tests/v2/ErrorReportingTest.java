@@ -107,6 +107,36 @@ public class ErrorReportingTest
 		assertEquals(Collections.singletonList(0), getStarts(e.getErrors()), e.getErrors()::toString);
 	}
 
+	/**
+	 * Several expectations at the same token are merged into one error, and the error for skipping that token is
+	 * dropped
+	 */
+	@Test
+	public void testSyntaxErrorsAtSameTokenAreMerged() {
+		assertSyntaxErrors(") a;", "Expected an expression or ';', but found ')'");
+		assertSyntaxErrors("1 instanceof 2;", "Expected a type or ';', but found '2'");
+		assertSyntaxErrors("int[] a = new int[", "Expected an expression, ']' or ';'");
+	}
+
+	@Test
+	public void testMergedSyntaxErrorAfterSemanticError() {
+		String code = "unknown = 1; int = 2;";
+		SemanticException e = assertThrows(SemanticException.class, () -> parser.execute(code, null));
+		assertEquals(Collections.singletonList("Expected '.' or 'class', but found '='"), getSyntaxErrorMessages(e), e.getErrors()::toString);
+	}
+
+	private void assertSyntaxErrors(String code, String... expectedMessages) {
+		ParseException e = assertThrows(ParseException.class, () -> parser.execute(code, null));
+		assertEquals(Arrays.asList(expectedMessages), getSyntaxErrorMessages(e), e.getErrors()::toString);
+	}
+
+	private static List<String> getSyntaxErrorMessages(ParseException e) {
+		return e.getErrors().stream()
+			.filter(error -> error.getKind() == Diagnostic.Kind.SYNTAX)
+			.map(Diagnostic::getMessage)
+			.collect(Collectors.toList());
+	}
+
 	private static List<Diagnostic.Kind> getKinds(List<Diagnostic> errors) {
 		return errors.stream().map(Diagnostic::getKind).collect(Collectors.toList());
 	}

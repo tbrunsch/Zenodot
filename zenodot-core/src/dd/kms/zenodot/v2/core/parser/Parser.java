@@ -13,9 +13,7 @@ import dd.kms.zenodot.v2.core.tokens.TokenContext;
 import dd.kms.zenodot.v2.core.tokens.TokenType;
 import dd.kms.zenodot.v2.core.tokens.Tokenizer;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 /**
  * Pratt parser for expressions and recursive descent parser for statements, driven by a {@link Grammar}.<br>
@@ -33,7 +31,7 @@ public final class Parser
 		Parser parser = new Parser(grammar, text);
 		Node root = parser.parseExpression();
 		parser.expectEndOfText();
-		return new ParseResult(text, root, parser.errors);
+		return new ParseResult(text, root, parser.getErrors());
 	}
 
 	/**
@@ -44,12 +42,19 @@ public final class Parser
 		List<Node> statements = parser.parseStatementsUntil(null);
 		parser.expectEndOfText();
 		Node root = new SequenceNode(0, text.length(), statements);
-		return new ParseResult(text, root, parser.errors);
+		return new ParseResult(text, root, parser.getErrors());
 	}
 
 	private final Grammar			grammar;
 	private final String			text;
 	private final List<Diagnostic>	errors				= new ArrayList<>();
+
+	/**
+	 * The errors reported by {@link #reportUnexpected(Token, String)} with what was expected, and the errors about
+	 * skipped tokens. {@link #getErrors()} merges them per token.
+	 */
+	private final Map<Diagnostic, Expectation>	expectations		= new IdentityHashMap<>();
+	private final Set<Diagnostic>				skippedTokenErrors	= Collections.newSetFromMap(new IdentityHashMap<>());
 	private int						position;
 
 	private int						cachedPosition		= -1;
@@ -291,8 +296,7 @@ public final class Parser
 			Node statement = parseStatement();
 			statements.add(statement);
 			if (position == positionBefore) {
-				Token skippedToken = next();
-				reportError(skippedToken.getStart(), skippedToken.getEnd(), "Unexpected " + skippedToken, false);
+				reportSkippedToken(next());
 			}
 		}
 		return statements;
@@ -301,7 +305,7 @@ public final class Parser
 	private void expectEndOfText() {
 		Token token = peek();
 		if (!token.is(TokenType.END_OF_TEXT)) {
-			reportError(token.getStart(), token.getEnd(), "Unexpected " + token, false);
+			reportSkippedToken(token);
 		}
 	}
 
@@ -316,23 +320,91 @@ public final class Parser
 	 * See {@link Diagnostic#isIncomplete()} for the meaning of {@code incomplete}
 	 */
 	public void reportError(int start, int end, String message, boolean incomplete) {
-		Diagnostic diagnostic = Diagnostic.syntaxError(start, end, message, incomplete);
-		if (!errors.contains(diagnostic)) {
-			errors.add(diagnostic);
+		addError(Diagnostic.syntaxError(start, end, message, incomplete));
+	}
+
+	/**
+	 * Reports that {@code expectedDescription} was expected, but {@code foundToken} was found. Several such errors at
+	 * the same token are merged, e.g. into "Expected an expression or ']'".
+	 */
+	public void reportUnexpected(Token foundToken, String expectedDescription) {
+		Diagnostic diagnostic = createUnexpectedError(foundToken, Collections.singletonList(expectedDescription));
+		if (addError(diagnostic)) {
+			expectations.put(diagnostic, new Expectation(foundToken, expectedDescription));
 		}
 	}
 
 	/**
-	 * Reports that {@code expectedDescription} was expected, but {@code foundToken} was found
+	 * A token that no parselet could use is skipped. If an error already says what was expected instead, then the
+	 * error for the skipped token is dropped by {@link #getErrors()}.
 	 */
-	public void reportUnexpected(Token foundToken, String expectedDescription) {
-		boolean atEnd = foundToken.is(TokenType.END_OF_TEXT);
-		String message = "Expected " + expectedDescription + (atEnd ? "" : ", but found " + foundToken);
-		reportError(foundToken.getStart(), foundToken.getEnd(), message, atEnd);
+	private void reportSkippedToken(Token token) {
+		Diagnostic diagnostic = Diagnostic.syntaxError(token.getStart(), token.getEnd(), "Unexpected " + token, false);
+		if (addError(diagnostic)) {
+			skippedTokenErrors.add(diagnostic);
+		}
 	}
 
+	private boolean addError(Diagnostic diagnostic) {
+		if (errors.contains(diagnostic)) {
+			return false;
+		}
+		errors.add(diagnostic);
+		return true;
+	}
+
+	private Diagnostic createUnexpectedError(Token foundToken, List<String> expectedDescriptions) {
+		boolean atEnd = foundToken.is(TokenType.END_OF_TEXT);
+		String message = "Expected " + joinAlternatives(expectedDescriptions) + (atEnd ? "" : ", but found " + foundToken);
+		return Diagnostic.syntaxError(foundToken.getStart(), foundToken.getEnd(), message, atEnd);
+	}
+
+	private static String joinAlternatives(List<String> alternatives) {
+		int n = alternatives.size();
+		return n == 1
+			? alternatives.get(0)
+			: String.join(", ", alternatives.subList(0, n - 1)) + " or " + alternatives.get(n - 1);
+	}
+
+	/**
+	 * Returns the syntax errors reported so far. Per token, the errors of {@link #reportUnexpected(Token, String)}
+	 * are merged into one at the place of the first, and an error for skipping the token is dropped if such an error
+	 * exists.<br>
+	 * <br>
+	 * Example: {@code new int[} gives "Expected an expression or ']'" instead of two errors.
+	 */
 	public List<Diagnostic> getErrors() {
-		return errors;
+		Map<List<Integer>, List<String>> expectedByRange = new HashMap<>();
+		for (Diagnostic error : errors) {
+			Expectation expectation = expectations.get(error);
+			if (expectation != null) {
+				List<String> descriptions = expectedByRange.computeIfAbsent(getRange(error), range -> new ArrayList<>());
+				if (!descriptions.contains(expectation.description)) {
+					descriptions.add(expectation.description);
+				}
+			}
+		}
+		List<Diagnostic> mergedErrors = new ArrayList<>();
+		Set<List<Integer>> mergedRanges = new HashSet<>();
+		for (Diagnostic error : errors) {
+			List<Integer> range = getRange(error);
+			List<String> descriptions = expectedByRange.get(range);
+			Expectation expectation = expectations.get(error);
+			if (descriptions == null) {
+				mergedErrors.add(error);
+			} else if (expectation != null) {
+				if (mergedRanges.add(range)) {
+					mergedErrors.add(descriptions.size() == 1 ? error : createUnexpectedError(expectation.foundToken, descriptions));
+				}
+			} else if (!skippedTokenErrors.contains(error)) {
+				mergedErrors.add(error);
+			}
+		}
+		return mergedErrors;
+	}
+
+	private static List<Integer> getRange(Diagnostic error) {
+		return Arrays.asList(error.getStart(), error.getEnd());
 	}
 
 	private void reportTokenErrors(List<Token> faultyTokens) {
@@ -362,6 +434,17 @@ public final class Parser
 	/**
 	 * A parser state to return to with {@link #reset(Mark)}
 	 */
+	private static final class Expectation
+	{
+		final Token		foundToken;
+		final String	description;
+
+		Expectation(Token foundToken, String description) {
+			this.foundToken = foundToken;
+			this.description = description;
+		}
+	}
+
 	public static final class Mark
 	{
 		private final int	position;
