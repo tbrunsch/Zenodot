@@ -126,12 +126,32 @@ final class Lambdas
 
 	private static Object createProxy(Context ctx, LambdaNode node, Class<?> functionalInterface, Method functionalMethod, Class<?>[] parameterTypes) {
 		Context captureCtx = ctx;
+		return createProxy(functionalInterface, functionalMethod, "Lambda (" + functionalInterface.getName() + ")",
+			arguments -> invokeBody(captureCtx, node, parameterTypes, functionalMethod.getReturnType(), arguments));
+	}
+
+	/**
+	 * The code a proxy created by {@link #createProxy(Class, Method, String, ProxyBody)} executes when its
+	 * functional method is called
+	 */
+	@FunctionalInterface
+	interface ProxyBody
+	{
+		@Nullable
+		Object invoke(Object[] arguments) throws Throwable;
+	}
+
+	/**
+	 * Creates a proxy that implements the functional method of {@code functionalInterface} by {@code body}, and
+	 * {@code toString}, {@code hashCode} and {@code equals}. Lambdas and method references use it.
+	 */
+	static Object createProxy(Class<?> functionalInterface, Method functionalMethod, String description, ProxyBody body) {
 		return Proxy.newProxyInstance(functionalInterface.getClassLoader(), new Class<?>[]{ functionalInterface }, (proxy, method, args) -> {
 			Object[] arguments = args == null ? new Object[0] : args;
 			switch (method.getName()) {
 				case "toString":
 					if (arguments.length == 0) {
-						return "Lambda (" + functionalInterface.getName() + ")";
+						return description;
 					}
 					break;
 				case "hashCode":
@@ -148,9 +168,9 @@ final class Lambdas
 					break;
 			}
 			if (!method.getName().equals(functionalMethod.getName()) || method.getParameterCount() != functionalMethod.getParameterCount()) {
-				throw new UnsupportedOperationException("Zenodot lambdas only implement the method '" + functionalMethod.getName() + "' of '" + functionalInterface.getName() + "'");
+				throw new UnsupportedOperationException("Zenodot lambdas and method references only implement the method '" + functionalMethod.getName() + "' of '" + functionalInterface.getName() + "'");
 			}
-			return invokeBody(captureCtx, node, parameterTypes, functionalMethod.getReturnType(), arguments);
+			return body.invoke(arguments);
 		});
 	}
 
@@ -163,7 +183,7 @@ final class Lambdas
 		Node body = node.getBody();
 		Object result;
 		try {
-			// the expectation types lambdas returned by the body
+			// the expectation types lambdas and method references returned by the body
 			Expectation returnExpectation = getReturnExpectation(returnType);
 			if (body instanceof BlockNode) {
 				bodyCtx.withReturnExpectation(returnExpectation).evaluate(body);

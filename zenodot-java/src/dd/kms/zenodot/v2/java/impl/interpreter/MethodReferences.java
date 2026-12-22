@@ -1,0 +1,467 @@
+package dd.kms.zenodot.v2.java.impl.interpreter;
+
+import dd.kms.zenodot.v2.core.common.Nullable;
+import dd.kms.zenodot.v2.core.nodes.Node;
+import dd.kms.zenodot.v2.core.parselets.NameNode;
+import dd.kms.zenodot.v2.java.api.completion.CompletionRequest;
+import dd.kms.zenodot.v2.java.api.eval.Expectation;
+import dd.kms.zenodot.v2.java.api.eval.JavaTypes;
+import dd.kms.zenodot.v2.java.api.eval.Value;
+import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
+import dd.kms.zenodot.v2.java.common.ConstructorScannerBuilder;
+import dd.kms.zenodot.v2.java.common.ReflectionUtils;
+import dd.kms.zenodot.v2.java.impl.matching.MatchRatings;
+import dd.kms.zenodot.v2.java.syntax.nodes.MethodReferenceNode;
+import dd.kms.zenodot.v2.java.syntax.nodes.TypeNode;
+
+import java.lang.reflect.*;
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * Method references ({@code Type::method}, {@code expression::method}, {@code Type::new}, {@code Type[]::new}).
+ * See the concept, section "Method references".<br>
+ * <br>
+ * Evaluation has two steps, so that a method reference can be an argument of an overloaded method like a lambda:
+ * <ol>
+ *     <li>{@link #prepare}: evaluates the left side once (a bound receiver is evaluated when the reference is
+ *     created) and collects the candidate methods or constructors.</li>
+ *     <li>{@link #create}: matches the candidates against the functional interface and creates the proxy.</li>
+ * </ol>
+ */
+final class MethodReferences
+{
+	static Value evaluate(MethodReferenceNode node, Context ctx) {
+		Target target = prepare(ctx, node, ctx.getExpectation());
+		return create(ctx, target, ctx.getExpectation());
+	}
+
+	/**
+	 * The evaluated left side of a method reference and the candidates
+	 */
+	static final class Target
+	{
+		/**
+		 * {@code null} for a target created to rate code completions
+		 */
+		@Nullable
+		final MethodReferenceNode	node;
+		final String				name;
+		final boolean				constructorReference;
+		final Value					qualifier;
+
+		/**
+		 * The type, or the class of the receiver (its runtime class if runtime types are used)
+		 */
+		final Class<?>				clazz;
+		final boolean				bound;
+
+		/**
+		 * Methods or constructors with the referenced name; empty for array constructors
+		 */
+		final List<Executable>		executables;
+
+		Target(@Nullable MethodReferenceNode node, String name, boolean constructorReference, Value qualifier, Class<?> clazz, boolean bound, List<Executable> executables) {
+			this.node = node;
+			this.name = name;
+			this.constructorReference = constructorReference;
+			this.qualifier = qualifier;
+			this.clazz = clazz;
+			this.bound = bound;
+			this.executables = executables;
+		}
+
+		boolean isArrayConstructor() {
+			return constructorReference && clazz.isArray();
+		}
+
+		String describe() {
+			return JavaTypes.of(clazz).getName() + "::" + name;
+		}
+	}
+
+	/**
+	 * A target with a single method, used to rate code completions
+	 */
+	static Target forCompletion(Value qualifier, Class<?> clazz, boolean bound, Method method) {
+		return new Target(null, method.getName(), false, qualifier, clazz, bound, Collections.singletonList(method));
+	}
+
+	/**
+	 * A method or constructor that matches a functional method
+	 */
+	static final class Match
+	{
+		/**
+		 * {@code null} for an array constructor
+		 */
+		@Nullable
+		final Executable	executable;
+
+		/**
+		 * True if the first parameter of the functional method is the receiver ({@code String::length})
+		 */
+		final boolean		unbound;
+
+		Match(@Nullable Executable executable, boolean unbound) {
+			this.executable = executable;
+			this.unbound = unbound;
+		}
+
+		Class<?> getReturnType(Target target) {
+			return executable == null ? target.clazz : Executables.getReturnType(executable);
+		}
+
+		@Override
+		public boolean equals(Object o) {
+			if (this == o) return true;
+			if (o == null || getClass() != o.getClass()) return false;
+			Match match = (Match) o;
+			return unbound == match.unbound && Objects.equals(executable, match.executable);
+		}
+
+		@Override
+		public int hashCode() {
+			return Objects.hash(executable, unbound);
+		}
+
+		@Override
+		public String toString() {
+			return executable == null ? "array constructor" : Executables.format(executable);
+		}
+	}
+
+	/*
+	 * Step 1: left side and candidates
+	 */
+	static Target prepare(Context ctx, MethodReferenceNode node, Expectation expectation) {
+		Node targetNode = node.getTarget();
+		NameNode name = node.getName();
+		Value qualifier = targetNode instanceof TypeNode
+			? Value.ofType(JavaTypes.of(Types.resolve(ctx, (TypeNode) targetNode)))
+			: ctx.evaluate(targetNode);
+		switch (qualifier.getKind()) {
+			case PACKAGE:
+				throw ctx.error(targetNode, "Expected a type or an expression, but found package '" + qualifier.getPackageName() + "'");
+			case VOID:
+				throw ctx.error(targetNode, "Cannot reference methods of an expression of type void");
+			default:
+				break;
+		}
+		ctx.completeIfTarget(name, qualifier, expectation, CompletionRequest.NameContext.METHOD_REFERENCE);
+		if (name.isEmpty()) {
+			throw new Signals.SyntaxErrorReached(name);
+		}
+		String methodName = name.getName();
+		boolean bound = qualifier.getKind() == Value.Kind.OBJECT;
+		Class<?> clazz = Members.getTargetClass(ctx, qualifier);
+		if (clazz == null) {
+			throw Members.nullTarget(ctx, name, "method '" + methodName + "'");
+		}
+		if (bound && qualifier.getObject() == null && ctx.isEvaluateValues() && (ctx.isExecution() || ctx.isUseRuntimeTypes())) {
+			// like in Java, the receiver of a bound method reference is checked when the reference is created
+			throw Members.nullTarget(ctx, name, "method '" + methodName + "'");
+		}
+		if (node.isConstructorReference()) {
+			if (bound) {
+				throw ctx.error(name, "A constructor reference requires a type, not an expression");
+			}
+			return new Target(node, methodName, true, qualifier, clazz, false, getConstructors(ctx, name, clazz));
+		}
+		if (clazz.isPrimitive()) {
+			throw ctx.error(name, "Cannot reference methods of primitive type '" + clazz.getName() + "'");
+		}
+		List<Executable> methods = Members.getMethods(ctx, clazz, methodName, false, true).stream()
+			.filter(method -> !bound || !Modifier.isStatic(method.getModifiers()))
+			.collect(Collectors.toList());
+		if (methods.isEmpty()) {
+			if (ctx.isLenient() && qualifier.isIndeterminate()) {
+				throw new Signals.UnresolvableUntilRuntime();
+			}
+			boolean exists = !Members.getMethods(ctx, clazz, methodName, false, false).isEmpty();
+			throw ctx.error(name, exists ? "Method '" + methodName + "' is not visible" : "Unknown method '" + methodName + "' in '" + JavaTypes.of(clazz).getName() + "'");
+		}
+		return new Target(node, methodName, false, qualifier, clazz, bound, methods);
+	}
+
+	private static List<Executable> getConstructors(Context ctx, NameNode name, Class<?> clazz) {
+		if (clazz.isArray()) {
+			return Collections.emptyList();
+		}
+		String className = JavaTypes.of(clazz).getName();
+		if (clazz.isPrimitive()) {
+			throw ctx.error(name, "Cannot instantiate '" + className + "' with 'new'");
+		}
+		if (clazz.isInterface() || Modifier.isAbstract(clazz.getModifiers())) {
+			throw ctx.error(name, "Cannot instantiate abstract class or interface '" + className + "'");
+		}
+		if (clazz.getEnclosingClass() != null && !Modifier.isStatic(clazz.getModifiers())) {
+			throw ctx.error(name, "Cannot instantiate non-static inner class '" + className + "'");
+		}
+		List<Executable> constructors = new ArrayList<>(ConstructorScannerBuilder.create()
+			.minimumAccessModifier(ctx.getSettings().getMinimumMethodAccessModifier())
+			.build()
+			.getConstructors(clazz));
+		if (constructors.isEmpty()) {
+			throw ctx.error(name, "Class '" + className + "' has no visible constructor");
+		}
+		return constructors;
+	}
+
+	/*
+	 * Step 2: matching and creation
+	 */
+	static Value create(Context ctx, Target target, Expectation expectation) {
+		MethodReferenceNode node = Objects.requireNonNull(target.node);
+		List<Class<?>> functionalInterfaces = getFunctionalInterfaces(expectation);
+		if (functionalInterfaces.isEmpty()) {
+			throw ctx.error(node, "A method reference requires a functional interface as target type");
+		}
+		Class<?> functionalInterface = null;
+		Method functionalMethod = null;
+		Class<?>[] parameterTypes = null;
+		List<Match> matches = Collections.emptyList();
+		for (Class<?> candidate : functionalInterfaces) {
+			Method method = Lambdas.getFunctionalMethod(candidate);
+			Class<?>[] types = getParameterTypes(method, expectation);
+			matches = findMatches(target, types, method.getReturnType());
+			if (!matches.isEmpty()) {
+				functionalInterface = candidate;
+				functionalMethod = method;
+				parameterTypes = types;
+				break;
+			}
+		}
+		NameNode name = node.getName();
+		if (functionalInterface == null) {
+			Class<?> firstInterface = functionalInterfaces.get(0);
+			String what = node.isConstructorReference() ? "No constructor of '" + JavaTypes.of(target.clazz).getName() + "'" : "No method '" + name.getName() + "' of '" + JavaTypes.of(target.clazz).getName() + "'";
+			throw ctx.typeError(name, what + " matches the method '" + Executables.format(Lambdas.getFunctionalMethod(firstInterface)) + "' of '" + firstInterface.getName() + "'", target.qualifier);
+		}
+		boolean selectAtRuntime = ctx.getSettings().getEvaluationMode() == EvaluationMode.DYNAMIC_TYPING;
+		Match selected = matches.size() == 1 ? matches.get(0) : null;
+		if (selected == null && !selectAtRuntime) {
+			throw ctx.typeError(name, "Ambiguous method reference. Possible candidates are: " + matches.stream().map(Match::toString).collect(Collectors.joining(", ")), target.qualifier);
+		}
+		for (Match match : matches) {
+			if (match.executable != null) {
+				ctx.recordConstruct(name, match.executable);
+			}
+		}
+		Class<?> returnType = functionalMethod.getReturnType();
+		ctx.run.lambdaResultTypes.put(node, returnType == void.class ? void.class : selected != null ? selected.getReturnType(target) : returnType);
+		if (!ctx.isExecution()) {
+			return Value.indeterminate(JavaTypes.of(functionalInterface));
+		}
+		Object receiver = target.bound ? target.qualifier.getObject() : null;
+		Context captureCtx = ctx;
+		Class<?> finalFunctionalInterface = functionalInterface;
+		Class<?>[] finalParameterTypes = parameterTypes;
+		String description = "Method reference (" + functionalInterface.getName() + ": " + target.describe() + ")";
+		Object proxy = Lambdas.createProxy(functionalInterface, functionalMethod, description, arguments -> {
+			Match match = selected != null ? selected : selectForArguments(captureCtx, target, finalFunctionalInterface, finalParameterTypes, returnType, arguments);
+			return invoke(captureCtx, target, match, receiver, returnType, arguments);
+		});
+		return Value.of(proxy, JavaTypes.of(functionalInterface));
+	}
+
+	private static List<Class<?>> getFunctionalInterfaces(Expectation expectation) {
+		List<Class<?>> expectedTypes = expectation.getExpectedTypes();
+		if (expectedTypes == null) {
+			return Collections.emptyList();
+		}
+		return expectedTypes.stream()
+			.filter(type -> Lambdas.getFunctionalMethod(type) != null)
+			.collect(Collectors.toList());
+	}
+
+	private static Class<?>[] getParameterTypes(Method functionalMethod, Expectation expectation) {
+		Class<?>[] overriddenParameterTypes = expectation.getLambdaParameterTypes();
+		return overriddenParameterTypes != null && overriddenParameterTypes.length == functionalMethod.getParameterCount()
+			? overriddenParameterTypes
+			: functionalMethod.getParameterTypes();
+	}
+
+	/**
+	 * Returns whether the method reference matches one of the functional interfaces among {@code types}. Used
+	 * to filter the overloads of a method the reference is passed to.
+	 */
+	static boolean isAcceptedByAny(Target target, Collection<Class<?>> types) {
+		return getAcceptingType(target, types) != null;
+	}
+
+	@Nullable
+	static Class<?> getAcceptingType(Target target, Collection<Class<?>> types) {
+		for (Class<?> type : types) {
+			Method method = Lambdas.getFunctionalMethod(type);
+			if (method != null && !findMatches(target, method.getParameterTypes(), method.getReturnType()).isEmpty()) {
+				return type;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Returns whether the method reference matches the functional method of {@code type} with a method that
+	 * returns a value
+	 */
+	static boolean matchesWithValue(Target target, Class<?> type) {
+		Method method = Lambdas.getFunctionalMethod(type);
+		if (method == null) {
+			return false;
+		}
+		return findMatches(target, method.getParameterTypes(), method.getReturnType()).stream()
+			.anyMatch(match -> match.getReturnType(target) != void.class);
+	}
+
+	/**
+	 * Returns whether the method reference matches a functional interface the expectation contains. Used to
+	 * rate code completions.
+	 */
+	static boolean matchesExpectation(Target target, Expectation expectation) {
+		for (Class<?> functionalInterface : getFunctionalInterfaces(expectation)) {
+			Method method = Lambdas.getFunctionalMethod(functionalInterface);
+			if (!findMatches(target, getParameterTypes(method, expectation), method.getReturnType()).isEmpty()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Matches the candidates strictly, and if none matches, leniently: then a parameter of the functional
+	 * method that can be cast to the parameter of the candidate is accepted, too. Generics are erased, so
+	 * {@code String::length} as {@code Function} receives an {@code Object}.
+	 */
+	static List<Match> findMatches(Target target, Class<?>[] parameterTypes, Class<?> returnType) {
+		List<Match> strictMatches = findMatches(target, parameterTypes, returnType, false);
+		return strictMatches.isEmpty() ? findMatches(target, parameterTypes, returnType, true) : strictMatches;
+	}
+
+	private static List<Match> findMatches(Target target, Class<?>[] parameterTypes, Class<?> returnType, boolean lenient) {
+		if (target.isArrayConstructor()) {
+			boolean matches = parameterTypes.length == 1
+				&& accepts(parameterTypes[0], int.class, lenient)
+				&& isReturnTypeCompatible(target.clazz, returnType, lenient);
+			return matches ? Collections.singletonList(new Match(null, false)) : Collections.emptyList();
+		}
+		Class<?>[] parametersWithoutReceiver = parameterTypes.length == 0 ? null : Arrays.copyOfRange(parameterTypes, 1, parameterTypes.length);
+		boolean receiverMatches = parameterTypes.length > 0 && !parameterTypes[0].isPrimitive() && accepts(parameterTypes[0], target.clazz, lenient);
+		List<Executable> withoutReceiver = new ArrayList<>();
+		List<Executable> withReceiver = new ArrayList<>();
+		for (Executable executable : target.executables) {
+			if (!isReturnTypeCompatible(Executables.getReturnType(executable), returnType, lenient)) {
+				continue;
+			}
+			boolean isInstanceMethod = executable instanceof Method && !Modifier.isStatic(executable.getModifiers());
+			if (isInstanceMethod && !target.bound) {
+				if (receiverMatches && isApplicable(executable, parametersWithoutReceiver, lenient)) {
+					withReceiver.add(executable);
+				}
+			} else if (isApplicable(executable, parameterTypes, lenient)) {
+				withoutReceiver.add(executable);
+			}
+		}
+		List<Match> matches = new ArrayList<>();
+		for (Executable executable : selectMostSpecific(withoutReceiver, parameterTypes, lenient)) {
+			matches.add(new Match(executable, false));
+		}
+		for (Executable executable : selectMostSpecific(withReceiver, parametersWithoutReceiver, lenient)) {
+			matches.add(new Match(executable, true));
+		}
+		return matches;
+	}
+
+	private static boolean isApplicable(Executable executable, Class<?>[] argumentTypes, boolean lenient) {
+		if (!Executables.acceptsNumberOfArguments(executable, argumentTypes.length)) {
+			return false;
+		}
+		for (int i = 0; i < argumentTypes.length; i++) {
+			Class<?> argumentType = argumentTypes[i];
+			if (Executables.getExpectedArgumentTypes(executable, i).stream().noneMatch(expectedType -> accepts(argumentType, expectedType, lenient))) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Selects the most specific executables like for a call. Lenient matches are not ranked: two of them are
+	 * ambiguous.
+	 */
+	private static List<Executable> selectMostSpecific(List<Executable> executables, Class<?>[] argumentTypes, boolean lenient) {
+		if (lenient || executables.size() <= 1) {
+			return executables;
+		}
+		List<Executable> bestMatches = Executables.getBestMatchingExecutables(executables, argumentTypes);
+		return bestMatches.isEmpty() ? executables : bestMatches;
+	}
+
+	private static boolean accepts(Class<?> source, Class<?> target, boolean lenient) {
+		return MatchRatings.isConvertibleTo(source, target) || lenient && JavaHandlers.isCastable(source, target);
+	}
+
+	private static boolean isReturnTypeCompatible(Class<?> referencedReturnType, Class<?> functionalReturnType, boolean lenient) {
+		if (functionalReturnType == void.class) {
+			return true;
+		}
+		return referencedReturnType != void.class && accepts(referencedReturnType, functionalReturnType, lenient);
+	}
+
+	/*
+	 * Invocation
+	 */
+
+	/**
+	 * Dynamic typing: selects the method by the runtime classes of the arguments, cached per runtime classes
+	 */
+	private static Match selectForArguments(Context ctx, Target target, Class<?> functionalInterface, Class<?>[] parameterTypes, Class<?> returnType, Object[] arguments) {
+		Class<?>[] argumentClasses = new Class<?>[parameterTypes.length];
+		for (int i = 0; i < parameterTypes.length; i++) {
+			Object argument = arguments[i];
+			argumentClasses[i] = argument == null || parameterTypes[i].isPrimitive() ? parameterTypes[i] : argument.getClass();
+		}
+		List<Object> cacheKey = Arrays.asList(functionalInterface, target.clazz, Arrays.asList(argumentClasses));
+		List<Match> matches = ctx.run.cache.get(Objects.requireNonNull(target.node), cacheKey, () -> findMatches(target, argumentClasses, returnType));
+		if (matches.size() != 1) {
+			String message = matches.isEmpty()
+				? "No method of " + target.describe() + " matches the arguments " + Arrays.toString(argumentClasses)
+				: "Ambiguous method reference " + target.describe() + " for the arguments " + Arrays.toString(argumentClasses) + ". Possible candidates are: " + matches.stream().map(Match::toString).collect(Collectors.joining(", "));
+			throw new IllegalArgumentException(message);
+		}
+		return matches.get(0);
+	}
+
+	@Nullable
+	private static Object invoke(Context ctx, Target target, Match match, @Nullable Object receiver, Class<?> returnType, Object[] arguments) throws Throwable {
+		Object result;
+		if (match.executable == null) {
+			int length = ((Number) ReflectionUtils.convertTo(arguments[0], int.class, false)).intValue();
+			result = Array.newInstance(target.clazz.getComponentType(), length);
+		} else {
+			Executable executable = match.executable;
+			Object instance;
+			List<Object> argumentList = new ArrayList<>(Arrays.asList(arguments));
+			if (match.unbound) {
+				instance = argumentList.remove(0);
+				if (instance == null) {
+					throw new NullPointerException("Cannot invoke " + Executables.format(executable) + " on null");
+				}
+				instance = ReflectionUtils.convertTo(instance, target.clazz, false);
+			} else {
+				instance = Modifier.isStatic(executable.getModifiers()) ? null : receiver;
+			}
+			Object[] argumentArray = Executables.createArgumentArray(executable, argumentList);
+			NameNode name = Objects.requireNonNull(target.node).getName();
+			ctx.beforeAccess(name, executable, instance, argumentArray);
+			try {
+				result = Executables.invoke(executable, instance, argumentArray);
+			} catch (InvocationTargetException e) {
+				throw e.getCause();
+			}
+		}
+		return returnType == void.class ? null : ReflectionUtils.convertTo(result, returnType, false);
+	}
+
+	private MethodReferences() {}
+}

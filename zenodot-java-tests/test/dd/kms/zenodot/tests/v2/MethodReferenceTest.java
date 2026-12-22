@@ -1,0 +1,228 @@
+package dd.kms.zenodot.tests.v2;
+
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
+import dd.kms.zenodot.v2.java.api.ExpressionParser;
+import dd.kms.zenodot.v2.java.api.ParseException;
+import dd.kms.zenodot.v2.java.api.Parsers;
+import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
+import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
+import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
+import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
+import dd.kms.zenodot.v2.java.api.tags.TaggedConstruct;
+import dd.kms.zenodot.v2.java.common.AccessModifier;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.ToIntFunction;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Method references, which Zenodot 1 did not support. See the concept, section "Method references".
+ */
+public class MethodReferenceTest
+{
+	private static final String	TAG	= "deletion";
+
+	@ParameterizedTest
+	@EnumSource(EvaluationMode.class)
+	public void testForms(EvaluationMode mode) throws ParseException {
+		ExpressionParser parser = createParser(mode);
+		TestClass testInstance = new TestClass();
+		// static method
+		assertEquals("1,2,3",				parser.evaluate("Stream.of(1, 2, 3).map(String::valueOf).collect(Collectors.joining(\",\"))", testInstance));
+		// unbound instance method: the receiver is an Object due to erasure (lenient matching)
+		assertEquals(Arrays.asList(1, 2, 3),	parser.evaluate("names.stream().map(String::length).collect(Collectors.toList())", testInstance));
+		// bound instance methods
+		assertEquals(Arrays.asList("a", "bb", "ccc"),	parser.execute("List<String> result = new ArrayList<>(); names.forEach(result::add); return result;", testInstance));
+		assertEquals("aabbbbcccccc",		parser.evaluate("names.stream().map(this::twice).collect(Collectors.joining())", testInstance));
+		// constructors
+		assertEquals(new ArrayList<>(),		parser.evaluate("((Supplier) ArrayList::new).get()", testInstance));
+		assertArrayEquals(new String[]{ "a", "bb", "ccc" }, (Object[]) parser.evaluate("names.stream().toArray(String[]::new)", testInstance));
+		assertArrayEquals(new int[3],		(int[]) parser.evaluate("((IntFunction) int[]::new).apply(3)", testInstance));
+		// declaration, assignment and cast
+		assertEquals(3,						parser.execute("Function f = String::length; return f.apply(\"abc\");", testInstance));
+		assertEquals(4,						parser.execute("Function f = null; f = String::length; return f.apply(\"abcd\");", testInstance));
+		assertEquals(5,						parser.evaluate("((ToIntFunction) String::length).applyAsInt(\"abcde\")", testInstance));
+		// as result of a lambda body
+		assertEquals(2,						parser.evaluate("applyFactory(() -> String::length, \"ab\")", testInstance));
+		// the same for a lambda; before method references, the body of a lambda was executed without its target type
+		assertEquals(3,						parser.evaluate("applyFactory(() -> (String s) -> s.length(), \"abc\")", testInstance));
+		// as result of a return statement in the block body of a lambda
+		assertEquals(4,						parser.evaluate("applyFactory(() -> { return String::length; }, \"abcd\")", testInstance));
+		assertEquals(5,						parser.evaluate("applyFactory(() -> { if (true) { return (String s) -> s.length(); } return null; }, \"abcde\")", testInstance));
+	}
+
+	@ParameterizedTest
+	@EnumSource(EvaluationMode.class)
+	public void testOverloadOfEnclosingCall(EvaluationMode mode) throws ParseException {
+		ExpressionParser parser = createParser(mode);
+		TestClass testInstance = new TestClass();
+		// a method that returns a value prefers Callable over Runnable, like in Java
+		assertEquals("Callable",	parser.evaluate("run(this::task)", testInstance));
+		assertEquals("Runnable",	parser.evaluate("run(this::doNothing)", testInstance));
+	}
+
+	@ParameterizedTest
+	@EnumSource(EvaluationMode.class)
+	public void testSelectionTime(EvaluationMode mode) throws ParseException {
+		ExpressionParser parser = createParser(mode);
+		TestClass testInstance = new TestClass();
+		/*
+		 * StringBuilder(String), StringBuilder(CharSequence) and StringBuilder(int) all accept an Object that is
+		 * cast. Static and mixed typing select once and find this ambiguous; dynamic typing selects by the
+		 * runtime class String.
+		 */
+		String expression = "names.stream().map(StringBuilder::new).map(Object::toString).collect(Collectors.joining())";
+		if (mode == EvaluationMode.DYNAMIC_TYPING) {
+			assertEquals("abbccc", parser.evaluate(expression, testInstance));
+		} else {
+			ParseException e = assertThrows(ParseException.class, () -> parser.evaluate(expression, testInstance));
+			assertTrue(e.getMessage().contains("Ambiguous method reference"), e.getMessage());
+		}
+		// Integer::toString is ambiguous in Java (static toString(int) and toString()), in all modes here
+		assertThrows(ParseException.class, () -> parser.evaluate("((Function) Integer::toString).apply(5)", testInstance));
+	}
+
+	@ParameterizedTest
+	@EnumSource(EvaluationMode.class)
+	public void testLambdaExpressionParser(EvaluationMode mode) throws ParseException {
+		ParserSettings settings = createSettings(mode).build();
+		Function<String, Integer> length = Parsers.createExpressionParserBuilder(settings).createLambdaParser(Function.class).evaluate("String::length", null);
+		assertEquals(4, length.apply("abcd"));
+		ToIntFunction<String> length2 = Parsers.createExpressionParserBuilder(settings).createLambdaParser(ToIntFunction.class).compile("String::length", Object.class).evaluate(null);
+		assertEquals(2, length2.applyAsInt("ab"));
+		// with declared parameter types, String::format matches strictly (varargs)
+		BiFunction<String, Object, String> format = Parsers.createExpressionParserBuilder(settings).createLambdaParser(BiFunction.class, String.class, Object.class).evaluate("String::format", null);
+		assertEquals("<1>", format.apply("<%s>", 1));
+	}
+
+	@ParameterizedTest
+	@EnumSource(EvaluationMode.class)
+	public void testErrors(EvaluationMode mode) {
+		ExpressionParser parser = createParser(mode);
+		TestClass testInstance = new TestClass();
+		ParseException noTarget = assertThrows(ParseException.class, () -> parser.evaluate("String::length", testInstance));
+		assertTrue(noTarget.getMessage().contains("functional interface"), noTarget.getMessage());
+		assertThrows(ParseException.class, () -> parser.execute("Object o = String::length; return o;", testInstance));
+		assertThrows(ParseException.class, () -> parser.evaluate("((Supplier) String::unknownMethod).get()", testInstance));
+		assertThrows(ParseException.class, () -> parser.evaluate("((Runnable) List::new)", testInstance));
+		// the receiver of a bound method reference is checked when the reference is created
+		assertThrows(ParseException.class, () -> parser.execute("String s = null; Supplier sup = s::length; return 1;", testInstance));
+	}
+
+	@ParameterizedTest
+	@EnumSource(EvaluationMode.class)
+	public void testCompletion(EvaluationMode mode) throws ParseException {
+		assertEquals("valueOf",	getFirstCompletion(mode, "Stream.of(1).map(String::valueO"));
+		assertEquals("print",	getFirstCompletion(mode, "names.forEach(System.out::print"));
+		assertEquals("new",		getFirstCompletion(mode, "Supplier s = ArrayList::ne"));
+		// methods that match the functional interface are rated higher: length() and hashCode() return an int
+		assertTrue(ImmutableSet.of("length", "hashCode").contains(getFirstCompletion(mode, "ToIntFunction f = String::")));
+	}
+
+	@Test
+	public void testTags() throws Exception {
+		Method delete = TestClass.class.getDeclaredMethod("delete", String.class);
+		List<Object> accessedArguments = new ArrayList<>();
+		ExpressionParser parser = Parsers.createExpressionParser(createSettings(EvaluationMode.STATIC_TYPING)
+			.extension((grammar, resolver) -> resolver
+				.tag(delete, TAG)
+				.tagListener(access -> accessedArguments.add(access.getArguments().get(0))))
+			.build());
+		TestClass testInstance = new TestClass();
+		String code = "names.forEach(this::delete);";
+		List<TaggedConstruct> taggedConstructs = parser.getTaggedConstructs(code, true, testInstance);
+		assertEquals(1, taggedConstructs.size());
+		TaggedConstruct taggedConstruct = taggedConstructs.get(0);
+		assertEquals(delete, taggedConstruct.getConstruct());
+		assertEquals("delete", code.substring(taggedConstruct.getStart(), taggedConstruct.getEnd()));
+		// the listener is called on each invocation through the reference
+		parser.execute(code, testInstance);
+		assertEquals(Arrays.asList("a", "bb", "ccc"), accessedArguments);
+		assertEquals(Arrays.asList("a", "bb", "ccc"), testInstance.deleted);
+	}
+
+	@Test
+	public void testListenerCanBlockInvocation() throws Exception {
+		Method delete = TestClass.class.getDeclaredMethod("delete", String.class);
+		ExpressionParser parser = Parsers.createExpressionParser(createSettings(EvaluationMode.STATIC_TYPING)
+			.extension((grammar, resolver) -> resolver
+				.tag(delete, TAG)
+				.tagListener(access -> {
+					throw new SecurityException("blocked");
+				}))
+			.build());
+		TestClass testInstance = new TestClass();
+		assertThrows(ParseException.class, () -> parser.execute("names.forEach(this::delete);", testInstance));
+		assertEquals(ImmutableList.of(), testInstance.deleted);
+	}
+
+	private static String getFirstCompletion(EvaluationMode mode, String code) throws ParseException {
+		List<CodeCompletion> completions = createParser(mode).getCodeCompletions(code, code.length(), new TestClass());
+		List<String> texts = completions.stream()
+			.sorted(Parsers.COMPLETION_COMPARATOR)
+			.map(CodeCompletion::getTextToInsert)
+			.collect(Collectors.toList());
+		return texts.isEmpty() ? null : texts.get(0);
+	}
+
+	private static ExpressionParser createParser(EvaluationMode mode) {
+		return Parsers.createExpressionParser(createSettings(mode).build());
+	}
+
+	private static ParserSettingsBuilder createSettings(EvaluationMode mode) {
+		return ParserSettingsBuilder.create()
+			.evaluationMode(mode)
+			.importPackages(Arrays.asList("java.util", "java.util.function", "java.util.stream", "java.util.concurrent"))
+			.minimumFieldAccessModifier(AccessModifier.PACKAGE_PRIVATE)
+			.minimumMethodAccessModifier(AccessModifier.PACKAGE_PRIVATE);
+	}
+
+	static class TestClass
+	{
+		final List<String>	names	= Arrays.asList("a", "bb", "ccc");
+		final List<String>	deleted	= new ArrayList<>();
+
+		String twice(String s) {
+			return s + s;
+		}
+
+		String task() {
+			return "x";
+		}
+
+		void doNothing() {}
+
+		void delete(String name) {
+			deleted.add(name);
+		}
+
+		String run(Runnable runnable) {
+			return "Runnable";
+		}
+
+		String run(Callable<String> callable) {
+			return "Callable";
+		}
+
+		int applyFactory(LengthFactory factory, String s) {
+			return factory.create().applyAsInt(s);
+		}
+	}
+
+	interface LengthFactory
+	{
+		ToIntFunction<String> create();
+	}
+}

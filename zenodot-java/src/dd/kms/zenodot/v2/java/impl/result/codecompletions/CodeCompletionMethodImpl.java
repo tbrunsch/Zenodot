@@ -14,9 +14,19 @@ class CodeCompletionMethodImpl extends AbstractCodeCompletion implements CodeCom
 {
 	private final Method	method;
 
+	/**
+	 * If true, then only the name is inserted (method reference)
+	 */
+	private final boolean	nameOnly;
+
 	CodeCompletionMethodImpl(Method method, int insertionBegin, int insertionEnd, MatchRating rating) {
+		this(method, insertionBegin, insertionEnd, rating, false);
+	}
+
+	CodeCompletionMethodImpl(Method method, int insertionBegin, int insertionEnd, MatchRating rating, boolean nameOnly) {
 		super(CodeCompletionType.METHOD, insertionBegin, insertionEnd, rating);
 		this.method = method;
+		this.nameOnly = nameOnly;
 	}
 
 	@Override
@@ -26,7 +36,7 @@ class CodeCompletionMethodImpl extends AbstractCodeCompletion implements CodeCom
 
 	@Override
 	public int getCaretPositionAfterInsertion() {
-		boolean hasArguments = method.getParameterCount() > 0;
+		boolean hasArguments = method.getParameterCount() > 0 && !nameOnly;
 		return getInsertionBegin() + (hasArguments
 				? method.getName().length() + 1
 				: getTextToInsert().length());
@@ -34,7 +44,7 @@ class CodeCompletionMethodImpl extends AbstractCodeCompletion implements CodeCom
 
 	@Override
 	public String getTextToInsert() {
-		return method.getName() + "()";
+		return nameOnly ? method.getName() : method.getName() + "()";
 	}
 
 	@Override
@@ -64,11 +74,11 @@ class CodeCompletionMethodImpl extends AbstractCodeCompletion implements CodeCom
 		if (o == null || getClass() != o.getClass()) return false;
 		if (!super.equals(o)) return false;
 		CodeCompletionMethodImpl that = (CodeCompletionMethodImpl) o;
-		return Objects.equals(method, that.method);
+		return nameOnly == that.nameOnly && Objects.equals(method, that.method);
 	}
 
 	@Override
 	public int hashCode() {
-		return Objects.hash(super.hashCode(), method);
+		return Objects.hash(super.hashCode(), method, nameOnly);
 	}
 }

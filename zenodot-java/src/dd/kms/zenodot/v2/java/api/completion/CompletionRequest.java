@@ -31,7 +31,12 @@ public final class CompletionRequest
 		/**
 		 * a package name: packages only
 		 */
-		PACKAGE
+		PACKAGE,
+
+		/**
+		 * the name after {@code ::} in a method reference: methods, and {@code new} after a type
+		 */
+		METHOD_REFERENCE
 	}
 
 	private final Node				node;

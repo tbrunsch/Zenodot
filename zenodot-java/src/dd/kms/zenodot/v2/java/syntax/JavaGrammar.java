@@ -83,7 +83,7 @@ public final class JavaGrammar
 		for (String keyword : OTHER_KEYWORDS) {
 			builder.prefix(keyword, JavaGrammar::parseKeywordAsName);
 		}
-		for (String symbol : Arrays.asList("->", ":", ";", ",", ")", "]", "{", "}", "|", "?", ">")) {
+		for (String symbol : Arrays.asList("->", "::", ":", ";",",", ")", "]", "{", "}", "|", "?", ">")) {
 			builder.symbol(symbol);
 		}
 
@@ -114,7 +114,8 @@ public final class JavaGrammar
 		// member access, calls and array access
 		builder
 			.infix(".", MEMBER_ACCESS, JavaGrammar::parseDot)
-			.infix("[", MEMBER_ACCESS, JavaGrammar::parseSquareBracket);
+			.infix("[", MEMBER_ACCESS, JavaGrammar::parseSquareBracket)
+			.infix("::", MEMBER_ACCESS, JavaGrammar::parseMethodReference);
 
 		// binary operators
 		addBinaryOperators(builder, MULTIPLICATIVE, "*", "/", "%");
@@ -339,6 +340,10 @@ public final class JavaGrammar
 		NameNode name = new NameNode(token.getStart(), token.getEnd(), token.getText());
 		int dimensions = parseDimensions(parser);
 		TypeNode type = new TypeNode(token.getStart(), parser.getPosition(), Collections.singletonList(name), Collections.emptyList(), dimensions);
+		if (parser.isAt("::")) {
+			// method reference, e.g. "int[]::new"; the infix parselet of "::" continues with the type
+			return type;
+		}
 		parser.expect(".");
 		return parseClassKeyword(parser, type);
 	}
@@ -378,6 +383,28 @@ public final class JavaGrammar
 		return new FieldAccessNode(left.getStart(), Math.max(name.getEnd(), dot.getEnd()), left, name);
 	}
 
+	/**
+	 * Parses the part after "::": a method name or "new". Whether the left side is a type or an expression is
+	 * decided by the resolver.
+	 */
+	private static Node parseMethodReference(Parser parser, Node left, Token doubleColon, int bindingPower) {
+		Token next = parser.peek();
+		NameNode name;
+		boolean isNewKeyword = next.getText().equals(MethodReferenceNode.CONSTRUCTOR_NAME) && !next.is(JavaTokens.IDENTIFIER);
+		if (next.is(JavaTokens.IDENTIFIER) || isNewKeyword) {
+			parser.next();
+			name = new NameNode(next.getStart(), next.getEnd(), next.getText());
+		} else if (isWordKeyword(next)) {
+			parser.next();
+			parser.reportError(next.getStart(), next.getEnd(), "Unexpected keyword '" + next.getText() + "'");
+			name = new NameNode(next.getStart(), next.getEnd(), next.getText());
+		} else {
+			parser.reportUnexpected(next, "a method name or 'new'");
+			name = new NameNode(next.getStart(), next.getStart(), "");
+		}
+		return new MethodReferenceNode(left.getStart(), Math.max(name.getEnd(), doubleColon.getEnd()), left, name);
+	}
+
 	private static boolean isWordKeyword(Token token) {
 		String text = token.getText();
 		return !text.isEmpty() && Character.isJavaIdentifierStart(text.charAt(0)) && !token.is(TokenType.END_OF_TEXT);
@@ -385,15 +412,20 @@ public final class JavaGrammar
 
 	private static Node parseSquareBracket(Parser parser, Node left, Token bracket, int bindingPower) {
 		if (parser.accept("]")) {
-			// array type in class literal, e.g. "String[].class"
+			// array type in class literal or method reference, e.g. "String[].class" or "String[]::new"
 			int dimensions = 1 + parseDimensions(parser);
 			TypeNode type = toTypeNode(left, dimensions);
 			if (type == null) {
 				parser.reportError(bracket.getStart(), parser.getPosition(), "Expected an array index");
 				return new ArrayAccessNode(left.getStart(), parser.getPosition(), left, new ErrorNode(bracket.getEnd(), bracket.getEnd(), "Missing array index"));
 			}
+			TypeNode arrayType = new TypeNode(left.getStart(), parser.getPosition(), type.getNameParts(), type.getTypeArguments(), dimensions);
+			if (parser.isAt("::")) {
+				// the infix parselet of "::" continues with the type
+				return arrayType;
+			}
 			parser.expect(".");
-			return parseClassKeyword(parser, new TypeNode(left.getStart(), parser.getPosition(), type.getNameParts(), type.getTypeArguments(), dimensions));
+			return parseClassKeyword(parser, arrayType);
 		}
 		Node index = parser.parseExpression();
 		parser.expect("]");

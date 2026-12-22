@@ -21,6 +21,7 @@ import dd.kms.zenodot.v2.java.common.ReflectionUtils;
 import dd.kms.zenodot.v2.java.impl.classes.ClassDataProvider;
 import dd.kms.zenodot.v2.java.impl.matching.MatchRatings;
 import dd.kms.zenodot.v2.java.impl.result.codecompletions.CodeCompletionFactory;
+import dd.kms.zenodot.v2.java.syntax.nodes.MethodReferenceNode;
 import dd.kms.zenodot.v2.java.syntax.nodes.ThisNode;
 
 import java.lang.reflect.Executable;
@@ -54,6 +55,9 @@ final class Completions
 		if (request.getNameContext() == CompletionRequest.NameContext.PACKAGE) {
 			String packagePrefix = qualifier == null ? prefix : qualifier.getPackageName() + "." + prefix;
 			return ClassDataProvider.completePackage(begin, end, packagePrefix);
+		}
+		if (request.getNameContext() == CompletionRequest.NameContext.METHOD_REFERENCE) {
+			return completeMethodReference(ctx, node, qualifier, prefix, begin, end, expectation);
 		}
 		if (qualifier == null) {
 			if (!typeContext) {
@@ -183,6 +187,39 @@ final class Completions
 			 */
 			MatchRating rating = MatchRatings.create(MatchRatings.rateStringMatch(prefix, method.getName()), expectation.rateTypeMatch(method.getReturnType()), accessDiscouraged);
 			completions.add(CodeCompletionFactory.methodCompletion(method, begin, end, rating));
+		}
+		return completions;
+	}
+
+	/**
+	 * Completes the name after {@code ::}: all methods of the type (static and instance methods) or the instance
+	 * methods of the receiver, and {@code new} after a type. Methods that match the expected functional interface
+	 * are rated higher.
+	 */
+	private static List<CodeCompletion> completeMethodReference(Context ctx, NameNode node, @Nullable Value qualifier, String prefix, int begin, int end, Expectation expectation) {
+		List<CodeCompletion> completions = new ArrayList<>();
+		if (qualifier == null) {
+			return completions;
+		}
+		boolean bound = qualifier.getKind() == Value.Kind.OBJECT;
+		Class<?> clazz = Members.getTargetClass(ctx, qualifier);
+		if (clazz == null || bound && ctx.isEvaluateValues() && ctx.isUseRuntimeTypes() && qualifier.getObject() == null) {
+			throw ctx.error(node, "Cannot access members of null");
+		}
+		if (!clazz.isPrimitive()) {
+			for (Method method : Members.getMethods(ctx, clazz, null, false, true)) {
+				if (bound && Modifier.isStatic(method.getModifiers())) {
+					continue;
+				}
+				MethodReferences.Target target = MethodReferences.forCompletion(qualifier, clazz, bound, method);
+				TypeMatch typeMatch = MethodReferences.matchesExpectation(target, expectation) ? TypeMatch.FULL : TypeMatch.NONE;
+				MatchRating rating = MatchRatings.create(MatchRatings.rateStringMatch(prefix, method.getName()), typeMatch, false);
+				completions.add(CodeCompletionFactory.methodReferenceCompletion(method, begin, end, rating));
+			}
+		}
+		if (!bound && MethodReferenceNode.CONSTRUCTOR_NAME.startsWith(prefix)) {
+			MatchRating rating = MatchRatings.create(MatchRatings.rateStringMatch(MethodReferenceNode.CONSTRUCTOR_NAME, prefix), TypeMatch.NONE, false);
+			completions.add(CodeCompletionFactory.keywordCompletion(MethodReferenceNode.CONSTRUCTOR_NAME, begin, end, rating));
 		}
 		return completions;
 	}

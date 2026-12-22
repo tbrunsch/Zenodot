@@ -48,6 +48,7 @@ final class JavaHandlers
 		config.handler(UnaryOperationNode.class,		handler(JavaHandlers::unaryOperation));
 		config.handler(BinaryOperationNode.class,		handler(JavaHandlers::binaryOperation));
 		config.handler(LambdaNode.class,				handler(Lambdas::evaluate));
+		config.handler(MethodReferenceNode.class,		handler(MethodReferences::evaluate));
 		config.handler(ErrorNode.class,					handler(JavaHandlers::error));
 		config.handler(IncompleteOperatorNode.class,	handler(JavaHandlers::incompleteOperator));
 

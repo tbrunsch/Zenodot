@@ -25,6 +25,13 @@ public class CodeCompletionFactory
 		return new CodeCompletionMethodImpl(method, insertionBegin, insertionEnd, rating);
 	}
 
+	/**
+	 * A method as part of a method reference: only the name is inserted
+	 */
+	public static CodeCompletion methodReferenceCompletion(Method method, int insertionBegin, int insertionEnd, MatchRating rating) {
+		return new CodeCompletionMethodImpl(method, insertionBegin, insertionEnd, rating, true);
+	}
+
 	public static CodeCompletion packageCompletion(String packageName, int insertionBegin, int insertionEnd, MatchRating rating) {
 		return new CodeCompletionPackageImpl(packageName, insertionBegin, insertionEnd, rating);
 	}

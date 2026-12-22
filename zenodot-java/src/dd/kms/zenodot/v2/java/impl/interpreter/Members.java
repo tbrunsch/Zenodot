@@ -11,6 +11,7 @@ import dd.kms.zenodot.v2.java.api.eval.JavaTypes;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.common.*;
 import dd.kms.zenodot.v2.java.syntax.nodes.LambdaNode;
+import dd.kms.zenodot.v2.java.syntax.nodes.MethodReferenceNode;
 
 import java.lang.reflect.*;
 import java.util.*;
@@ -209,14 +210,16 @@ final class Members
 
 	/**
 	 * Evaluates the arguments one after another. The expectation of an argument consists of the parameter
-	 * types of all executables that still accept the previous arguments. Lambdas are evaluated after the
-	 * overload resolution because their types depend on it.
+	 * types of all executables that still accept the previous arguments. Lambdas and method references are
+	 * evaluated after the overload resolution because their types depend on it. The left side of a method
+	 * reference is evaluated in argument order, though.
 	 */
 	static <T extends Executable> Arguments<T> evaluateArguments(Context ctx, Node callNode, List<T> executables, List<Node> argumentNodes, @Nullable Object callerObject) {
 		List<T> candidates = new ArrayList<>(executables);
 		List<Value> values = new ArrayList<>();
 		List<Object> previousObjects = new ArrayList<>();
 		Class<?>[] argumentTypes = new Class<?>[argumentNodes.size()];
+		Map<Integer, MethodReferences.Target> methodReferences = new LinkedHashMap<>();
 		for (int i = 0; i < argumentNodes.size(); i++) {
 			int argIndex = i;
 			Node argumentNode = argumentNodes.get(i);
@@ -248,6 +251,18 @@ final class Members
 			}
 			CallerContext callerContext = new CallerContext(candidates, previousObjects, callerObject);
 			Expectation expectation = new Expectation(new ArrayList<>(expectedTypes), callerContext, null);
+			if (argumentNode instanceof MethodReferenceNode) {
+				MethodReferences.Target target = MethodReferences.prepare(ctx, (MethodReferenceNode) argumentNode, expectation);
+				candidates.removeIf(executable -> !MethodReferences.isAcceptedByAny(target, Executables.getExpectedArgumentTypes(executable, argIndex)));
+				methodReferences.put(i, target);
+				values.add(null);
+				previousObjects.add(Value.INDETERMINATE);
+				argumentTypes[i] = null;
+				if (candidates.isEmpty()) {
+					throw ctx.typeError(argumentNode, "No executable accepts the method reference " + target.describe() + " here", target.qualifier);
+				}
+				continue;
+			}
 			Value value = ctx.evaluateObject(argumentNode, expectation);
 			Class<?> argumentType = ctx.getEffectiveType(value).toClass();
 			candidates.removeIf(executable -> !Executables.acceptsArgument(executable, argIndex, argumentType));
@@ -260,7 +275,7 @@ final class Members
 		}
 		checkArgumentInfoRequest(ctx, callNode, argumentNodes.size(), executables, argumentTypes);
 		candidates.removeIf(executable -> !Executables.acceptsNumberOfArguments(executable, argumentNodes.size()));
-		return new Arguments<>(candidates, argumentNodes, values, argumentTypes);
+		return new Arguments<>(candidates, argumentNodes, values, argumentTypes, methodReferences);
 	}
 
 	/**
@@ -299,6 +314,9 @@ final class Members
 	private static <T extends Executable> T selectExecutable(Context ctx, Node callNode, Node nameNode, Class<?> clazz, Arguments<T> arguments, String noMatchMessage, String ambiguityMessage) {
 		List<Object> cacheKey = Arrays.asList(clazz, Arrays.asList(arguments.argumentTypes), arguments.candidates.size());
 		List<T> bestMatches = ctx.run.cache.get(callNode, cacheKey, () -> Executables.getBestMatchingExecutables(arguments.candidates, arguments.argumentTypes));
+		if (bestMatches.size() > 1) {
+			bestMatches = arguments.preferValueReturningMethodReferences(bestMatches);
+		}
 		Value[] involvedValues = arguments.values.toArray(new Value[0]);
 		switch (bestMatches.size()) {
 			case 0:
@@ -342,7 +360,7 @@ final class Members
 		return target.getKind() == Value.Kind.TYPE ? target.getDeclaredClass() : ctx.getEffectiveType(target).toClass();
 	}
 
-	private static RuntimeException nullTarget(Context ctx, Node node, String memberDescription) {
+	static RuntimeException nullTarget(Context ctx, Node node, String memberDescription) {
 		if (ctx.isExecution()) {
 			return new Signals.ScriptException(node, new NullPointerException("Cannot access " + memberDescription + " of null"));
 		}
@@ -350,8 +368,8 @@ final class Members
 	}
 
 	/**
-	 * The evaluated arguments of a call. Lambdas are represented by {@code null} until the executable has
-	 * been selected.
+	 * The evaluated arguments of a call. Lambdas and method references are represented by {@code null} until
+	 * the executable has been selected.
 	 */
 	static final class Arguments<T extends Executable>
 	{
@@ -359,12 +377,37 @@ final class Members
 		final List<Node>		argumentNodes;
 		final List<Value>		values;
 		final Class<?>[]		argumentTypes;
+		final Map<Integer, MethodReferences.Target>	methodReferences;
 
-		Arguments(List<T> candidates, List<Node> argumentNodes, List<Value> values, Class<?>[] argumentTypes) {
+		Arguments(List<T> candidates, List<Node> argumentNodes, List<Value> values, Class<?>[] argumentTypes, Map<Integer, MethodReferences.Target> methodReferences) {
 			this.candidates = candidates;
 			this.argumentNodes = argumentNodes;
 			this.values = values;
 			this.argumentTypes = argumentTypes;
+			this.methodReferences = methodReferences;
+		}
+
+		/**
+		 * If a method reference refers to a method that returns a value, then executables whose functional
+		 * interface returns a value are preferred, e.g. {@code submit(Callable)} over {@code submit(Runnable)}
+		 * (JLS 15.12.2.5)
+		 */
+		List<T> preferValueReturningMethodReferences(List<T> executables) {
+			List<T> result = executables;
+			for (Map.Entry<Integer, MethodReferences.Target> entry : methodReferences.entrySet()) {
+				int argIndex = entry.getKey();
+				MethodReferences.Target target = entry.getValue();
+				List<T> preferred = result.stream()
+					.filter(executable -> {
+						Class<?> type = MethodReferences.getAcceptingType(target, Executables.getExpectedArgumentTypes(executable, argIndex));
+						return type != null && Lambdas.getFunctionalMethod(type).getReturnType() != void.class && MethodReferences.matchesWithValue(target, type);
+					})
+					.collect(Collectors.toList());
+				if (!preferred.isEmpty()) {
+					result = preferred;
+				}
+			}
+			return result;
 		}
 
 		/**
@@ -375,7 +418,11 @@ final class Members
 			List<Value> result = new ArrayList<>(values.size());
 			for (int i = 0; i < values.size(); i++) {
 				Value value = values.get(i);
-				if (value == null) {
+				MethodReferences.Target methodReference = methodReferences.get(i);
+				if (methodReference != null) {
+					Class<?> parameterType = MethodReferences.getAcceptingType(methodReference, Executables.getExpectedArgumentTypes(executable, i));
+					value = MethodReferences.create(ctx, methodReference, Expectation.of(parameterType != null ? parameterType : Object.class));
+				} else if (value == null) {
 					Class<?> parameterType = Executables.getExpectedArgumentTypes(executable, i).stream()
 						.filter(type -> Lambdas.getFunctionalMethod(type) != null)
 						.findFirst()
