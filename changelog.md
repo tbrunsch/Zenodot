@@ -9,6 +9,7 @@ Zenodot 1.0 is a rework of the parser. It consists of new modules with the root 
   - New modules `custom-hierarchy-v2` and `directory-completions-v2`: the extensions of version 0.5 for `zenodot-java`.
   - Code blocks: `ExpressionParser.execute()`, `getCodeCompletions()` and `compileCode()` support local variables, `if`, `while`, `do`, `for` (including enhanced `for`), `break`, `continue`, `return`, `throw` and `try`/`catch`/`finally`.
   - Code can start with `import` and `import static` declarations. Java's rules for conflicting and ambiguous imports apply to them together with the imports of the settings, which count as if they were written at the start of the code.
+  - Local variables, `for` variables and lambda parameters can be declared with `var`. The variable gets the declared type of the initializer; generic types are not inferred.
   - Added support for method references (`::`), the postfix operators `++` and `--`, the conditional operator `? :`, lambdas with code blocks, comments, and hexadecimal, octal and binary number literals with underscores.
   - Access listeners are called before every access of a script and can deny it, e.g. to allow only the constructs on a list. Classes, fields, methods and constructors can be tagged, and Zenodot reports every construct a text uses with its tags.
   - Extensions can add syntax, node handlers, code completions and tags via `ZenodotExtension`. See `zenodot-core/docs/ExtensionGuide.md`.
