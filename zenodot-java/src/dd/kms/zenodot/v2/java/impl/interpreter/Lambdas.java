@@ -64,7 +64,8 @@ final class Lambdas
 	@Nullable
 	private static Class<?> findFunctionalInterface(Expectation expectation, int numParameters) {
 		List<Class<?>> expectedTypes = expectation.getExpectedTypes();
-		if (expectedTypes == null) {
+		if (expectedTypes == null || expectation.getKind() == Expectation.Kind.HINT) {
+			// a hint is no target type, e.g. for the operand of a unary operator
 			return null;
 		}
 		for (Class<?> expectedType : expectedTypes) {
@@ -118,8 +119,9 @@ final class Lambdas
 			bodyCtx.declareVariable(parameters.get(i), parameters.get(i).getName().getName(), Value.indeterminate(JavaTypes.of(parameterType)), false);
 		}
 		Node body = node.getBody();
+		bodyCtx = bodyCtx.withJumpTargets(JumpTargets.lambdaBody(getReturnExpectation(returnType)));
 		if (body instanceof BlockNode) {
-			bodyCtx.withReturnExpectation(getReturnExpectation(returnType)).evaluate(body);
+			bodyCtx.evaluate(body);
 			return;
 		}
 		Value result = bodyCtx.evaluate(body, returnType == null || returnType == void.class ? Expectation.NONE : Expectation.of(returnType));
@@ -226,8 +228,9 @@ final class Lambdas
 		try {
 			// the expectation types lambdas and method references returned by the body
 			Expectation returnExpectation = getReturnExpectation(returnType);
+			bodyCtx = bodyCtx.withJumpTargets(JumpTargets.lambdaBody(returnExpectation));
 			if (body instanceof BlockNode) {
-				bodyCtx.withReturnExpectation(returnExpectation).evaluate(body);
+				bodyCtx.evaluate(body);
 				result = null;
 			} else {
 				result = bodyCtx.evaluate(body, returnExpectation).getObject();

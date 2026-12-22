@@ -31,44 +31,40 @@ final class Context implements EvaluationContext
 	private final Value					thisValue;
 	private final Expectation			expectation;
 
-	/**
-	 * What a {@code return} statement is expected to yield: the return type of the functional method inside the
-	 * block body of a lambda, otherwise {@link Expectation#NONE}
-	 */
-	private final Expectation			returnExpectation;
+	private final JumpTargets			jumpTargets;
 
-	Context(RunState run, ExecutionBudget budget, Policy policy, Scope<LocalVariable> scope, Value thisValue, Expectation expectation, Expectation returnExpectation) {
+	Context(RunState run, ExecutionBudget budget, Policy policy, Scope<LocalVariable> scope, Value thisValue, Expectation expectation, JumpTargets jumpTargets) {
 		this.run = run;
 		this.budget = budget;
 		this.policy = policy;
 		this.scope = scope;
 		this.thisValue = thisValue;
 		this.expectation = expectation;
-		this.returnExpectation = returnExpectation;
+		this.jumpTargets = jumpTargets;
 	}
 
 	Context withPolicy(Policy policy) {
-		return policy == this.policy ? this : new Context(run, budget, policy, scope, thisValue, expectation, returnExpectation);
+		return policy == this.policy ? this : new Context(run, budget, policy, scope, thisValue, expectation, jumpTargets);
 	}
 
 	Context withExpectation(Expectation expectation) {
-		return expectation == this.expectation ? this : new Context(run, budget, policy, scope, thisValue, expectation, returnExpectation);
+		return expectation == this.expectation ? this : new Context(run, budget, policy, scope, thisValue, expectation, jumpTargets);
 	}
 
 	Context withScope(Scope<LocalVariable> scope) {
-		return new Context(run, budget, policy, scope, thisValue, expectation, returnExpectation);
+		return new Context(run, budget, policy, scope, thisValue, expectation, jumpTargets);
 	}
 
 	Context withBudget(ExecutionBudget budget) {
-		return new Context(run, budget, policy, scope, thisValue, expectation, returnExpectation);
+		return new Context(run, budget, policy, scope, thisValue, expectation, jumpTargets);
 	}
 
-	Context withReturnExpectation(Expectation returnExpectation) {
-		return new Context(run, budget, policy, scope, thisValue, expectation, returnExpectation);
+	Context withJumpTargets(JumpTargets jumpTargets) {
+		return new Context(run, budget, policy, scope, thisValue, expectation, jumpTargets);
 	}
 
-	Expectation getReturnExpectation() {
-		return returnExpectation;
+	JumpTargets getJumpTargets() {
+		return jumpTargets;
 	}
 
 	/*

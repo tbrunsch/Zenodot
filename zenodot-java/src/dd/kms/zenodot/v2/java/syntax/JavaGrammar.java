@@ -16,6 +16,7 @@ import dd.kms.zenodot.v2.core.parselets.LiteralNode;
 import dd.kms.zenodot.v2.core.parselets.NameNode;
 import dd.kms.zenodot.v2.core.parselets.ParenthesizedNode;
 import dd.kms.zenodot.v2.core.parselets.Parselets;
+import dd.kms.zenodot.v2.core.parser.ParseRestriction;
 import dd.kms.zenodot.v2.core.parser.Parser;
 import dd.kms.zenodot.v2.core.tokens.Token;
 import dd.kms.zenodot.v2.core.tokens.TokenContext;
@@ -63,8 +64,14 @@ public final class JavaGrammar
 		"if", "else", "while", "do", "for", "break", "continue", "return", "throw", "try", "catch", "finally",
 		"final", "instanceof", "class", "extends", "super", "abstract", "assert", "case", "const", "default",
 		"enum", "goto", "implements", "import", "interface", "native", "package", "private", "protected",
-		"public", "static", "strictfp", "switch", "synchronized", "throws", "transient", "volatile"
+		"public", "static", "strictfp", "synchronized", "throws", "transient", "volatile"
 	);
+
+	/**
+	 * Lambdas are not allowed in the label of a {@code case}, like in javac (mode {@code NOLAMBDA}): in
+	 * {@code case 1 + B -> 2;}, the name {@code B} followed by {@code ->} is no lambda parameter.
+	 */
+	private static final ParseRestriction	NO_LAMBDA	= new ParseRestriction("no lambda");
 
 	private static final Map<Grammar, TokenContext>	TYPE_ARGUMENT_CONTEXTS	= Collections.synchronizedMap(new WeakHashMap<>());
 
@@ -98,7 +105,8 @@ public final class JavaGrammar
 			.prefix("this", (parser, token) -> new ThisNode(token.getStart(), token.getEnd()))
 			.prefix(JavaTokens.IDENTIFIER, JavaGrammar::parseIdentifier)
 			.prefix("(", JavaGrammar::parseParenthesis)
-			.prefix("new", JavaGrammar::parseNew);
+			.prefix("new", JavaGrammar::parseNew)
+			.prefix("switch", JavaGrammar::parseSwitchExpression);
 		for (String primitiveType : PRIMITIVE_TYPES) {
 			builder.prefix(primitiveType, JavaGrammar::parsePrimitiveClassLiteral);
 		}
@@ -170,6 +178,7 @@ public final class JavaGrammar
 				return new ThrowNode(token.getStart(), parser.getPosition(), expression);
 			})
 			.statement("try", JavaGrammar::parseTry)
+			.statement("switch", JavaGrammar::parseSwitchStatement)
 			.headerStatement("import", JavaGrammar::parseImport);
 		return builder;
 	}
@@ -190,7 +199,7 @@ public final class JavaGrammar
 
 	private static Node parseIdentifier(Parser parser, Token token) {
 		NameNode name = new NameNode(token.getStart(), token.getEnd(), token.getText());
-		if (parser.isAt("->")) {
+		if (parser.isAt("->") && !parser.isRestricted(NO_LAMBDA)) {
 			LambdaParameterNode parameter = new LambdaParameterNode(token.getStart(), token.getEnd(), null, name);
 			return parseLambdaBody(parser, token.getStart(), Collections.singletonList(parameter));
 		}
@@ -202,7 +211,7 @@ public final class JavaGrammar
 	}
 
 	private static Node parseParenthesis(Parser parser, Token token) {
-		if (isLambdaAhead(parser)) {
+		if (!parser.isRestricted(NO_LAMBDA) && isLambdaAhead(parser)) {
 			return parseLambdaWithParentheses(parser, token);
 		}
 		Parser.Mark mark = parser.mark();
@@ -671,6 +680,12 @@ public final class JavaGrammar
 	}
 
 	private static Node parseDeclarationOrExpressionStatement(Parser parser) {
+		if (isYieldStatement(parser)) {
+			Token token = parser.next();
+			Node expression = parser.parseExpression();
+			parser.expect(";");
+			return new YieldNode(token.getStart(), Math.max(parser.getPosition(), expression.getEnd()), expression);
+		}
 		int start = parser.peek().getStart();
 		Parser.Mark mark = parser.mark();
 		boolean isFinal = parser.accept("final");
@@ -696,6 +711,109 @@ public final class JavaGrammar
 		Node expression = parser.parseExpression();
 		parser.expect(";");
 		return new ExpressionStatementNode(start, Math.max(start, parser.getPosition()), expression);
+	}
+
+	/**
+	 * {@code yield} is a contextual keyword. Like javac, a statement that starts with the identifier {@code yield} is a
+	 * yield statement if the next token can start an expression, except for {@code yield++;} and {@code yield--;}.
+	 * Otherwise, e.g. in {@code yield = 1;} or {@code yield.foo();}, it is a name.
+	 */
+	private static boolean isYieldStatement(Parser parser) {
+		Token token = parser.peek();
+		if (!token.is(JavaTokens.IDENTIFIER) || !token.getText().equals("yield")) {
+			return false;
+		}
+		Parser.Mark mark = parser.mark();
+		try {
+			parser.next();
+			Token next = parser.peek();
+			if (next.is(TokenType.END_OF_TEXT)) {
+				return false;
+			}
+			if (parser.isAt(";")) {
+				// a yield statement without expression
+				return true;
+			}
+			if (parser.isAt("++") || parser.isAt("--")) {
+				parser.next();
+				return !parser.isAt(";");
+			}
+			return parser.getGrammar().getPrefixParselet(next.getType()) != null;
+		} finally {
+			parser.reset(mark);
+		}
+	}
+
+	private static Node parseSwitchStatement(Parser parser) {
+		Token token = parser.next();
+		return parseSwitch(parser, token, false);
+	}
+
+	private static Node parseSwitchExpression(Parser parser, Token token) {
+		return parseSwitch(parser, token, true);
+	}
+
+	private static SwitchNode parseSwitch(Parser parser, Token token, boolean expression) {
+		Node selector = parseParenthesizedCondition(parser);
+		parser.expect("{");
+		List<SwitchCaseNode> cases = new ArrayList<>();
+		Boolean arrowForm = null;
+		while (!parser.isAtEnd() && !parser.isAt("}")) {
+			if (!parser.isAt("case") && !parser.isAt("default")) {
+				parser.reportUnexpected(parser.peek(), "'case', 'default' or '}'");
+				parser.parseStatementsUntil("case", "default", "}");
+				continue;
+			}
+			SwitchCaseNode switchCase = parseSwitchCase(parser);
+			if (arrowForm == null) {
+				arrowForm = switchCase.isArrow();
+			} else if (arrowForm != switchCase.isArrow()) {
+				parser.reportError(switchCase.getStart(), switchCase.getStart() + (switchCase.isDefault() ? "default" : "case").length(),
+					"All cases of a switch must use either ':' or '->'");
+			}
+			cases.add(switchCase);
+		}
+		parser.expect("}");
+		return new SwitchNode(token.getStart(), parser.getPosition(), selector, cases, expression);
+	}
+
+	private static SwitchCaseNode parseSwitchCase(Parser parser) {
+		Token token = parser.next();
+		boolean isDefault = token.getText().equals("default");
+		List<Node> labels = new ArrayList<>();
+		if (!isDefault) {
+			do {
+				labels.add(parseCaseLabel(parser));
+			} while (parser.accept(","));
+		}
+		boolean arrow;
+		if (parser.accept("->")) {
+			arrow = true;
+		} else {
+			arrow = false;
+			if (!parser.accept(":")) {
+				parser.reportUnexpected(parser.peek(), "':' or '->'");
+			}
+		}
+		List<Node> statements;
+		if (!arrow) {
+			statements = parser.parseStatementsUntil("case", "default", "}");
+		} else if (parser.isAt("{") || parser.isAt("throw")) {
+			statements = Collections.singletonList(parser.parseStatement());
+		} else {
+			int start = parser.peek().getStart();
+			Node body = parser.parseExpression();
+			parser.expect(";");
+			statements = Collections.singletonList(new ExpressionStatementNode(start, Math.max(parser.getPosition(), body.getEnd()), body));
+		}
+		return new SwitchCaseNode(token.getStart(), parser.getPosition(), labels, isDefault, arrow, statements);
+	}
+
+	/**
+	 * A case label is parsed without lambdas (see {@link #NO_LAMBDA}), because its "->" ends the label
+	 */
+	private static Node parseCaseLabel(Parser parser) {
+		return parser.parseExpression(NO_LAMBDA);
 	}
 
 	private static LocalVariableDeclarationNode parseDeclarators(Parser parser, int start, boolean isFinal, TypeNode type) {

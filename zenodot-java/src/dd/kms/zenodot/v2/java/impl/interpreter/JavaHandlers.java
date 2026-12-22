@@ -69,6 +69,8 @@ final class JavaHandlers
 		config.handler(ReturnNode.class,				handler(JavaHandlers::returnStatement));
 		config.handler(ThrowNode.class,					handler(JavaHandlers::throwStatement));
 		config.handler(TryNode.class,					handler(JavaHandlers::tryStatement));
+		config.handler(SwitchNode.class,				handler(Switches::evaluate));
+		config.handler(YieldNode.class,					handler(Switches::yieldStatement));
 		config.handler(ImportNode.class,				handler(ImportDeclarations::evaluate));
 
 		// completion
@@ -292,7 +294,7 @@ final class JavaHandlers
 	}
 
 	private static Value evaluateIntExpression(Context ctx, Node node) {
-		Value value = ctx.evaluateObject(node, Expectation.of(int.class));
+		Value value = ctx.evaluateObject(node, Expectation.hint(int.class));
 		Class<?> type = NumericOperations.unbox(ctx.getEffectiveType(value).toClass());
 		if (type != int.class && type != short.class && type != char.class && type != byte.class) {
 			throw ctx.typeError(node, "Expected an expression of type int, but found '" + JavaTypes.of(ctx.getEffectiveType(value).toClass()).getName() + "'", value);
@@ -373,7 +375,7 @@ final class JavaHandlers
 
 	private static Value cast(CastNode node, Context ctx) {
 		Class<?> targetClass = Types.resolve(ctx, node.getType());
-		Value operand = ctx.evaluateObject(node.getOperand(), Expectation.of(targetClass));
+		Value operand = ctx.evaluateObject(node.getOperand(), Expectation.castTo(targetClass));
 		Class<?> sourceClass = ctx.getEffectiveType(operand).toClass();
 		if (!isCastable(sourceClass, targetClass) && !isUnboxingAndPrimitiveCast(sourceClass, targetClass)) {
 			throw ctx.typeError(node, "Cannot cast '" + JavaTypes.of(sourceClass).getName() + "' to '" + JavaTypes.of(targetClass).getName() + "'", operand);
@@ -471,7 +473,7 @@ final class JavaHandlers
 	 * Conditions
 	 */
 	private static Value evaluateCondition(Context ctx, Node node) {
-		Value value = ctx.evaluateObject(node, Expectation.of(boolean.class));
+		Value value = ctx.evaluateObject(node, Expectation.hint(boolean.class));
 		Class<?> type = ctx.getEffectiveType(value).toClass();
 		if (type == null || Primitives.unwrap(type) != boolean.class) {
 			throw ctx.typeError(node, "Expected a boolean expression, but found '" + JavaTypes.of(type).getName() + "'", value);
@@ -508,7 +510,7 @@ final class JavaHandlers
 	private static Value conditional(ConditionalNode node, Context ctx) {
 		Value condition = evaluateCondition(ctx, node.getCondition());
 		Boolean knownCondition = getKnownCondition(ctx, node.getCondition(), condition);
-		Expectation expectation = ctx.getExpectation();
+		Expectation expectation = getOperandExpectation(node, ctx);
 		Value thenValue;
 		Value elseValue;
 		if (knownCondition == null) {
@@ -537,8 +539,42 @@ final class JavaHandlers
 		return Value.of(object, resultType);
 	}
 
+	/**
+	 * Java passes the target type of a conditional on to its operands, but not for a numeric conditional (JLS 15.25),
+	 * i.e. if both operands have numeric types: {@code Object o = b ? switch (1) { case 1 -> 1; default -> 2L; } : 3;}
+	 * yields the {@code Long 1}, because the switch expression gets no target type and is a {@code long}. The target
+	 * type only makes a difference for a switch expression, so the types of the operands are only determined
+	 * beforehand if one of them is a switch expression. A lambda or method reference makes the conditional
+	 * non-numeric anyway.
+	 */
+	private static Expectation getOperandExpectation(ConditionalNode node, Context ctx) {
+		Expectation expectation = ctx.getExpectation();
+		if (expectation.getKind() != Expectation.Kind.ASSIGNMENT_OR_INVOCATION
+			|| !isSwitchExpression(node.getThenExpression()) && !isSwitchExpression(node.getElseExpression())) {
+			return expectation;
+		}
+		Context typesCtx = ctx.typesOnly();
+		try {
+			Class<?> thenType = typesCtx.getEffectiveType(typesCtx.evaluateObject(node.getThenExpression(), expectation.asHint())).toClass();
+			Class<?> elseType = typesCtx.getEffectiveType(typesCtx.evaluateObject(node.getElseExpression(), expectation.asHint())).toClass();
+			boolean numeric = thenType != null && elseType != null
+				&& NumericOperations.isNumericType(Primitives.unwrap(thenType)) && NumericOperations.isNumericType(Primitives.unwrap(elseType));
+			return numeric ? expectation.asHint() : expectation;
+		} catch (NodeException | Signals.UnresolvableUntilRuntime e) {
+			// the evaluation of the operands reports the error
+			return expectation;
+		}
+	}
+
+	private static boolean isSwitchExpression(Node node) {
+		while (node instanceof ParenthesizedNode) {
+			node = ((ParenthesizedNode) node).getExpression();
+		}
+		return node instanceof SwitchNode;
+	}
+
 	@Nullable
-	private static Class<?> getConditionalType(@Nullable Class<?> thenType, @Nullable Class<?> elseType) {
+	static Class<?> getConditionalType(@Nullable Class<?> thenType, @Nullable Class<?> elseType) {
 		if (thenType == elseType) {
 			return thenType;
 		}
@@ -565,7 +601,8 @@ final class JavaHandlers
 	private static Value unaryOperation(UnaryOperationNode node, Context ctx) {
 		String operator = node.getOperator();
 		if (!operator.equals("++") && !operator.equals("--")) {
-			Value operand = ctx.evaluateObject(node.getOperand(), ctx.getExpectation());
+			// the operand has no target type in Java, e.g. 'Object o = -switch …' negates a standalone switch expression
+			Value operand = ctx.evaluateObject(node.getOperand(), ctx.getExpectation().asHint());
 			return Operators.unary(ctx, node, operator, operand);
 		}
 		Value operand = ctx.evaluateObject(node.getOperand());
@@ -600,7 +637,7 @@ final class JavaHandlers
 	private static Value shortCircuitOperation(BinaryOperationNode node, Context ctx) {
 		String operator = node.getOperator();
 		boolean isAnd = operator.equals("&&");
-		Value left = ctx.evaluateObject(node.getLeft(), Expectation.of(boolean.class));
+		Value left = ctx.evaluateObject(node.getLeft(), Expectation.hint(boolean.class));
 		// the type of the left operand is checked with the right one; until then, it may be no boolean
 		Boolean knownLeft = !left.isIndeterminate() && ctx.isEvaluateValues() && left.getObject() instanceof Boolean ? (Boolean) left.getObject() : null;
 		boolean shortCircuit = knownLeft != null && knownLeft != isAnd;
@@ -608,12 +645,12 @@ final class JavaHandlers
 		if (shortCircuit) {
 			if (!ctx.isExecution() || ctx.containsCompletionTarget(node.getRight())) {
 				// check the skipped operand, e.g. for errors and code completion
-				Value right = ctx.typesOnly().evaluateObject(node.getRight(), Expectation.of(boolean.class));
+				Value right = ctx.typesOnly().evaluateObject(node.getRight(), Expectation.hint(boolean.class));
 				Operators.getBinaryResultType(ctx, node, operator, ctx.getEffectiveType(left).toClass(), ctx.getEffectiveType(right).toClass());
 			}
 			return Value.of(knownLeft, booleanType);
 		}
-		Value right = ctx.evaluateObject(node.getRight(), Expectation.of(boolean.class));
+		Value right = ctx.evaluateObject(node.getRight(), Expectation.hint(boolean.class));
 		Operators.getBinaryResultType(ctx, node, operator, ctx.getEffectiveType(left).toClass(), ctx.getEffectiveType(right).toClass());
 		if (knownLeft == null || right.isIndeterminate() || !ctx.isEvaluateValues()) {
 			return Value.indeterminate(booleanType);
@@ -668,7 +705,7 @@ final class JavaHandlers
 	 * Evaluates statements. In analysis runs, a statement with an error is recorded and skipped, so errors in
 	 * later statements are found as well.
 	 */
-	private static Value evaluateStatements(Context ctx, List<Node> statements) {
+	static Value evaluateStatements(Context ctx, List<Node> statements) {
 		for (Node statement : statements) {
 			if (!ctx.run.tolerant) {
 				ctx.evaluate(statement);
@@ -717,11 +754,34 @@ final class JavaHandlers
 				}
 			} else {
 				// Java requires an assignment before the first read, so the default value is never read
-				value = Value.of(variableClass.isPrimitive() ? Array.get(Array.newInstance(variableClass, 1), 0) : null, variableType);
+				value = Value.of(getDefaultValue(variableClass), variableType);
 			}
 			ctx.declareVariable(declarator.getName(), declarator.getName().getName(), value, node.isFinal());
 		}
 		return Value.VOID;
+	}
+
+	@Nullable
+	private static Object getDefaultValue(Class<?> type) {
+		return type.isPrimitive() ? Array.get(Array.newInstance(type, 1), 0) : null;
+	}
+
+	/**
+	 * Declares the variables of a declaration whose execution has been skipped, with their default values. A
+	 * {@code var} variable gets the type of its initializer, which is analysed types-only.
+	 */
+	static void declareWithoutInitializer(Context ctx, LocalVariableDeclarationNode node) {
+		if (Types.isVar(ctx, node.getType())) {
+			VariableDeclaratorNode declarator = node.getDeclarators().get(0);
+			Class<?> type = ctx.typesOnly().evaluateObject(declarator.getInitializer()).getDeclaredType().toClass();
+			ctx.declareVariable(declarator.getName(), declarator.getName().getName(), Value.of(getDefaultValue(type), JavaTypes.of(type)), node.isFinal());
+			return;
+		}
+		Class<?> type = Types.resolve(ctx, node.getType());
+		for (VariableDeclaratorNode declarator : node.getDeclarators()) {
+			Class<?> variableClass = Types.getArrayClass(type, declarator.getAdditionalDimensions());
+			ctx.declareVariable(declarator.getName(), declarator.getName().getName(), Value.of(getDefaultValue(variableClass), JavaTypes.of(variableClass)), node.isFinal());
+		}
 	}
 
 	/**
@@ -814,7 +874,7 @@ final class JavaHandlers
 		if (!ctx.isExecution()) {
 			Context loopCtx = ctx.withNewScope().typesOnly();
 			evaluateCondition(loopCtx, node.getCondition());
-			loopCtx.evaluate(node.getBody());
+			inLoop(loopCtx).evaluate(node.getBody());
 			return Value.VOID;
 		}
 		while (isTrue(ctx, node.getCondition())) {
@@ -822,14 +882,14 @@ final class JavaHandlers
 				break;
 			}
 		}
-		analyseIfContainsCompletionTarget(ctx, node.getBody());
+		analyseIfContainsCompletionTarget(inLoop(ctx), node.getBody());
 		return Value.VOID;
 	}
 
 	private static Value doWhileStatement(DoWhileNode node, Context ctx) {
 		if (!ctx.isExecution()) {
 			Context loopCtx = ctx.withNewScope().typesOnly();
-			loopCtx.evaluate(node.getBody());
+			inLoop(loopCtx).evaluate(node.getBody());
 			evaluateCondition(loopCtx, node.getCondition());
 			return Value.VOID;
 		}
@@ -842,11 +902,18 @@ final class JavaHandlers
 	}
 
 	/**
+	 * Returns a context for the body of a loop, which {@code break} and {@code continue} may leave
+	 */
+	private static Context inLoop(Context ctx) {
+		return ctx.withJumpTargets(ctx.getJumpTargets().loopBody());
+	}
+
+	/**
 	 * Executes the body of a loop. Returns false if the loop is left by {@code break}.
 	 */
 	private static boolean executeIteration(Context ctx, Node body) {
 		try {
-			ctx.withNewScope().evaluate(body);
+			inLoop(ctx.withNewScope()).evaluate(body);
 			return true;
 		} catch (Signals.BreakSignal e) {
 			return false;
@@ -866,7 +933,7 @@ final class JavaHandlers
 			if (condition != null) {
 				evaluateCondition(loopCtx, condition);
 			}
-			loopCtx.withNewScope().evaluate(node.getBody());
+			inLoop(loopCtx.withNewScope()).evaluate(node.getBody());
 			for (Node update : node.getUpdates()) {
 				loopCtx.evaluate(update);
 			}
@@ -880,7 +947,7 @@ final class JavaHandlers
 				forCtx.evaluate(update);
 			}
 		}
-		analyseIfContainsCompletionTarget(forCtx, node.getBody());
+		analyseIfContainsCompletionTarget(inLoop(forCtx), node.getBody());
 		return Value.VOID;
 	}
 
@@ -914,7 +981,7 @@ final class JavaHandlers
 		if (!ctx.isExecution()) {
 			Context loopCtx = ctx.withNewScope().typesOnly();
 			loopCtx.declareVariable(node.getName(), name, Value.indeterminate(variableType), node.isFinal());
-			loopCtx.evaluate(node.getBody());
+			inLoop(loopCtx).evaluate(node.getBody());
 			return Value.VOID;
 		}
 		Object iterableObject = iterable.getObject();
@@ -938,7 +1005,7 @@ final class JavaHandlers
 		if (ctx.containsCompletionTarget(node.getBody())) {
 			Context loopCtx = ctx.withNewScope().typesOnly();
 			loopCtx.declareVariable(node.getName(), name, Value.indeterminate(variableType), node.isFinal());
-			loopCtx.evaluate(node.getBody());
+			inLoop(loopCtx).evaluate(node.getBody());
 		}
 		return Value.VOID;
 	}
@@ -961,6 +1028,12 @@ final class JavaHandlers
 	}
 
 	private static Value breakStatement(BreakNode node, Context ctx) {
+		JumpTargets jumpTargets = ctx.getJumpTargets();
+		if (!jumpTargets.breakAllowed) {
+			throw ctx.error(node, jumpTargets.inSwitchExpression
+				? "'break' cannot leave a switch expression; use 'yield' to provide its value"
+				: "'break' outside of a loop or switch");
+		}
 		if (ctx.isExecution()) {
 			throw new Signals.BreakSignal();
 		}
@@ -968,6 +1041,10 @@ final class JavaHandlers
 	}
 
 	private static Value continueStatement(ContinueNode node, Context ctx) {
+		JumpTargets jumpTargets = ctx.getJumpTargets();
+		if (!jumpTargets.continueAllowed) {
+			throw ctx.error(node, jumpTargets.inSwitchExpression ? "'continue' cannot leave a switch expression" : "'continue' outside of a loop");
+		}
 		if (ctx.isExecution()) {
 			throw new Signals.ContinueSignal();
 		}
@@ -975,7 +1052,11 @@ final class JavaHandlers
 	}
 
 	private static Value returnStatement(ReturnNode node, Context ctx) {
-		Value value = node.getExpression() == null ? Value.VOID : ctx.evaluateObject(node.getExpression(), ctx.getReturnExpectation());
+		JumpTargets jumpTargets = ctx.getJumpTargets();
+		if (jumpTargets.inSwitchExpression) {
+			throw ctx.error(node, "'return' cannot leave a switch expression; use 'yield' to provide its value");
+		}
+		Value value = node.getExpression() == null ? Value.VOID : ctx.evaluateObject(node.getExpression(), jumpTargets.returnExpectation);
 		if (ctx.isExecution()) {
 			throw new Signals.ReturnSignal(value);
 		}
@@ -983,7 +1064,7 @@ final class JavaHandlers
 	}
 
 	private static Value throwStatement(ThrowNode node, Context ctx) {
-		Value value = ctx.evaluateObject(node.getExpression(), Expectation.of(Throwable.class));
+		Value value = ctx.evaluateObject(node.getExpression(), Expectation.hint(Throwable.class));
 		Class<?> type = ctx.getEffectiveType(value).toClass();
 		if (type != null && !Throwable.class.isAssignableFrom(type)) {
 			throw ctx.error(node.getExpression(), "Expected a Throwable, but found '" + JavaTypes.of(type).getName() + "'");

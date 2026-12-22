@@ -41,6 +41,15 @@ final class Signals
 		}
 	}
 
+	static final class YieldSignal extends ControlFlowSignal
+	{
+		final Value	value;
+
+		YieldSignal(Value value) {
+			this.value = value;
+		}
+	}
+
 	/**
 	 * A throwable thrown by the script or by code it called. Scripts can catch it with try/catch.<br>
 	 * <br>

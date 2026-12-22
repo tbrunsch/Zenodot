@@ -89,11 +89,13 @@ public final class Interpreter
 	public Object evaluate(Source source, Value thisValue, Expectation expectation) throws ParseException {
 		ParseResult parseResult = parse(source);
 		EvaluationMode mode = settings.getEvaluationMode();
+		// the execution uses what the analysis has resolved, like the executions of a compiled text
+		ResolutionCache cache = new ResolutionCache();
 		if (mode != EvaluationMode.DYNAMIC_TYPING || parseResult.hasSyntaxErrors()) {
-			RunState analysis = analyse(parseResult, source, thisValue, Policy.analysis(mode), expectation, new ResolutionCache());
+			RunState analysis = analyse(parseResult, source, thisValue, Policy.analysis(mode), expectation, cache);
 			throwIfErrors(parseResult, analysis);
 		}
-		return execute(parseResult, source, thisValue, expectation, new ResolutionCache());
+		return execute(parseResult, source, thisValue, expectation, cache);
 	}
 
 	/**
@@ -297,7 +299,7 @@ public final class Interpreter
 		} catch (Signals.ScriptException e) {
 			abortIfInterrupted(run, e);
 			run.addDiagnostic(Diagnostic.evaluationError(e.node.getStart(), e.node.getEnd(), describe(e.getThrown()), e.getThrown()));
-		} catch (Signals.ReturnSignal | Signals.BreakSignal | Signals.ContinueSignal e) {
+		} catch (Signals.ReturnSignal e) {
 			// only in execution runs for code completion: the run ends before the target has been reached
 		} catch (ExecutionAbortedError e) {
 			throw new ExecutionAbortedException(e);
@@ -317,8 +319,6 @@ public final class Interpreter
 		} catch (Signals.ReturnSignal returnSignal) {
 			Value result = returnSignal.value;
 			return result.getKind() == Value.Kind.OBJECT ? result.getObject() : null;
-		} catch (Signals.BreakSignal | Signals.ContinueSignal e) {
-			throw new SemanticException(source.text, 0, "'break' or 'continue' outside of a loop", null);
 		} catch (Signals.ScriptException e) {
 			abortIfInterrupted(run, e);
 			Throwable thrown = e.getThrown();
@@ -354,7 +354,7 @@ public final class Interpreter
 			scope.declare(name, new LocalVariable(name, JavaTypes.of(type), variables.getValue(name), variables.isFinal(name), value -> variables.setValue(name, value)));
 		}
 		// the code gets its own scope so that its variables may shadow the user variables, but not each other
-		return new Context(run, run.budget, policy, scope.createChild(), thisValue, Expectation.NONE, Expectation.NONE);
+		return new Context(run, run.budget, policy, scope.createChild(), thisValue, Expectation.NONE, JumpTargets.SCRIPT);
 	}
 
 	/**

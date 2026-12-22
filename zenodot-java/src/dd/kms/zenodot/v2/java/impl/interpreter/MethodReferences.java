@@ -267,7 +267,8 @@ final class MethodReferences
 
 	private static List<Class<?>> getFunctionalInterfaces(Expectation expectation) {
 		List<Class<?>> expectedTypes = expectation.getExpectedTypes();
-		if (expectedTypes == null) {
+		if (expectedTypes == null || expectation.getKind() == Expectation.Kind.HINT) {
+			// a hint is no target type, e.g. for the operand of a unary operator
 			return Collections.emptyList();
 		}
 		return expectedTypes.stream()

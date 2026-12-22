@@ -5,6 +5,7 @@ import com.google.common.collect.ImmutableSet;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.nodes.ErrorNode;
 import dd.kms.zenodot.v2.core.nodes.IncompleteOperatorNode;
+import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.parselets.LiteralNode;
 import dd.kms.zenodot.v2.core.parselets.NameNode;
 import dd.kms.zenodot.v2.java.api.completion.CallerContext;
@@ -382,6 +383,22 @@ final class Completions
 		NameNode emptyName = new NameNode(node.getStart(), node.getEnd(), "");
 		CompletionRequest nameRequest = new CompletionRequest(emptyName, request.getContext(), request.getCaretPosition(), null, request.getExpectation(), CompletionRequest.NameContext.EXPRESSION);
 		return completeName(emptyName, nameRequest);
+	}
+
+	/**
+	 * Completes an unqualified case label of an enum switch with the constants of the enum. Other names are not
+	 * valid there.
+	 */
+	static List<CodeCompletion> completeEnumConstants(Context ctx, Node label, Class<?> enumClass) {
+		NameNode name = label instanceof NameNode ? (NameNode) label : new NameNode(label.getStart(), label.getEnd(), "");
+		CompletionRequest request = new CompletionRequest(name, ctx, ctx.run.caretPosition, null, Expectation.hint(enumClass), CompletionRequest.NameContext.EXPRESSION);
+		String prefix = request.getTextToComplete();
+		List<CodeCompletion> completions = new ArrayList<>();
+		for (GeneralizedField constant : Switches.getEnumConstants(ctx, enumClass)) {
+			MatchRating rating = MatchRatings.create(MatchRatings.rateStringMatch(prefix, constant.getName()), TypeMatch.FULL, false);
+			completions.add(CodeCompletionFactory.fieldCompletion(constant, request.getInsertionBegin(), request.getInsertionEnd(), rating));
+		}
+		return completions;
 	}
 
 	private Completions() {}
