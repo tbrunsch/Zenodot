@@ -3,6 +3,7 @@ package dd.kms.zenodot.v2.java.api.eval;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.parselets.NameNode;
+import dd.kms.zenodot.v2.java.api.completion.CompletionRequest;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
 
 import java.util.List;
@@ -136,6 +137,13 @@ public interface EvaluationContext
 	 *                  {@code null} for unqualified names
 	 */
 	void completeIfTarget(Node node, @Nullable Value qualifier, Expectation expectation);
+
+	/**
+	 * Like {@link #completeIfTarget(Node, Value, Expectation)}, but the completion providers get the given name
+	 * context instead of {@link CompletionRequest.NameContext#EXPRESSION}. Extensions use it with a name context of
+	 * their own (see {@link CompletionRequest.NameContext}).
+	 */
+	void completeIfTarget(Node node, @Nullable Value qualifier, Expectation expectation, CompletionRequest.NameContext nameContext);
 
 	/**
 	 * Accesses field {@code name} of {@code target} (also a static field, an inner class or a subpackage if

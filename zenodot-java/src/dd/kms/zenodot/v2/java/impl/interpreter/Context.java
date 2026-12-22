@@ -281,8 +281,9 @@ final class Context implements EvaluationContext
 		completeIfTarget(node, qualifier, Expectation.NONE, CompletionRequest.NameContext.TYPE);
 	}
 
+	@Override
 	@SuppressWarnings("unchecked")
-	void completeIfTarget(Node node, @Nullable Value qualifier, Expectation expectation, CompletionRequest.NameContext nameContext) {
+	public void completeIfTarget(Node node, @Nullable Value qualifier, Expectation expectation, CompletionRequest.NameContext nameContext) {
 		if (!run.isCompletionTarget(node)) {
 			return;
 		}

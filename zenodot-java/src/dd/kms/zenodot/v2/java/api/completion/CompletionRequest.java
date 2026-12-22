@@ -14,41 +14,60 @@ import dd.kms.zenodot.v2.java.api.settings.CompletionMode;
 public final class CompletionRequest
 {
 	/**
-	 * What the completed name may be
+	 * What the completed name may be. Name contexts are compared by identity: two contexts with the same name are
+	 * different contexts. An extension that completes names in a syntax of its own can create a context, pass it
+	 * to {@link EvaluationContext#completeIfTarget(Node, Value, Expectation, NameContext)} and register a
+	 * completion provider that handles it. The completion provider of Java names returns nothing for contexts it
+	 * does not know.
 	 */
-	public enum NameContext
+	public static final class NameContext
 	{
 		/**
 		 * an expression: variables, fields, methods, classes, packages, keywords
 		 */
-		EXPRESSION,
+		public static final NameContext	EXPRESSION			= new NameContext("expression");
 
 		/**
 		 * a type, e.g. in a declaration or after {@code new}: classes and packages
 		 */
-		TYPE,
+		public static final NameContext	TYPE				= new NameContext("type");
 
 		/**
 		 * a package name: packages only
 		 */
-		PACKAGE,
+		public static final NameContext	PACKAGE				= new NameContext("package");
 
 		/**
 		 * the name after {@code ::} in a method reference: methods, and {@code new} after a type
 		 */
-		METHOD_REFERENCE,
+		public static final NameContext	METHOD_REFERENCE	= new NameContext("method reference");
 
 		/**
 		 * a part of the name in an {@code import}: packages, classes, member types, and {@code *} after a package
 		 * or a class
 		 */
-		IMPORT,
+		public static final NameContext	IMPORT				= new NameContext("import");
 
 		/**
 		 * a part of the name in an {@code import static}: packages, classes, and after a class its static members
 		 * and {@code *}
 		 */
-		STATIC_IMPORT
+		public static final NameContext	STATIC_IMPORT		= new NameContext("static import");
+
+		private final String	name;
+
+		public NameContext(String name) {
+			this.name = name;
+		}
+
+		public String getName() {
+			return name;
+		}
+
+		@Override
+		public String toString() {
+			return name;
+		}
 	}
 
 	private final Node				node;

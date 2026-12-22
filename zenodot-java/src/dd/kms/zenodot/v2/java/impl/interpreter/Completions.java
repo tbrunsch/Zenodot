@@ -1,6 +1,7 @@
 package dd.kms.zenodot.v2.java.impl.interpreter;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.nodes.ErrorNode;
 import dd.kms.zenodot.v2.core.nodes.IncompleteOperatorNode;
@@ -45,6 +46,11 @@ final class Completions
 
 	private static final Predicate<String>	ALL_NAMES	= name -> true;
 
+	private static final Set<CompletionRequest.NameContext>	JAVA_NAME_CONTEXTS	= ImmutableSet.of(
+		CompletionRequest.NameContext.EXPRESSION, CompletionRequest.NameContext.TYPE, CompletionRequest.NameContext.PACKAGE,
+		CompletionRequest.NameContext.METHOD_REFERENCE, CompletionRequest.NameContext.IMPORT, CompletionRequest.NameContext.STATIC_IMPORT
+	);
+
 	/*
 	 * Names
 	 */
@@ -58,6 +64,10 @@ final class Completions
 		Expectation expectation = request.getExpectation();
 
 		List<CodeCompletion> completions = new ArrayList<>();
+		if (!JAVA_NAME_CONTEXTS.contains(request.getNameContext())) {
+			// a name context of an extension, which completes such names itself
+			return completions;
+		}
 		if (request.getNameContext() == CompletionRequest.NameContext.PACKAGE) {
 			String packagePrefix = qualifier == null ? prefix : qualifier.getPackageName() + "." + prefix;
 			return ClassDataProvider.completePackage(begin, end, packagePrefix);
