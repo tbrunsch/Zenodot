@@ -1,9 +1,11 @@
 package dd.kms.zenodot.tests.v2;
 
 import dd.kms.zenodot.v2.java.api.CompiledExpression;
+import dd.kms.zenodot.v2.java.api.EvaluationException;
 import dd.kms.zenodot.v2.java.api.ExpressionParser;
 import dd.kms.zenodot.v2.java.api.ParseException;
 import dd.kms.zenodot.v2.java.api.Parsers;
+import dd.kms.zenodot.v2.java.api.SemanticException;
 import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
 import dd.kms.zenodot.v2.java.common.AccessModifier;
@@ -43,7 +45,7 @@ public class CodeExecutionTest
 		assertEquals("caught x",	parser.execute("try { throw new IllegalStateException(\"x\"); } catch (IllegalStateException e) { return \"caught \" + e.getMessage(); }", testInstance));
 		assertEquals(2,				parser.execute("int n = 0; try { n++; } finally { n++; } return n;", testInstance));
 		assertEquals("npe",			parser.execute("try { String s = null; s.length(); return \"no\"; } catch (NullPointerException e) { return \"npe\"; }", testInstance));
-		ParseException e = assertThrows(ParseException.class, () -> parser.execute("throw new UnsupportedOperationException(\"boom\");", testInstance));
+		EvaluationException e = assertThrows(EvaluationException.class, () -> parser.execute("throw new UnsupportedOperationException(\"boom\");", testInstance));
 		assertEquals(UnsupportedOperationException.class, e.getCause().getClass(), e.getMessage());
 	}
 
@@ -78,11 +80,11 @@ public class CodeExecutionTest
 	public void testSemanticErrors(EvaluationMode mode) {
 		ExpressionParser parser = createParser(mode);
 		TestClass testInstance = new TestClass();
-		assertThrows(ParseException.class, () -> parser.execute("final int x = 1; x = 2; return x;", testInstance));
-		assertThrows(ParseException.class, () -> parser.execute("int x = 1; int x = 2; return x;", testInstance));
-		assertThrows(ParseException.class, () -> parser.execute("{ int y = 1; } return y;", testInstance));
-		assertThrows(ParseException.class, () -> parser.execute("String s = 5; return s;", testInstance));
-		assertThrows(ParseException.class, () -> parser.execute("break;", testInstance));
+		assertThrows(SemanticException.class, () -> parser.execute("final int x = 1; x = 2; return x;", testInstance));
+		assertThrows(SemanticException.class, () -> parser.execute("int x = 1; int x = 2; return x;", testInstance));
+		assertThrows(SemanticException.class, () -> parser.execute("{ int y = 1; } return y;", testInstance));
+		assertThrows(SemanticException.class, () -> parser.execute("String s = 5; return s;", testInstance));
+		assertThrows(SemanticException.class, () -> parser.execute("break;", testInstance));
 	}
 
 	/**
@@ -95,7 +97,7 @@ public class CodeExecutionTest
 		ExpressionParser parser = createParser(mode);
 		TestClass testInstance = new TestClass();
 		// the error comes after the side effect: no part of the code is executed
-		assertThrows(ParseException.class, () -> parser.execute("counter = 10; unknownVariable = 1;", testInstance));
+		assertThrows(SemanticException.class, () -> parser.execute("counter = 10; unknownVariable = 1;", testInstance));
 		assertEquals(3, testInstance.counter);
 	}
 

@@ -1,11 +1,12 @@
 package dd.kms.zenodot.tests.completionTests;
 
-import dd.kms.zenodot.v2.java.api.ParseException;
-import dd.kms.zenodot.v2.java.common.AccessModifier;
-import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.tests.completionTests.framework.CompletionTest;
 import dd.kms.zenodot.tests.completionTests.framework.CompletionTestBuilder;
 import dd.kms.zenodot.tests.completionTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.EvaluationException;
+import dd.kms.zenodot.v2.java.api.SemanticException;
+import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
+import dd.kms.zenodot.v2.java.common.AccessModifier;
 
 import java.util.Collection;
 
@@ -21,17 +22,17 @@ public class ExceptionTest extends CompletionTest
 
 		testBuilder
 			.configurator(null)
-			.addTestWithError("String.valueOf(x = 2.0).l", ParseException.class);
+			.addTestWithError("String.valueOf(x = 2.0).l", SemanticException.class);
 
 		testBuilder
 			.configurator(test -> test.minimumFieldAccessModifier(AccessModifier.PACKAGE_PRIVATE))
-			.addTestWithError("x = 2.0", ParseException.class);
+			.addTestWithError("x = 2.0", SemanticException.class);
 
 		testBuilder
 			.configurator(test -> test.evaluationMode(EvaluationMode.DYNAMIC_TYPING))
-			.addTestWithError("doSomething(getInt(s), ",	ParseException.class)
-			.addTestWithError("doSomething(++i)",			ParseException.class)
-			.addTestWithError("new TestClass('c').",		ParseException.class);
+			.addTestWithError("doSomething(getInt(s), ",	EvaluationException.class)
+			.addTestWithError("doSomething(++i)",			SemanticException.class)
+			.addTestWithError("new TestClass('c').",		EvaluationException.class);
 
 		return testBuilder.build();
 	}

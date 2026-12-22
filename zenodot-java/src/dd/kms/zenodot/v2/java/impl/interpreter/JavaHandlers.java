@@ -628,7 +628,7 @@ final class JavaHandlers
 	private static void assign(Context ctx, Node node, Value.Setter setter, @Nullable Object value) {
 		try {
 			setter.set(value);
-		} catch (SemanticException | Signals.ControlFlowSignal | Signals.ScriptException e) {
+		} catch (NodeException | Signals.ControlFlowSignal | Signals.ScriptException e) {
 			throw e;
 		} catch (Exception e) {
 			if (ctx.isExecution()) {
@@ -656,7 +656,7 @@ final class JavaHandlers
 				ctx.evaluate(statement);
 			} catch (Signals.SyntaxErrorReached | Signals.UnresolvableUntilRuntime e) {
 				// syntax errors have been reported by the parser
-			} catch (SemanticException e) {
+			} catch (NodeException e) {
 				Interpreter.record(ctx.run, e);
 			}
 		}

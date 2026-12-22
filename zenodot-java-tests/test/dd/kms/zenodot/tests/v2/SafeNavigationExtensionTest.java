@@ -13,6 +13,8 @@ import dd.kms.zenodot.v2.java.api.ExpressionParser;
 import dd.kms.zenodot.v2.java.api.ParseException;
 import dd.kms.zenodot.v2.java.api.Parsers;
 import dd.kms.zenodot.v2.java.api.ResolverBuilder;
+import dd.kms.zenodot.v2.java.api.SemanticException;
+import dd.kms.zenodot.v2.java.api.SyntaxException;
 import dd.kms.zenodot.v2.java.api.ZenodotExtension;
 import dd.kms.zenodot.v2.java.api.eval.EvaluationContext;
 import dd.kms.zenodot.v2.java.api.eval.JavaTypes;
@@ -124,8 +126,8 @@ public class SafeNavigationExtensionTest
 	public void testErrors(EvaluationMode mode) {
 		ExpressionParser parser = createParser(mode);
 		TestClass testInstance = new TestClass();
-		assertThrows(ParseException.class, () -> parser.evaluate("missing?.unknownMethod()", testInstance));
-		assertThrows(ParseException.class, () -> parser.evaluate("text?.", testInstance));
+		assertThrows(SemanticException.class, () -> parser.evaluate("missing?.unknownMethod()", testInstance));
+		assertThrows(SyntaxException.class, () -> parser.evaluate("text?.", testInstance));
 	}
 
 	@ParameterizedTest

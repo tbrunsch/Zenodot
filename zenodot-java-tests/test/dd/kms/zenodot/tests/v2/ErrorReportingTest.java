@@ -3,6 +3,7 @@ package dd.kms.zenodot.tests.v2;
 import dd.kms.zenodot.v2.java.api.ExpressionParser;
 import dd.kms.zenodot.v2.java.api.ParseException;
 import dd.kms.zenodot.v2.java.api.Parsers;
+import dd.kms.zenodot.v2.java.api.SemanticException;
 import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
 import org.junit.jupiter.api.Test;
@@ -24,13 +25,13 @@ public class ErrorReportingTest
 	@Test
 	public void testLeftmostErrorIsReported() {
 		// a syntax error at position 13 and a semantic error at position 0
-		ParseException e = assertThrows(ParseException.class, () -> parser.execute("unknown = 1; int = 2;", null));
+		SemanticException e = assertThrows(SemanticException.class, () -> parser.execute("unknown = 1; int = 2;", null));
 		assertEquals(0, e.getPosition(), e.getMessage());
 	}
 
 	@Test
 	public void testSyntaxErrorAfterSemanticError() {
-		ParseException e = assertThrows(ParseException.class, () -> parser.evaluate("\"abc\".unknownMethod() + (", null));
+		SemanticException e = assertThrows(SemanticException.class, () -> parser.evaluate("\"abc\".unknownMethod() + (", null));
 		assertEquals(6, e.getPosition(), e.getMessage());
 	}
 
@@ -50,7 +51,7 @@ public class ErrorReportingTest
 	 */
 	@Test
 	public void testErrorsBeforeUnreachedCaretAreReported() {
-		ParseException e = assertThrows(ParseException.class, () -> parser.getCodeCompletions("unknown.foo(\"abc\".len", 21, null));
+		SemanticException e = assertThrows(SemanticException.class, () -> parser.getCodeCompletions("unknown.foo(\"abc\".len", 21, null));
 		assertEquals(0, e.getPosition(), e.getMessage());
 		assertTrue(e.getMessage().contains("unknown"), e.getMessage());
 	}

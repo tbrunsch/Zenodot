@@ -46,7 +46,7 @@ public final class LambdaExpressionParser<T> extends ExpressionParser
 	public T evaluate(String expression, @Nullable Object thisValue) throws ParseException {
 		Object result = super.evaluate(expression, thisValue);
 		if (!functionalInterface.isInstance(result)) {
-			throw new ParseException(expression, 0, "Expected a lambda implementing '" + functionalInterface.getName() + "'", null);
+			throw new SemanticException(expression, 0, "Expected a lambda implementing '" + functionalInterface.getName() + "'", null);
 		}
 		return functionalInterface.cast(result);
 	}
@@ -63,7 +63,7 @@ public final class LambdaExpressionParser<T> extends ExpressionParser
 
 	private CompiledLambdaExpression<T> createCompiledLambda(String expression, Interpreter.Compiled compiled) throws ParseException {
 		if (compiled.getLambdaResultType() == null) {
-			throw new ParseException(expression, 0, "Expected a lambda implementing '" + functionalInterface.getName() + "'", null);
+			throw new SemanticException(expression, 0, "Expected a lambda implementing '" + functionalInterface.getName() + "'", null);
 		}
 		return new CompiledLambdaExpression<>(compiled, functionalInterface);
 	}

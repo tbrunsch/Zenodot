@@ -1,10 +1,10 @@
 package dd.kms.zenodot.tests.completionTests;
 
-import dd.kms.zenodot.v2.java.api.ParseException;
-import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.tests.completionTests.framework.CompletionTest;
 import dd.kms.zenodot.tests.completionTests.framework.CompletionTestBuilder;
 import dd.kms.zenodot.tests.completionTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
+import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 
 import java.util.Collection;
 
@@ -16,7 +16,7 @@ public class FieldArrayWithDynamicTypingTest extends CompletionTest
 
 		testBuilder
 			.configurator(null)
-			.addTestWithError("array[", ParseException.class);
+			.addTestWithError("array[", SemanticException.class);
 
 		testBuilder
 			.configurator(test -> test.evaluationMode(EvaluationMode.MIXED))
@@ -27,8 +27,8 @@ public class FieldArrayWithDynamicTypingTest extends CompletionTest
 
 		testBuilder
 			.configurator(test -> test.evaluationMode(EvaluationMode.MIXED))
-			.addTestWithError("array[i2].",					ParseException.class)
-			.addTestWithError("array[array[i1].index].",	ParseException.class);
+			.addTestWithError("array[i2].",					SemanticException.class)
+			.addTestWithError("array[array[i1].index].",	SemanticException.class);
 
 		return testBuilder.build();
 	}

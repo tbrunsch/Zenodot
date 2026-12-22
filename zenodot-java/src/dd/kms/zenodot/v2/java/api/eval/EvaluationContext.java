@@ -110,9 +110,9 @@ public interface EvaluationContext
 	/**
 	 * Creates a semantic error for {@code node} that the handler has to throw
 	 */
-	SemanticException error(Node node, String message);
+	NodeException error(Node node, String message);
 
-	SemanticException error(Node node, String message, Throwable cause);
+	NodeException error(Node node, String message, Throwable cause);
 
 	/*
 	 * Code completion

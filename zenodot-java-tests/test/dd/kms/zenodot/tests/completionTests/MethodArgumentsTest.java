@@ -1,9 +1,9 @@
 package dd.kms.zenodot.tests.completionTests;
 
-import dd.kms.zenodot.v2.java.api.ParseException;
 import dd.kms.zenodot.tests.completionTests.framework.CompletionTest;
 import dd.kms.zenodot.tests.completionTests.framework.CompletionTestBuilder;
 import dd.kms.zenodot.tests.completionTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
 
 import java.util.Collection;
 
@@ -26,8 +26,8 @@ public class MethodArgumentsTest extends CompletionTest
 
 		testBuilder
 			.addTestWithError("prefixI(prefixD)",	-1,	IllegalStateException.class)
-			.addTestWithError("prefixD(prefixI)",		ParseException.class)
-			.addTestWithError("prefixC(prefixI,",		ParseException.class);
+			.addTestWithError("prefixD(prefixI)",		SemanticException.class)
+			.addTestWithError("prefixC(prefixI,",		SemanticException.class);
 
 		return testBuilder.build();
 	}

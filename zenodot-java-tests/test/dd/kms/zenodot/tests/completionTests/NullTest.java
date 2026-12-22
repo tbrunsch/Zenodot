@@ -1,9 +1,9 @@
 package dd.kms.zenodot.tests.completionTests;
 
-import dd.kms.zenodot.v2.java.api.ParseException;
 import dd.kms.zenodot.tests.completionTests.framework.CompletionTest;
 import dd.kms.zenodot.tests.completionTests.framework.CompletionTestBuilder;
 import dd.kms.zenodot.tests.completionTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
 
 import java.util.Collection;
 
@@ -21,8 +21,8 @@ public class NullTest extends CompletionTest
 			.addTest("sNull.le",		"length()");
 
 		testBuilder
-			.addTestWithError("myNull.",	ParseException.class)
-			.addTestWithError("null.",		ParseException.class);
+			.addTestWithError("myNull.",	SemanticException.class)
+			.addTestWithError("null.",		SemanticException.class);
 
 		return testBuilder.build();
 	}

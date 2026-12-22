@@ -427,7 +427,8 @@ final class MethodReferences
 			String message = matches.isEmpty()
 				? "No method of " + target.describe() + " matches the arguments " + Arrays.toString(argumentClasses)
 				: "Ambiguous method reference " + target.describe() + " for the arguments " + Arrays.toString(argumentClasses) + ". Possible candidates are: " + matches.stream().map(Match::toString).collect(Collectors.joining(", "));
-			throw new IllegalArgumentException(message);
+			// like a member that is missing at runtime under dynamic typing, this is a semantic error
+			throw ctx.error(Objects.requireNonNull(target.node).getName(), message);
 		}
 		return matches.get(0);
 	}

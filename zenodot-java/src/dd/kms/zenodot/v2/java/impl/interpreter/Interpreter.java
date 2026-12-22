@@ -10,12 +10,15 @@ import dd.kms.zenodot.v2.core.parser.Diagnostic;
 import dd.kms.zenodot.v2.core.parser.Diagnostics;
 import dd.kms.zenodot.v2.core.parser.ParseResult;
 import dd.kms.zenodot.v2.core.parser.Parser;
+import dd.kms.zenodot.v2.java.api.EvaluationException;
 import dd.kms.zenodot.v2.java.api.ParseException;
+import dd.kms.zenodot.v2.java.api.SemanticException;
+import dd.kms.zenodot.v2.java.api.SyntaxException;
 import dd.kms.zenodot.v2.java.api.Variables;
 import dd.kms.zenodot.v2.java.api.completion.CompletionRequest;
 import dd.kms.zenodot.v2.java.api.eval.Expectation;
 import dd.kms.zenodot.v2.java.api.eval.JavaTypes;
-import dd.kms.zenodot.v2.java.api.eval.SemanticException;
+import dd.kms.zenodot.v2.java.api.eval.NodeException;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
 import dd.kms.zenodot.v2.java.api.result.ExecutableArgumentInfo;
@@ -86,7 +89,7 @@ public final class Interpreter
 		EvaluationMode mode = settings.getEvaluationMode();
 		if (mode != EvaluationMode.DYNAMIC_TYPING || parseResult.hasSyntaxErrors()) {
 			RunState analysis = analyse(parseResult, source, thisValue, Policy.analysis(mode), expectation, new ResolutionCache());
-			throwIfErrors(parseResult, analysis.diagnostics);
+			throwIfErrors(parseResult, analysis);
 		}
 		return execute(parseResult, source, thisValue, expectation, new ResolutionCache());
 	}
@@ -100,7 +103,7 @@ public final class Interpreter
 		Policy policy = mode == EvaluationMode.DYNAMIC_TYPING ? Policy.lenientAnalysis() : Policy.analysis(mode);
 		ResolutionCache cache = new ResolutionCache();
 		RunState analysis = analyse(parseResult, source, thisValue, policy, expectation, cache);
-		throwIfErrors(parseResult, analysis.diagnostics);
+		throwIfErrors(parseResult, analysis);
 		Class<?> resultType = analysis.resultType;
 		Class<?> lambdaResultType = analysis.lambdaResultTypes.get(parseResult.getRoot());
 		List<TaggedConstruct> taggedConstructs = ImmutableList.copyOf(analysis.taggedConstructs.values());
@@ -255,7 +258,7 @@ public final class Interpreter
 		List<Diagnostic> diagnostics = new ArrayList<>(parseResult.getSyntaxErrors());
 		diagnostics.addAll(run.diagnostics);
 		diagnostics.removeIf(diagnostic -> diagnostic.getStart() >= caretPosition || diagnostic.isIncomplete());
-		throwIfErrors(source.text, diagnostics);
+		throwIfErrors(source.text, diagnostics, run.evaluationFailures);
 		return null;
 	}
 
@@ -282,10 +285,12 @@ public final class Interpreter
 			}
 		} catch (Signals.SyntaxErrorReached | Signals.UnresolvableUntilRuntime e) {
 			// syntax errors have been reported by the parser
-		} catch (SemanticException e) {
+		} catch (NodeException e) {
 			record(run, e);
 		} catch (Signals.ScriptException e) {
-			run.addDiagnostic(Diagnostic.semanticError(e.node.getStart(), e.node.getEnd(), describe(e.getThrown())));
+			Diagnostic diagnostic = Diagnostic.semanticError(e.node.getStart(), e.node.getEnd(), describe(e.getThrown()));
+			run.addDiagnostic(diagnostic);
+			run.evaluationFailures.put(diagnostic, e.getThrown());
 		} catch (Signals.ReturnSignal | Signals.BreakSignal | Signals.ContinueSignal e) {
 			// only in execution runs for code completion: the run ends before the target has been reached
 		}
@@ -303,12 +308,12 @@ public final class Interpreter
 			Value result = returnSignal.value;
 			return result.getKind() == Value.Kind.OBJECT ? result.getObject() : null;
 		} catch (Signals.BreakSignal | Signals.ContinueSignal e) {
-			throw new ParseException(source.text, 0, "'break' or 'continue' outside of a loop", null);
+			throw new SemanticException(source.text, 0, "'break' or 'continue' outside of a loop", null);
 		} catch (Signals.ScriptException e) {
 			Throwable thrown = e.getThrown();
-			throw new ParseException(source.text, e.node.getStart(), describe(thrown), thrown);
-		} catch (SemanticException e) {
-			throw new ParseException(source.text, e.getNode().getStart(), e.getMessage(), e.getCause());
+			throw new EvaluationException(source.text, e.node.getStart(), describe(thrown), thrown);
+		} catch (NodeException e) {
+			throw toParseException(source.text, e);
 		}
 	}
 
@@ -336,30 +341,54 @@ public final class Interpreter
 	}
 
 	private static void throwCompletionError(String text, Signals.CompletionFailed failed) throws ParseException {
-		Node node = failed.error.getNode();
-		throwIfErrors(text, ImmutableList.of(Diagnostic.semanticError(node.getStart(), node.getEnd(), failed.error.getMessage())));
+		throw toParseException(text, failed.error);
 	}
 
-	static void record(RunState run, SemanticException e) {
+	static void record(RunState run, NodeException e) {
 		if (e instanceof Signals.SyntaxErrorReached) {
 			return;
 		}
 		Node node = e.getNode();
-		run.addDiagnostic(Diagnostic.semanticError(node.getStart(), node.getEnd(), e.getMessage()));
+		Diagnostic diagnostic = Diagnostic.semanticError(node.getStart(), node.getEnd(), e.getMessage());
+		run.addDiagnostic(diagnostic);
+		if (e instanceof Signals.AccessDenied) {
+			run.evaluationFailures.put(diagnostic, e.getCause());
+		}
 	}
 
-	private static void throwIfErrors(ParseResult parseResult, List<Diagnostic> semanticErrors) throws ParseException {
+	/**
+	 * Converts an error raised by a node handler. An access blocked by a tag listener is an evaluation failure,
+	 * everything else a semantic error.
+	 */
+	private static ParseException toParseException(String text, NodeException e) {
+		int position = e.getNode().getStart();
+		return e instanceof Signals.AccessDenied
+			? new EvaluationException(text, position, e.getMessage(), e.getCause())
+			: new SemanticException(text, position, e.getMessage(), e.getCause());
+	}
+
+	private static void throwIfErrors(ParseResult parseResult, RunState run) throws ParseException {
 		List<Diagnostic> diagnostics = new ArrayList<>(parseResult.getSyntaxErrors());
-		diagnostics.addAll(semanticErrors);
-		throwIfErrors(parseResult.getText(), diagnostics);
+		diagnostics.addAll(run.diagnostics);
+		throwIfErrors(parseResult.getText(), diagnostics, run.evaluationFailures);
 	}
 
-	private static void throwIfErrors(String text, List<Diagnostic> diagnostics) throws ParseException {
+	/**
+	 * Throws the exception for the reported diagnostic (the one that starts furthest left) if there is any
+	 */
+	private static void throwIfErrors(String text, List<Diagnostic> diagnostics, Map<Diagnostic, Throwable> evaluationFailures) throws ParseException {
 		if (diagnostics.isEmpty()) {
 			return;
 		}
 		Diagnostic reported = Diagnostics.selectReported(diagnostics);
-		throw new ParseException(text, reported.getStart(), reported.getMessage(), null);
+		int position = reported.getStart();
+		String message = reported.getMessage();
+		if (evaluationFailures.containsKey(reported)) {
+			throw new EvaluationException(text, position, message, evaluationFailures.get(reported));
+		}
+		throw reported.getKind() == Diagnostic.Kind.SYNTAX
+			? new SyntaxException(text, position, message, null)
+			: new SemanticException(text, position, message, null);
 	}
 
 	/*
@@ -372,14 +401,14 @@ public final class Interpreter
 	 */
 	public Object resolveName(String text, boolean packagesOnly) throws ParseException {
 		ParseResult parseResult = parse(new Source(text, false));
-		throwIfErrors(parseResult, Collections.emptyList());
+		throwIfErrors(parseResult.getText(), parseResult.getSyntaxErrors(), Collections.emptyMap());
 		TypeNode typeNode = toQualifiedName(parseResult, text, packagesOnly);
 		RunState run = new RunState(config, settings, text, new ResolutionCache(), null, false, false, parseResult.getRoot(), null, -1);
 		Context ctx = createRootContext(run, Policy.TYPES_ONLY, thisType(Object.class));
 		try {
 			return resolveQualifiedName(ctx, typeNode, packagesOnly);
-		} catch (SemanticException e) {
-			throw new ParseException(text, e.getNode().getStart(), e.getMessage(), e.getCause());
+		} catch (NodeException e) {
+			throw toParseException(text, e);
 		}
 	}
 
@@ -401,20 +430,20 @@ public final class Interpreter
 			return found.completions;
 		} catch (Signals.CompletionFailed failed) {
 			throwCompletionError(text, failed);
-		} catch (SemanticException e) {
+		} catch (NodeException e) {
 			record(run, e);
 		}
 		List<Diagnostic> diagnostics = new ArrayList<>(parseResult.getSyntaxErrors());
 		diagnostics.addAll(run.diagnostics);
 		diagnostics.removeIf(diagnostic -> diagnostic.getStart() >= caretPosition || diagnostic.isIncomplete());
-		throwIfErrors(text, diagnostics);
+		throwIfErrors(text, diagnostics, run.evaluationFailures);
 		return ImmutableList.of();
 	}
 
 	private static TypeNode toQualifiedName(ParseResult parseResult, String text, boolean packagesOnly) throws ParseException {
 		TypeNode typeNode = JavaGrammar.toTypeNode(parseResult.getRoot(), 0);
 		if (typeNode == null) {
-			throw new ParseException(text, 0, packagesOnly ? "Expected a package name" : "Expected a class name", null);
+			throw new SyntaxException(text, 0, packagesOnly ? "Expected a package name" : "Expected a class name", null);
 		}
 		return typeNode;
 	}

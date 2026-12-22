@@ -1,8 +1,8 @@
 package dd.kms.zenodot.tests.v2;
 
 import com.google.common.collect.ImmutableSet;
+import dd.kms.zenodot.v2.java.api.EvaluationException;
 import dd.kms.zenodot.v2.java.api.ExpressionParser;
-import dd.kms.zenodot.v2.java.api.ParseException;
 import dd.kms.zenodot.v2.java.api.Parsers;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
 import dd.kms.zenodot.v2.java.api.tags.TaggedConstruct;
@@ -52,7 +52,7 @@ public class TagTest
 		Method deleteAll = TestClass.class.getDeclaredMethod("deleteAll");
 		TestClass testInstance = new TestClass();
 		ExpressionParser parser = createParser(deleteAll, new ArrayList<>(), true);
-		assertThrows(ParseException.class, () -> parser.execute("deleteAll();", testInstance));
+		assertThrows(EvaluationException.class, () -> parser.execute("deleteAll();", testInstance));
 		assertEquals(3, testInstance.count());
 	}
 

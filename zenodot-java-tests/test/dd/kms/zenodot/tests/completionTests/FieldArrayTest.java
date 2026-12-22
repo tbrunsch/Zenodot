@@ -1,9 +1,10 @@
 package dd.kms.zenodot.tests.completionTests;
 
-import dd.kms.zenodot.v2.java.api.ParseException;
 import dd.kms.zenodot.tests.completionTests.framework.CompletionTest;
 import dd.kms.zenodot.tests.completionTests.framework.CompletionTestBuilder;
 import dd.kms.zenodot.tests.completionTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
+import dd.kms.zenodot.v2.java.api.SyntaxException;
 
 import java.util.Collection;
 
@@ -28,12 +29,12 @@ public class FieldArrayTest extends CompletionTest
 			.addInsertionTest("memb^.le",		'^',	"member.le");
 
 		testBuilder
-			.addTestWithError("xy[",				ParseException.class)
-			.addTestWithError("xyz[",				ParseException.class)
-			.addTestWithError("xyzw[",				ParseException.class)
-			.addTestWithError("member[xy].",		ParseException.class)
+			.addTestWithError("xy[",				SemanticException.class)
+			.addTestWithError("xyz[",				SemanticException.class)
+			.addTestWithError("xyzw[",				SemanticException.class)
+			.addTestWithError("member[xy].",		SemanticException.class)
 			.addTestWithError("member[xyz]",	-1, IllegalStateException.class)
-			.addTestWithError("member[xyz)",		ParseException.class);
+			.addTestWithError("member[xyz)",		SyntaxException.class);
 
 		return testBuilder.build();
 	}

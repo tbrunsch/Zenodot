@@ -1,9 +1,9 @@
 package dd.kms.zenodot.tests.completionTests;
 
-import dd.kms.zenodot.v2.java.api.ParseException;
 import dd.kms.zenodot.tests.completionTests.framework.CompletionTest;
 import dd.kms.zenodot.tests.completionTests.framework.CompletionTestBuilder;
 import dd.kms.zenodot.tests.completionTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SyntaxException;
 
 import java.util.Collection;
 
@@ -24,7 +24,7 @@ public class FieldTest extends CompletionTest
 
 		testBuilder
 			.addTestWithError("xy",		-1,	IllegalStateException.class)
-			.addTestWithError("xy,",		ParseException.class);
+			.addTestWithError("xy,",		SyntaxException.class);
 
 		return testBuilder.build();
 	}

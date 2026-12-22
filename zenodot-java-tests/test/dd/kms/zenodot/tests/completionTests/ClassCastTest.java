@@ -1,10 +1,10 @@
 package dd.kms.zenodot.tests.completionTests;
 
-import dd.kms.zenodot.v2.java.api.ParseException;
-import dd.kms.zenodot.v2.java.impl.utils.ClassUtils;
 import dd.kms.zenodot.tests.completionTests.framework.CompletionTest;
 import dd.kms.zenodot.tests.completionTests.framework.CompletionTestBuilder;
 import dd.kms.zenodot.tests.completionTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
+import dd.kms.zenodot.v2.java.impl.utils.ClassUtils;
 
 import java.util.Collection;
 
@@ -28,7 +28,7 @@ public class ClassCastTest extends CompletionTest
 			.addTest("get(this).",								"d", "i", "o")	// no cast required for this
 			.addTest("(" + qualifiedSubpackageNamePrefix,		subpackageName)
 			.addTest("(" + qualifiedClassNamePrefix,			className)
-			.addTestWithError("get(o).", 						ParseException.class)
+			.addTestWithError("get(o).", 						SemanticException.class)
 			.build();
 	}
 

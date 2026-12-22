@@ -1,10 +1,10 @@
 package dd.kms.zenodot.tests.completionTests;
 
-import dd.kms.zenodot.v2.java.api.ParseException;
-import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.tests.completionTests.framework.CompletionTest;
 import dd.kms.zenodot.tests.completionTests.framework.CompletionTestBuilder;
 import dd.kms.zenodot.tests.completionTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
+import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 
 import java.util.Collection;
 
@@ -16,7 +16,7 @@ public class MethodArgumentsWithDynamicTypingTest extends CompletionTest
 
 		testBuilder
 			.configurator(null)
-			.addTestWithError("getTestClassObject(getObject()).get", ParseException.class);
+			.addTestWithError("getTestClassObject(getObject()).get", SemanticException.class);
 
 		testBuilder
 			.configurator(test -> test.evaluationMode(EvaluationMode.DYNAMIC_TYPING))

@@ -8,6 +8,7 @@ import dd.kms.zenodot.v2.java.api.completion.CallerContext;
 import dd.kms.zenodot.v2.java.api.eval.Expectation;
 import dd.kms.zenodot.v2.java.api.eval.JavaType;
 import dd.kms.zenodot.v2.java.api.eval.JavaTypes;
+import dd.kms.zenodot.v2.java.api.eval.NodeException;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.common.*;
 import dd.kms.zenodot.v2.java.syntax.nodes.LambdaNode;
@@ -340,7 +341,15 @@ final class Members
 		try {
 			return Executables.invoke(executable, instance, arguments);
 		} catch (InvocationTargetException e) {
-			throw new Signals.ScriptException(callNode, e.getCause());
+			Throwable cause = e.getCause();
+			if (cause instanceof NodeException) {
+				/*
+				 * an error in a lambda or method reference called by the invoked code, e.g. an access blocked by a
+				 * tag listener: it is no exception of the script, so the script must not be able to catch it
+				 */
+				throw (NodeException) cause;
+			}
+			throw new Signals.ScriptException(callNode, cause);
 		} catch (IllegalAccessException | AccessDeniedException e) {
 			throw ctx.error(nameNode, "Cannot access " + Executables.format(executable) + ": " + e.getMessage(), e);
 		} catch (Throwable t) {

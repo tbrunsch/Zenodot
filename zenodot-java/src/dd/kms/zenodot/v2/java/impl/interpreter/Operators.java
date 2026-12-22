@@ -10,7 +10,7 @@ import dd.kms.zenodot.v2.core.parselets.LiteralNode;
 import dd.kms.zenodot.v2.core.parselets.ParenthesizedNode;
 import dd.kms.zenodot.v2.java.api.eval.JavaType;
 import dd.kms.zenodot.v2.java.api.eval.JavaTypes;
-import dd.kms.zenodot.v2.java.api.eval.SemanticException;
+import dd.kms.zenodot.v2.java.api.eval.NodeException;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.common.ReflectionUtils;
 import dd.kms.zenodot.v2.java.impl.matching.MatchRatings;
@@ -31,7 +31,7 @@ final class Operators
 		Class<?> resultType;
 		try {
 			resultType = getBinaryResultType(ctx, node, operator, leftType, rightType);
-		} catch (SemanticException e) {
+		} catch (NodeException e) {
 			throw ctx.typeError(node, e.getMessage(), left, right);
 		}
 		Object leftObject = left.getObject();
@@ -213,7 +213,7 @@ final class Operators
 	static Value unary(Context ctx, Node node, String operator, Value operand) {
 		try {
 			return unaryInternal(ctx, node, operator, operand);
-		} catch (SemanticException e) {
+		} catch (NodeException e) {
 			throw ctx.typeError(node, e.getMessage(), operand);
 		}
 	}

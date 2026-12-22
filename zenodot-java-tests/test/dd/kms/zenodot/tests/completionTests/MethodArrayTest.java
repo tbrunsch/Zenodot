@@ -1,9 +1,10 @@
 package dd.kms.zenodot.tests.completionTests;
 
-import dd.kms.zenodot.v2.java.api.ParseException;
 import dd.kms.zenodot.tests.completionTests.framework.CompletionTest;
 import dd.kms.zenodot.tests.completionTests.framework.CompletionTestBuilder;
 import dd.kms.zenodot.tests.completionTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
+import dd.kms.zenodot.v2.java.api.SyntaxException;
 
 import java.util.Collection;
 
@@ -26,12 +27,12 @@ public class MethodArrayTest extends CompletionTest
 			.addTest("getTestClasses()[xyzw].x",	"xy", "xyz", "xyzw");
 
 		testBuilder
-			.addTestWithError("xy[",						ParseException.class)
-			.addTestWithError("xyz[",						ParseException.class)
-			.addTestWithError("xyzw[",						ParseException.class)
-			.addTestWithError("getTestClasses()[xy].",		ParseException.class)
+			.addTestWithError("xy[",						SemanticException.class)
+			.addTestWithError("xyz[",						SemanticException.class)
+			.addTestWithError("xyzw[",						SemanticException.class)
+			.addTestWithError("getTestClasses()[xy].",		SemanticException.class)
 			.addTestWithError("getTestClasses()[xyz]", -1,	IllegalStateException.class)
-			.addTestWithError("getTestClasses()[xyz)",		ParseException.class);
+			.addTestWithError("getTestClasses()[xyz)",		SyntaxException.class);
 
 		return testBuilder.build();
 	}

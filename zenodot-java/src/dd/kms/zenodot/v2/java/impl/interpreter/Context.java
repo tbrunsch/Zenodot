@@ -212,13 +212,13 @@ final class Context implements EvaluationContext
 	 * Errors
 	 */
 	@Override
-	public SemanticException error(Node node, String message) {
-		return new SemanticException(node, message, null);
+	public NodeException error(Node node, String message) {
+		return new NodeException(node, message, null);
 	}
 
 	@Override
-	public SemanticException error(Node node, String message, Throwable cause) {
-		return new SemanticException(node, message, cause);
+	public NodeException error(Node node, String message, Throwable cause) {
+		return new NodeException(node, message, cause);
 	}
 
 	/**
@@ -276,7 +276,7 @@ final class Context implements EvaluationContext
 			for (CompletionProvider<?> provider : run.config.findCompletionProviders(node.getClass())) {
 				completions.addAll(((CompletionProvider<Node>) provider).getCompletions(node, request));
 			}
-		} catch (SemanticException e) {
+		} catch (NodeException e) {
 			// e.g. members of null: an error at the caret that must not be ignored like errors in incomplete text
 			throw new Signals.CompletionFailed(e);
 		}
@@ -314,7 +314,7 @@ final class Context implements EvaluationContext
 			try {
 				listener.beforeAccess(access);
 			} catch (Exception e) {
-				throw error(node, "Access to " + construct + " has been denied: " + e.getMessage(), e);
+				throw new Signals.AccessDenied(node, "Access to " + construct + " has been denied: " + e.getMessage(), e);
 			}
 		}
 	}

@@ -2,7 +2,7 @@ package dd.kms.zenodot.v2.java.impl.interpreter;
 
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.nodes.Node;
-import dd.kms.zenodot.v2.java.api.eval.SemanticException;
+import dd.kms.zenodot.v2.java.api.eval.NodeException;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
 import dd.kms.zenodot.v2.java.api.result.ExecutableArgumentInfo;
@@ -61,10 +61,21 @@ final class Signals
 	/**
 	 * Evaluation reached a node with a syntax error. The parser has already reported it.
 	 */
-	static final class SyntaxErrorReached extends SemanticException
+	static final class SyntaxErrorReached extends NodeException
 	{
 		SyntaxErrorReached(Node node) {
 			super(node, "Syntax error", null);
+		}
+	}
+
+	/**
+	 * A tag listener has blocked an access. The listener's exception is the cause. It is reported as
+	 * {@link dd.kms.zenodot.v2.java.api.EvaluationException}, and scripts cannot catch it.
+	 */
+	static final class AccessDenied extends NodeException
+	{
+		AccessDenied(Node node, String message, Throwable cause) {
+			super(node, message, cause);
 		}
 	}
 
@@ -73,9 +84,9 @@ final class Signals
 	 */
 	static final class CompletionFailed extends RuntimeException
 	{
-		final SemanticException	error;
+		final NodeException	error;
 
-		CompletionFailed(SemanticException error) {
+		CompletionFailed(NodeException error) {
 			super(error.getMessage(), error, false, false);
 			this.error = error;
 		}

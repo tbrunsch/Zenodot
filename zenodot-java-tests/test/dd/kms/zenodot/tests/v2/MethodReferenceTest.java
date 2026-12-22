@@ -2,9 +2,11 @@ package dd.kms.zenodot.tests.v2;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import dd.kms.zenodot.v2.java.api.EvaluationException;
 import dd.kms.zenodot.v2.java.api.ExpressionParser;
 import dd.kms.zenodot.v2.java.api.ParseException;
 import dd.kms.zenodot.v2.java.api.Parsers;
+import dd.kms.zenodot.v2.java.api.SemanticException;
 import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
 import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
@@ -87,11 +89,11 @@ public class MethodReferenceTest
 		if (mode == EvaluationMode.DYNAMIC_TYPING) {
 			assertEquals("abbccc", parser.evaluate(expression, testInstance));
 		} else {
-			ParseException e = assertThrows(ParseException.class, () -> parser.evaluate(expression, testInstance));
+			SemanticException e = assertThrows(SemanticException.class, () -> parser.evaluate(expression, testInstance));
 			assertTrue(e.getMessage().contains("Ambiguous method reference"), e.getMessage());
 		}
 		// Integer::toString is ambiguous in Java (static toString(int) and toString()), in all modes here
-		assertThrows(ParseException.class, () -> parser.evaluate("((Function) Integer::toString).apply(5)", testInstance));
+		assertThrows(SemanticException.class, () -> parser.evaluate("((Function) Integer::toString).apply(5)", testInstance));
 	}
 
 	@ParameterizedTest
@@ -112,13 +114,14 @@ public class MethodReferenceTest
 	public void testErrors(EvaluationMode mode) {
 		ExpressionParser parser = createParser(mode);
 		TestClass testInstance = new TestClass();
-		ParseException noTarget = assertThrows(ParseException.class, () -> parser.evaluate("String::length", testInstance));
+		SemanticException noTarget = assertThrows(SemanticException.class, () -> parser.evaluate("String::length", testInstance));
 		assertTrue(noTarget.getMessage().contains("functional interface"), noTarget.getMessage());
-		assertThrows(ParseException.class, () -> parser.execute("Object o = String::length; return o;", testInstance));
-		assertThrows(ParseException.class, () -> parser.evaluate("((Supplier) String::unknownMethod).get()", testInstance));
-		assertThrows(ParseException.class, () -> parser.evaluate("((Runnable) List::new)", testInstance));
-		// the receiver of a bound method reference is checked when the reference is created
-		assertThrows(ParseException.class, () -> parser.execute("String s = null; Supplier sup = s::length; return 1;", testInstance));
+		assertThrows(SemanticException.class, () -> parser.execute("Object o = String::length; return o;", testInstance));
+		assertThrows(SemanticException.class, () -> parser.evaluate("((Supplier) String::unknownMethod).get()", testInstance));
+		assertThrows(SemanticException.class, () -> parser.evaluate("((Runnable) List::new)", testInstance));
+		// the receiver of a bound method reference is checked when the reference is created; mixed typing knows the value during the analysis
+		Class<? extends ParseException> expectedClass = mode == EvaluationMode.MIXED ? SemanticException.class : EvaluationException.class;
+		assertThrows(expectedClass, () -> parser.execute("String s = null; Supplier sup = s::length; return 1;", testInstance));
 	}
 
 	@ParameterizedTest
@@ -164,7 +167,10 @@ public class MethodReferenceTest
 				}))
 			.build());
 		TestClass testInstance = new TestClass();
-		assertThrows(ParseException.class, () -> parser.execute("names.forEach(this::delete);", testInstance));
+		EvaluationException e = assertThrows(EvaluationException.class, () -> parser.execute("names.forEach(this::delete);", testInstance));
+		assertTrue(e.getCause() instanceof SecurityException, String.valueOf(e.getCause()));
+		// the blocked access is called by Java code (forEach), but the script must not be able to catch it
+		assertThrows(EvaluationException.class, () -> parser.execute("try { names.forEach(this::delete); } catch (Exception ex) {} return 1;", testInstance));
 		assertEquals(ImmutableList.of(), testInstance.deleted);
 	}
 
