@@ -8,6 +8,7 @@ Zenodot 1.0 is a rework of the parser. It consists of new modules with the root 
   - New module `zenodot-java`: Java expressions and code on top of `zenodot-core`. It replaces the module `zenodot`.
   - New modules `custom-hierarchy-v2` and `directory-completions-v2`: the extensions of version 0.5 for `zenodot-java`.
   - Code blocks: `ExpressionParser.execute()`, `getCodeCompletions()` and `compileCode()` support local variables, `if`, `while`, `do`, `for` (including enhanced `for`), `break`, `continue`, `return`, `throw` and `try`/`catch`/`finally`.
+  - Code can start with `import` and `import static` declarations. Java's rules for conflicting and ambiguous imports apply to them together with the imports of the settings, which count as if they were written at the start of the code.
   - Added support for method references (`::`), the postfix operators `++` and `--`, the conditional operator `? :`, lambdas with code blocks, comments, and hexadecimal, octal and binary number literals with underscores.
   - Access listeners are called before every access of a script and can deny it, e.g. to allow only the constructs on a list. Classes, fields, methods and constructors can be tagged, and Zenodot reports every construct a text uses with its tags.
   - Extensions can add syntax, node handlers, code completions and tags via `ZenodotExtension`. See `zenodot-core/docs/ExtensionGuide.md`.
@@ -25,7 +26,8 @@ API changes:
   - `ParserSettingsBuilder.logger()`, `unaryOperatorRegistry()` and `binaryOperatorRegistry()` have been removed.
   - `ParseException` is abstract. The API throws `SyntaxException`, `SemanticException` or `EvaluationException` (with the subclass `ExecutionAbortedException`).
   - `ParseException.getExpression()` has been renamed to `getText()`.
-  - New: `ExpressionParser.execute()`, `getCodeCompletions()`, `getCodeExecutableArgumentInfo()`, `compileCode()`, `getConstructs()`, `getTags()`, `ParseException.getErrors()`, `ParserSettingsBuilder.timeout()` and `stepLimit()`.
+  - New: `ExpressionParser.execute()`, `getCodeCompletions()`, `getCodeExecutableArgumentInfo()`, `compileCode()`, `getConstructs()`, `getTags()`, `ParseException.getErrors()`, `ParserSettingsBuilder.timeout()`, `stepLimit()` and `importStaticMembers()`.
+  - The constructor of `Imports` has a third parameter for the classes whose static members are imported.
 
 Dependency changes:
 
