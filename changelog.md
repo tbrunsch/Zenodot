@@ -8,21 +8,24 @@ Zenodot 1.0 is a rework of the parser. It consists of new modules with the root 
   - New module `zenodot-java`: Java expressions and code on top of `zenodot-core`. It replaces the module `zenodot`.
   - New modules `custom-hierarchy-v2` and `directory-completions-v2`: the extensions of version 0.5 for `zenodot-java`.
   - Code blocks: `ExpressionParser.execute()`, `getCodeCompletions()` and `compileCode()` support local variables, `if`, `while`, `do`, `for` (including enhanced `for`), `break`, `continue`, `return`, `throw` and `try`/`catch`/`finally`.
-  - Added support for the postfix operators `++` and `--`, the conditional operator `? :`, lambdas with code blocks, comments, and hexadecimal, octal and binary number literals with underscores.
+  - Added support for method references (`::`), the postfix operators `++` and `--`, the conditional operator `? :`, lambdas with code blocks, comments, and hexadecimal, octal and binary number literals with underscores.
   - Access listeners are called before every access of a script and can deny it, e.g. to allow only the constructs on a list. Classes, fields, methods and constructors can be tagged, and Zenodot reports every construct a text uses with its tags.
   - Extensions can add syntax, node handlers, code completions and tags via `ZenodotExtension`. See `zenodot-core/docs/ExtensionGuide.md`.
-  - Errors: the reported error is the one that starts furthest left. At the same position a semantic error is preferred over a syntax error.
+  - Execution limits: a timeout and a step limit (`ParserSettingsBuilder.timeout()`, `stepLimit()`) apply to every run, and an interrupted thread aborts the run. An abort is reported as `ExecutionAbortedException`; scripts cannot catch it.
+  - Naming a class does not initialize it anymore. A class is initialized at the first access to a static member or constructor during execution, after the access listeners.
+  - Errors: the reported error is the one that starts furthest left. At the same position a semantic error is preferred over a syntax error. `ParseException.getErrors()` lists all errors found by the analysis. Several expectations at the same token are merged into one syntax error.
   - The custom hierarchy uses the characters `[`, `#` and `]` by default instead of `{`, `#` and `}`.
   - Assignments of a reference value to a more specific type are accepted if a cast would be valid. The type is checked at runtime. Reason: generic types are not inferred.
   - Compiling an expression with dynamic typing does not execute it anymore.
-  - Method references (`::`) are not supported yet.
 
 API changes:
 
   - The API is in the package `dd.kms.zenodot.v2.java.api` and its subpackages.
   - `ParserSettingsBuilder.setParserExtension(String, ParserExtension)` has been replaced by `ParserSettingsBuilder.extension(ZenodotExtension)`.
   - `ParserSettingsBuilder.logger()`, `unaryOperatorRegistry()` and `binaryOperatorRegistry()` have been removed.
-  - New: `ExpressionParser.execute()`, `getCodeCompletions()`, `getCodeExecutableArgumentInfo()`, `compileCode()`, `getConstructs()` and `getTags()`.
+  - `ParseException` is abstract. The API throws `SyntaxException`, `SemanticException` or `EvaluationException` (with the subclass `ExecutionAbortedException`).
+  - `ParseException.getExpression()` has been renamed to `getText()`.
+  - New: `ExpressionParser.execute()`, `getCodeCompletions()`, `getCodeExecutableArgumentInfo()`, `compileCode()`, `getConstructs()`, `getTags()`, `ParseException.getErrors()`, `ParserSettingsBuilder.timeout()` and `stepLimit()`.
 
 Dependency changes:
 

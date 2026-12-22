@@ -44,8 +44,9 @@ Version 1.0 is a rework of the parser in new modules with the root package `dd.k
 The modules of version 0.5 are still part of the project. The rest of this document describes version 0.5; most of it also applies to version 1.0. The main differences:
 
   - Code blocks with local variables, loops, `if`, `try`/`catch` and `return` can be executed and completed.
-  - The postfix operators `++` and `--`, the conditional operator `? :` and lambdas with code blocks are supported. Method references are not supported yet.
+  - The postfix operators `++` and `--`, the conditional operator `? :`, lambdas with code blocks and method references are supported.
   - Access listeners are called before every access of a script and can deny it; constructs can be tagged.
+  - Runs can be limited by a timeout and a step limit. An exception lists all errors of a script (`ParseException.getErrors()`).
   - Extensions are registered via `ParserSettingsBuilder.extension(ZenodotExtension)` and can add syntax, code completions and tags.
 
 ```
