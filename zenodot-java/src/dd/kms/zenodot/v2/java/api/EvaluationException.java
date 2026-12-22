@@ -8,7 +8,7 @@ import dd.kms.zenodot.v2.core.common.Nullable;
  */
 public class EvaluationException extends ParseException
 {
-	public EvaluationException(String expression, int position, String message, @Nullable Throwable cause) {
-		super(expression, position, message, cause);
+	public EvaluationException(String text, int position, String message, @Nullable Throwable cause) {
+		super(text, position, message, cause);
 	}
 }

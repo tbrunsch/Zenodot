@@ -14,13 +14,13 @@ package dd.kms.zenodot.v2.java.api;
 public class ExecutionAbortedError extends Error
 {
 	private final AbortReason	reason;
-	private final String		expression;
+	private final String		text;
 	private final int			position;
 
-	public ExecutionAbortedError(AbortReason reason, String expression, int position, String message) {
+	public ExecutionAbortedError(AbortReason reason, String text, int position, String message) {
 		super(message);
 		this.reason = reason;
-		this.expression = expression;
+		this.text = text;
 		this.position = position;
 	}
 
@@ -31,8 +31,8 @@ public class ExecutionAbortedError extends Error
 	/**
 	 * The text whose execution has been aborted
 	 */
-	public String getExpression() {
-		return expression;
+	public String getText() {
+		return text;
 	}
 
 	/**

@@ -13,17 +13,17 @@ import java.text.MessageFormat;
  */
 public abstract class ParseException extends Exception
 {
-	private final String	expression;
+	private final String	text;
 	private final int		position;
 
-	protected ParseException(String expression, int position, String message, Throwable cause) {
+	protected ParseException(String text, int position, String message, Throwable cause) {
 		super(MessageFormat.format("Parse exception at position {0}: {1}", position, message), cause);
-		this.expression = expression;
+		this.text = text;
 		this.position = position;
 	}
 
-	public String getExpression() {
-		return expression;
+	public String getText() {
+		return text;
 	}
 
 	public int getPosition() {

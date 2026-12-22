@@ -11,7 +11,7 @@ public class ExecutionAbortedException extends EvaluationException
 	private final AbortReason	reason;
 
 	public ExecutionAbortedException(ExecutionAbortedError error) {
-		super(error.getExpression(), error.getPosition(), error.getMessage(), error);
+		super(error.getText(), error.getPosition(), error.getMessage(), error);
 		this.reason = error.getReason();
 	}
 
