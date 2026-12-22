@@ -48,6 +48,11 @@ Main sources: <https://repo1.maven.org/maven2/org/antlr/antlr4-runtime/maven-met
   `run(A::task)` for a method returning `String` picks `Callable`. `BiFunction<String,Object,String> f =
   String::format` compiles (a varargs method can be referenced). `Function<Integer,String> f = Integer::toString` is
   rejected as ambiguous (`toString(int)` and `toString()` both match).
+- **`var`** (verified, javac 17): `var` is rejected without an initializer and with `null`, `(null)`, a lambda, a
+  method reference or an array initializer as initializer ("cannot infer type for local variable"), in a compound
+  declaration, and as `var a[]` or `var[] a` ("not allowed as an element type of an array"). Lambda parameters that
+  mix `var` with typed or untyped parameters are "invalid lambda parameter declaration". `int var = 1;`,
+  `var var = 3;`, `final var`, `var` in classic and enhanced `for`, and `(final var a, final var b) ->` compile.
 - **`>>` in generics** (from memory): in `List<List<String>>` the `>>` must be read as two `>`; this needs the
   tokenizer to know the context.
 
@@ -222,5 +227,17 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     and never sorted, so it needs no order.
   - `ImportTest` covers execution in all evaluation modes, conflicts, ambiguities, errors, construct uses, accesses
     and completion; `ClassInitializationTest` checks that imports do not initialize a class.
-- Test counts of the last full run: `zenodot-core` 20, `zenodot-java` 4, `zenodot-java-tests` 22,859 (4 skipped as in
+- `var` (2026-12-22), see Concept, [`var`](Concept.md#var):
+  - Purely additive: `Types.isVar` recognizes the type name, and the handlers of local declarations and for-each
+    loops and the lambda parameter types (`Lambdas.getParameterTypes`) branch on it. The parser is unchanged, because
+    it already read `var x = …` as a declaration with a type named `var`; only the semantic checks are new.
+  - Deviation from the decision "only `var` without brackets means infer": `var[] a` and `var<T> a` give a
+    `var`-specific error instead of "Unknown class 'var'", as javac does for `var[]`.
+  - The type of a for-each variable over an array is the component type of the declared type of the array, not of
+    its runtime type, so that it does not depend on the data.
+  - Under mixed typing, `var o = getObject(); o.length()` is rejected like `Object o = getObject();`, because the
+    analysis does not call methods and therefore knows only the declared type. Only dynamic typing finds the method.
+  - `VarTest` covers all places, the errors, `var` as a name and completion; the check of `null` is proven by a
+    test that fails without it.
+- Test counts of the last full run: `zenodot-core` 20, `zenodot-java` 4, `zenodot-java-tests` 22,881 (4 skipped as in
   the old suite), `custom-hierarchy-v2-tests` 67, `directory-completions-v2-tests` 196.

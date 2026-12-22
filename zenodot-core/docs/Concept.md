@@ -122,7 +122,7 @@ Decided on 2026-12-22.
   are added if the effort is reasonable; the others are listed in the Backlog with the reason.
 - Scripts are JShell-like: `import` and `import static` at the start, statements, and top-level method
   declarations. Class declarations are postponed; a script that declares a class gets an error that says to write
-  statements and methods directly.
+  statements directly. Its message adds "and methods" once top-level method declarations exist.
 
 ### Imports
 
@@ -159,6 +159,25 @@ Implementation notes are in Findings, [Implementation](Findings.md#implementatio
 - **Completion**: packages and classes after `import`, static members after `import static a.b.C.`, and `*` after
   a package or, in a static import, a class.
 - **Lifetime**: the imports of a script belong to the run, like the `ClassDataProvider` of `RunState`.
+
+### `var`
+
+Decided and implemented on 2026-12-22. The Java rules are in Findings, [Java syntax](Findings.md#java-syntax).
+
+- **Type**: a `var` variable gets the declared type of its initializer, with generics erased: `var i = 1` is an
+  `int`, `var b = (byte) 1` a `byte`, `var o = list.get(0)` an `Object` (Java infers the type argument). The
+  variable behaves like one declared with that type, so `o.length()` works only under dynamic typing.
+- **Places**: local declarations, the initialization of a classic `for`, the variable of a for-each loop (the
+  component type of an array, `Object` for an `Iterable`) and lambda parameters (`(var a, var b) -> …`, implicitly
+  typed). `final var` is allowed.
+- **Errors**: `var` without an initializer, with `null`, a lambda, a method reference or an array initializer as
+  initializer, in a declaration of several variables, with array brackets (`var a[]`, `var[] a`), and lambda
+  parameters that mix `var` with other forms.
+- **Name**: only a type written as `var` alone in these places means "infer". Elsewhere `var` is an ordinary
+  identifier: `int var = 1;` and `var var = 2;` work as in Java.
+- **Failed initializer**: in analysis runs, the variable is not declared, because its type is unknown; later uses
+  give follow-up errors (see Backlog, "Variables of an unknown type").
+- **Completion**: `var` is not suggested, like other statement keywords.
 
 ### Names and lambdas
 

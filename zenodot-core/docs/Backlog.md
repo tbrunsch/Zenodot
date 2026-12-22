@@ -11,9 +11,8 @@ In the order of implementation.
 
 | Item | Theme | Note |
 |---|---|---|
-| `var` | Java > 8 | Java 10 syntax. |
 | `switch` | Script, Java > 8 | Classic statement, arrow form and switch expression. |
-| Clear error for class declarations | Script | An agent that writes `class Main {…}` gets an error that says to write statements and methods directly. |
+| Clear error for class declarations | Script | An agent that writes `class Main {…}` gets an error that says to write the statements directly. It does not mention methods while top-level method declarations are missing. |
 
 ## P2: fuller scripts and tag management
 
@@ -22,7 +21,7 @@ In the order of implementation.
 | Tag file module | Tags | Separate module that loads tag files and registers their tags. Line format with tag descriptions, relations and wildcards (e.g. `java.nio.file.Files#write(*)  file.write`). Reports entries that match nothing; whether this is an error or a warning is a setting. Can also hold an allow list (tag `allowed`); the module then offers an access listener for it and a check of a `getConstructs()` list, so that a host rejects a script before it runs without writing the rule twice. Tags do not spread from packages to classes or from classes to members; the allow list needs a way to allow a whole class or package. |
 | Reflection providers | Tags | See Concept, [Reflection](Concept.md#reflection). Zenodot ships a provider for `java.lang.reflect`; external modules register providers for their own reflective APIs. Replaces the former item "Tags for reflective calls". |
 | API description for agents | Agents | A compact list of the allowed classes and methods with their tags, generated from the allow list and tag files, for the prompt of an agent. |
-| Top-level method declarations | Script | Script methods need no bytecode: they are called from the script, and method references to them get proxies. |
+| Top-level method declarations | Script | Script methods need no bytecode: they are called from the script, and method references to them get proxies. Add "and methods" to the error for class declarations. |
 | try-with-resources | Script | Extension of the `try` parselet. |
 | Text blocks | Java > 8 | Java 15 syntax. |
 | `instanceof` patterns | Java > 8 | `x instanceof Foo f`, Java 16 syntax. |
@@ -50,7 +49,7 @@ In the order of implementation.
 | Default methods of lambdas | Java 8 | A lambda implements only the functional method (plus `toString`, `hashCode`, `equals`). |
 | Extension methods | Extras | The host registers static methods, e.g. `ChannelUtils.mean(Channel)`, so that `channel.mean()` works. Lets a host offer a small, curated API. |
 | `??`, string interpolation, named arguments | Extras | Optional modules. |
-| Variables of an unknown type | Agents | `Foo s = …;` with an unknown `Foo` declares no variable, so every later use of `s` adds a follow-up error to `ParseException.getErrors()`. Avoiding them needs an "unknown" type that suppresses errors in all expressions using it. A failed initializer of a known type is already handled. |
+| Variables of an unknown type | Agents | `Foo s = …;` with an unknown `Foo` declares no variable, so every later use of `s` adds a follow-up error to `ParseException.getErrors()`. Avoiding them needs an "unknown" type that suppresses errors in all expressions using it. A failed initializer of a known type is already handled; one of a `var` declaration declares no variable. |
 | Suggestions in errors | Agents | Expected tokens and "did you mean …"; could reuse the completion providers. |
 | Completion without side effects | Security | Under dynamic typing, completion executes the code up to the caret. |
 | `instanceof` completion after a name in code | Java 8 | In code, `names inst` is parsed as the declaration `names inst;`, so `instanceof` is not suggested. In expressions it is. |

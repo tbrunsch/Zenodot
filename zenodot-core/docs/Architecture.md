@@ -197,6 +197,9 @@ parsed anyway.
 Names are classified from left to right as variable, field, type or package (JLS 6.5.2), so `java.util.List.of(1)` is
 the package `java`, the package `java.util`, the type `List` and a static method.
 
+A `var` declaration (recognized by `Types.isVar`) evaluates its initializer without an expectation and declares the
+variable with the declared type of the resulting value.
+
 An `Expectation` carries what the parent expects: expected types (for ratings and lambdas), the `CallerContext` of
 an argument (for string literal completions) and the parameter types of a lambda.
 
