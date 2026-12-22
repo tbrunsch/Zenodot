@@ -20,6 +20,7 @@ import dd.kms.zenodot.v2.java.syntax.JavaGrammar;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The grammar and the semantic configuration (handlers, completion providers, tags) of a parser. Created
@@ -39,6 +40,13 @@ public final class ResolverConfiguration implements ResolverBuilder
 	private final Tags.Builder														tagsBuilder					= Tags.builder().inheritance(ResolverConfiguration::getTagAncestors);
 	private final List<AccessListener>												accessListeners				= new ArrayList<>();
 
+	/**
+	 * The node classes the Java handlers are registered for. Nodes whose handler is registered for another class
+	 * belong to extensions and are reported as constructs (see {@link #isExtensionNodeClass(Class)}).
+	 */
+	private final Set<Class<? extends Node>>					javaNodeClasses;
+	private final Map<Class<? extends Node>, Boolean>			extensionNodeClasses	= new ConcurrentHashMap<>();
+
 	private final Grammar	grammar;
 	private final Tags		tags;
 	private boolean			frozen;
@@ -46,6 +54,7 @@ public final class ResolverConfiguration implements ResolverBuilder
 	private ResolverConfiguration(ParserSettings settings) {
 		GrammarBuilder grammarBuilder = JavaGrammar.builder();
 		JavaHandlers.register(this);
+		javaNodeClasses = new HashSet<>(handlers.keySet());
 		for (ZenodotExtension extension : settings.getExtensions()) {
 			extension.configure(grammarBuilder, this);
 		}
@@ -102,13 +111,33 @@ public final class ResolverConfiguration implements ResolverBuilder
 	@Nullable
 	@SuppressWarnings("unchecked")
 	<N extends Node> NodeHandler<N> findHandler(Class<?> nodeClass) {
+		Class<?> handledClass = findHandledClass(nodeClass);
+		return handledClass == null ? null : (NodeHandler<N>) handlers.get(handledClass);
+	}
+
+	/**
+	 * The class a handler is registered for: {@code nodeClass} or its nearest superclass with a handler
+	 */
+	@Nullable
+	private Class<?> findHandledClass(Class<?> nodeClass) {
 		for (Class<?> clazz = nodeClass; clazz != null && Node.class.isAssignableFrom(clazz); clazz = clazz.getSuperclass()) {
-			NodeHandler<?> handler = handlers.get(clazz);
-			if (handler != null) {
-				return (NodeHandler<N>) handler;
+			if (handlers.containsKey(clazz)) {
+				return clazz;
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Returns true if nodes of this class are evaluated by the handler of an extension for a node class that is no
+	 * Java node class. A handler of an extension that replaces a Java handler does not count: the node is still Java
+	 * syntax.
+	 */
+	boolean isExtensionNodeClass(Class<? extends Node> nodeClass) {
+		return extensionNodeClasses.computeIfAbsent(nodeClass, c -> {
+			Class<?> handledClass = findHandledClass(c);
+			return handledClass != null && !javaNodeClasses.contains(handledClass);
+		});
 	}
 
 	List<CompletionProvider<?>> findCompletionProviders(Class<?> nodeClass) {

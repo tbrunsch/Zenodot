@@ -32,9 +32,10 @@ public class CompiledExpression
 	}
 
 	/**
-	 * The tagged constructs the text refers to
+	 * The uses of constructs in the text, tagged or not, with their source range and tags. A host can check them,
+	 * e.g. against a list of allowed constructs, before it evaluates the text.
 	 */
-	public List<ConstructUse> getTaggedConstructs() {
-		return compiled.getTaggedConstructs();
+	public List<ConstructUse> getConstructs() {
+		return compiled.getConstructs();
 	}
 }

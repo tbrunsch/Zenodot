@@ -141,11 +141,17 @@ public class MethodReferenceTest
 		ExpressionParser parser = Parsers.createExpressionParser(createSettings(EvaluationMode.STATIC_TYPING)
 			.extension((grammar, resolver) -> resolver
 				.tag(delete, TAG)
-				.accessListener(access -> accessedArguments.add(access.getArguments().get(0))))
+				.accessListener(access -> {
+					if (access.getTags().contains(TAG)) {
+						accessedArguments.add(access.getArguments().get(0));
+					}
+				}))
 			.build());
 		TestClass testInstance = new TestClass();
 		String code = "names.forEach(this::delete);";
-		List<ConstructUse> taggedConstructs = parser.getTaggedConstructs(code, true, testInstance);
+		List<ConstructUse> taggedConstructs = parser.getConstructs(code, true, testInstance).stream()
+			.filter(use -> !use.getTags().isEmpty())
+			.collect(Collectors.toList());
 		assertEquals(1, taggedConstructs.size());
 		ConstructUse taggedConstruct = taggedConstructs.get(0);
 		assertEquals(delete, taggedConstruct.getConstruct());
@@ -163,7 +169,9 @@ public class MethodReferenceTest
 			.extension((grammar, resolver) -> resolver
 				.tag(delete, TAG)
 				.accessListener(access -> {
-					throw new SecurityException("blocked");
+					if (access.getTags().contains(TAG)) {
+						throw new SecurityException("blocked");
+					}
 				}))
 			.build());
 		TestClass testInstance = new TestClass();

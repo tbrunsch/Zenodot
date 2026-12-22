@@ -102,17 +102,18 @@ public class ExpressionParser
 	}
 
 	/*
-	 * Tags
+	 * Constructs and tags
 	 */
 
 	/**
-	 * Returns the tagged constructs the text refers to. The text is analysed without side effects. Use
-	 * {@link CompiledExpression#getTaggedConstructs()} to get them together with the compiled form.
+	 * Returns the uses of constructs in the text, tagged or not, with their source range and tags: packages,
+	 * classes, fields, methods, constructors and node classes of extensions. The text is analysed without side
+	 * effects. Use {@link CompiledExpression#getConstructs()} to get them together with the compiled form.
 	 *
 	 * @param code	whether the text consists of statements rather than of an expression
 	 */
-	public List<ConstructUse> getTaggedConstructs(String text, boolean code, @Nullable Object thisValue) {
-		return interpreter.getTaggedConstructs(code ? code(text) : expression(text), Interpreter.thisValue(thisValue));
+	public List<ConstructUse> getConstructs(String text, boolean code, @Nullable Object thisValue) {
+		return interpreter.getConstructs(code ? code(text) : expression(text), Interpreter.thisValue(thisValue));
 	}
 
 	/**

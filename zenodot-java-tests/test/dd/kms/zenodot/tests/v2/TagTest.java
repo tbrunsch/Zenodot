@@ -9,6 +9,8 @@ import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
 import dd.kms.zenodot.v2.java.common.AccessModifier;
 import org.junit.jupiter.api.Test;
 
+import java.util.stream.Collectors;
+
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,7 +28,9 @@ public class TagTest
 		Method deleteAll = TestClass.class.getDeclaredMethod("deleteAll");
 		ExpressionParser parser = createParser(deleteAll, new ArrayList<>(), false);
 		String code = "int n = count(); deleteAll(); return n;";
-		List<ConstructUse> taggedConstructs = parser.getTaggedConstructs(code, true, new TestClass());
+		List<ConstructUse> taggedConstructs = parser.getConstructs(code, true, new TestClass()).stream()
+			.filter(use -> !use.getTags().isEmpty())
+			.collect(Collectors.toList());
 		assertEquals(1, taggedConstructs.size());
 		ConstructUse taggedConstruct = taggedConstructs.get(0);
 		assertEquals(deleteAll, taggedConstruct.getConstruct());

@@ -108,19 +108,19 @@ public final class Interpreter
 		throwIfErrors(parseResult, analysis);
 		Class<?> resultType = analysis.resultType;
 		Class<?> lambdaResultType = analysis.lambdaResultTypes.get(parseResult.getRoot());
-		List<ConstructUse> taggedConstructs = ImmutableList.copyOf(analysis.taggedConstructs.values());
-		return new Compiled(parseResult, source, expectation, cache, resultType, lambdaResultType, taggedConstructs);
+		List<ConstructUse> constructUses = ImmutableList.copyOf(analysis.constructUses.values());
+		return new Compiled(parseResult, source, expectation, cache, resultType, lambdaResultType, constructUses);
 	}
 
 	/**
-	 * Returns the constructs with tags the text refers to. The text is analysed without side effects. This method
-	 * cannot throw a {@link ParseException}, so an abort is thrown as {@link ExecutionAbortedError}.
+	 * Returns the uses of constructs in the text, tagged or not. The text is analysed without side effects. This
+	 * method cannot throw a {@link ParseException}, so an abort is thrown as {@link ExecutionAbortedError}.
 	 */
-	public List<ConstructUse> getTaggedConstructs(Source source, Value thisValue) {
+	public List<ConstructUse> getConstructs(Source source, Value thisValue) {
 		ParseResult parseResult = parse(source);
 		try {
 			RunState analysis = analyse(parseResult, source, thisValue, Policy.analysis(settings.getEvaluationMode()), Expectation.NONE, new ResolutionCache());
-			return ImmutableList.copyOf(analysis.taggedConstructs.values());
+			return ImmutableList.copyOf(analysis.constructUses.values());
 		} catch (ExecutionAbortedException e) {
 			throw (ExecutionAbortedError) e.getCause();
 		}
@@ -136,16 +136,16 @@ public final class Interpreter
 		private final Class<?>					resultType;
 		@Nullable
 		private final Class<?>					lambdaResultType;
-		private final List<ConstructUse>		taggedConstructs;
+		private final List<ConstructUse>		constructUses;
 
-		Compiled(ParseResult parseResult, Source source, Expectation expectation, ResolutionCache cache, @Nullable Class<?> resultType, @Nullable Class<?> lambdaResultType, List<ConstructUse> taggedConstructs) {
+		Compiled(ParseResult parseResult, Source source, Expectation expectation, ResolutionCache cache, @Nullable Class<?> resultType, @Nullable Class<?> lambdaResultType, List<ConstructUse> constructUses) {
 			this.parseResult = parseResult;
 			this.source = source;
 			this.expectation = expectation;
 			this.cache = cache;
 			this.resultType = resultType;
 			this.lambdaResultType = lambdaResultType;
-			this.taggedConstructs = taggedConstructs;
+			this.constructUses = constructUses;
 		}
 
 		@Nullable
@@ -163,8 +163,8 @@ public final class Interpreter
 			return lambdaResultType;
 		}
 
-		public List<ConstructUse> getTaggedConstructs() {
-			return taggedConstructs;
+		public List<ConstructUse> getConstructs() {
+			return constructUses;
 		}
 	}
 

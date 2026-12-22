@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableList;
 import dd.kms.zenodot.v2.core.access.Access;
 import dd.kms.zenodot.v2.core.access.AccessListener;
 import dd.kms.zenodot.v2.core.access.ConstructUse;
+import dd.kms.zenodot.v2.core.access.Tags;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.eval.ExecutionBudget;
 import dd.kms.zenodot.v2.core.eval.Scope;
@@ -81,9 +82,15 @@ final class Context implements EvaluationContext
 	@Override
 	public Value evaluate(Node node, Expectation expectation) {
 		budget.step(run.text, node);
-		NodeHandler<Node> handler = run.config.findHandler(node.getClass());
+		Class<? extends Node> nodeClass = node.getClass();
+		NodeHandler<Node> handler = run.config.findHandler(nodeClass);
 		if (handler == null) {
-			throw error(node, "Unsupported construct: " + node.getClass().getSimpleName());
+			throw error(node, "Unsupported construct: " + nodeClass.getSimpleName());
+		}
+		if (run.config.isExtensionNodeClass(nodeClass)) {
+			// the handler of an extension need not report its node kind itself
+			recordConstruct(node, nodeClass);
+			beforeAccess(node, nodeClass, null, new Object[0]);
 		}
 		return handler.evaluate(node, withExpectation(expectation));
 	}
@@ -293,17 +300,16 @@ final class Context implements EvaluationContext
 	}
 
 	/*
-	 * Tags
+	 * Constructs and tags
 	 */
 	@Override
 	public void recordConstruct(Node node, Object construct) {
-		if (!run.collectTags || run.config.getTags().isEmpty()) {
+		if (!run.collectConstructUses || isPrimitiveType(construct)) {
 			return;
 		}
-		Set<String> tags = run.config.getTags().getTags(construct, false);
-		if (!tags.isEmpty()) {
-			String key = node.getStart() + ":" + node.getEnd() + ":" + construct;
-			run.taggedConstructs.putIfAbsent(key, new ConstructUse(node.getStart(), node.getEnd(), construct, tags));
+		String key = node.getStart() + ":" + node.getEnd() + ":" + construct;
+		if (!run.constructUses.containsKey(key)) {
+			run.constructUses.put(key, new ConstructUse(node.getStart(), node.getEnd(), construct, getTags(construct)));
 		}
 	}
 
@@ -313,11 +319,7 @@ final class Context implements EvaluationContext
 		if (!policy.executeSideEffects || listeners.isEmpty()) {
 			return;
 		}
-		Set<String> tags = run.config.getTags().getTags(construct, false);
-		if (tags.isEmpty()) {
-			return;
-		}
-		ConstructUse use = new ConstructUse(node.getStart(), node.getEnd(), construct, tags);
+		ConstructUse use = new ConstructUse(node.getStart(), node.getEnd(), construct, getTags(construct));
 		Access access = new Access(use, run.config.getTags(), instance, Collections.unmodifiableList(Arrays.asList(arguments)));
 		for (AccessListener listener : listeners) {
 			try {
@@ -326,6 +328,19 @@ final class Context implements EvaluationContext
 				throw new Signals.AccessDenied(node, "Access to " + construct + " has been denied: " + e.getMessage(), e);
 			}
 		}
+	}
+
+	/**
+	 * Primitive types such as {@code int} are no constructs a script accesses. Reporting them would only make every
+	 * allow list name them.
+	 */
+	private static boolean isPrimitiveType(Object construct) {
+		return construct instanceof Class && ((Class<?>) construct).isPrimitive();
+	}
+
+	private Set<String> getTags(Object construct) {
+		Tags tags = run.config.getTags();
+		return tags.isEmpty() ? Collections.emptySet() : run.tagsByConstruct.computeIfAbsent(construct, c -> tags.getTags(c, false));
 	}
 
 	/**

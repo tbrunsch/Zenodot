@@ -155,18 +155,20 @@ public interface EvaluationContext
 	void completeTypeIfTarget(Node node, @Nullable Value qualifier);
 
 	/*
-	 * Tags
+	 * Constructs and tags
 	 */
 
 	/**
 	 * Records that {@code node} refers to {@code construct} (a package name, class, field, method,
-	 * constructor or node class). This makes the construct available for tag delivery.
+	 * constructor or node class) for the report of construct uses after analysis. Zenodot records the node class
+	 * of every node an extension handles; a handler only calls this for other constructs.
 	 */
 	void recordConstruct(Node node, Object construct);
 
 	/**
-	 * In execution runs, informs the tag listener before a tagged construct is accessed. The listener may
-	 * block the access by throwing an exception.
+	 * In runs with side effects, informs the access listeners before {@code construct} is accessed. A listener may
+	 * block the access by throwing an exception. Zenodot calls this for the node class of every node an extension
+	 * handles; a handler only calls this for other constructs, e.g. to pass details as arguments.
 	 */
 	void beforeAccess(Node node, Object construct, @Nullable Object instance, Object[] arguments);
 }

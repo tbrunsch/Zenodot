@@ -10,6 +10,7 @@ import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
 import dd.kms.zenodot.v2.java.impl.classes.ClassDataProvider;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * State shared by all contexts of one run over the syntax tree
@@ -31,7 +32,7 @@ final class RunState
 	 * If true, then a statement with a semantic error is recorded and skipped (analysis runs)
 	 */
 	final boolean					tolerant;
-	final boolean					collectTags;
+	final boolean					collectConstructUses;
 
 	@Nullable
 	final Node						completionTarget;
@@ -64,9 +65,15 @@ final class RunState
 	 * exceptions. They are reported as {@link dd.kms.zenodot.v2.java.api.EvaluationException}.
 	 */
 	final Map<Diagnostic, Throwable>	evaluationFailures	= new HashMap<>();
-	final Map<String, ConstructUse>	taggedConstructs	= new LinkedHashMap<>();
+	final Map<String, ConstructUse>	constructUses		= new LinkedHashMap<>();
 
-	RunState(ResolverConfiguration config, ParserSettings settings, String text, ResolutionCache cache, @Nullable Class<?> thisClass, boolean tolerant, boolean collectTags, @Nullable Node root, @Nullable Node completionTarget, int caretPosition) {
+	/**
+	 * The direct tags of the constructs accessed in this run. Looking them up for a method searches the methods it
+	 * overrides, which is too expensive for every access in a loop. Lambdas may access constructs in other threads.
+	 */
+	final Map<Object, Set<String>>	tagsByConstruct		= new ConcurrentHashMap<>();
+
+	RunState(ResolverConfiguration config, ParserSettings settings, String text, ResolutionCache cache, @Nullable Class<?> thisClass, boolean tolerant, boolean collectConstructUses, @Nullable Node root, @Nullable Node completionTarget, int caretPosition) {
 		this.config = config;
 		this.settings = settings;
 		this.text = text;
@@ -74,7 +81,7 @@ final class RunState
 		this.classDataProvider = new ClassDataProvider(settings.getImports(), thisClass);
 		this.budget = ExecutionBudget.start(settings.getExecutionLimits());
 		this.tolerant = tolerant;
-		this.collectTags = collectTags;
+		this.collectConstructUses = collectConstructUses;
 		this.completionTarget = completionTarget;
 		this.caretPosition = caretPosition;
 		if (root != null && completionTarget != null) {

@@ -46,7 +46,7 @@ public interface ResolverBuilder
 	ResolverBuilder tagRelation(String tag, String parentTag);
 
 	/**
-	 * Adds a listener that is informed at runtime before tagged constructs are accessed
+	 * Adds a listener that is informed at runtime before the script accesses a construct, tagged or not
 	 */
 	ResolverBuilder accessListener(AccessListener listener);
 }
