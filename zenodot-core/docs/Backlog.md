@@ -3,7 +3,7 @@
 Items postponed on purpose and points not decided yet. See [Concept](Concept.md).
 
 Prioritized on 2026-12-22 for the goal "script execution by AI agents, flexible and secure". Themes: Security,
-Script, Java 8, Java > 8, Extras, Tags, Agents.
+Script, Java 8, Java > 8, Extras, Tags, Agents, Docs.
 
 ## P1: run typical agent scripts safely
 
@@ -13,7 +13,15 @@ In the order of implementation.
 |---|---|---|
 | Clear error for class declarations | Script | An agent that writes `class Main {…}` gets an error that says to write the statements directly. It does not mention methods while top-level method declarations are missing. |
 
-## P2: fuller scripts and tag management
+## P2: documentation and samples
+
+| Item | Theme | Note |
+|---|---|---|
+| Architecture documentation | Docs | Detailed document about the architecture, core ideas and concepts. Starts with the split between the core and the Java layer and the core helpers for writing new helpers, the extension mechanism of both layers, and a simplified view of the core and of the Java framework. Then introduces further concepts, with the reasons why the architecture looks as it does. Visualizations wherever they help. Builds on [Architecture](Architecture.md). |
+| User documentation | Docs | One detailed document on how to build upon the core, one on how to use the Java layer. Builds on the [Extension Guide](ExtensionGuide.md). |
+| Samples | Docs | Cover all parts of the concept and show every aspect of the user documentation. Ideally each sample is an executable unit test. Samples that would become too large on their own build upon other samples. |
+
+## P3: fuller scripts and tag management
 
 | Item | Theme | Note |
 |---|---|---|
@@ -28,7 +36,7 @@ In the order of implementation.
 | `?.` module | Extras | An example exists in `SafeNavigationExtensionTest`. Ranked above the other extras because it is often useful. |
 | Configurable class loader | Security | Class lookups use the class loader of Zenodot (`ClassUtils.loadClass`). A host could restrict which classes a script can name. Static initialization on lookup is solved. |
 
-## P3: later
+## P4: later
 
 | Item | Theme | Note |
 |---|---|---|
