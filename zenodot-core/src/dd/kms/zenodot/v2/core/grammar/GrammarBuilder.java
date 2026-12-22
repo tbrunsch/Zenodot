@@ -21,6 +21,7 @@ public final class GrammarBuilder
 	final Map<TokenType, PrefixParselet>		prefixParselets;
 	final Map<TokenType, InfixEntry>			infixEntries;
 	final Map<TokenType, StatementParselet>		statementParselets;
+	final Set<TokenType>						headerStatementTypes;
 	@Nullable
 	StatementParselet							defaultStatementParselet;
 
@@ -31,6 +32,7 @@ public final class GrammarBuilder
 		prefixParselets = new HashMap<>();
 		infixEntries = new HashMap<>();
 		statementParselets = new HashMap<>();
+		headerStatementTypes = new HashSet<>();
 	}
 
 	GrammarBuilder(GrammarBuilder that) {
@@ -40,6 +42,7 @@ public final class GrammarBuilder
 		prefixParselets = new HashMap<>(that.prefixParselets);
 		infixEntries = new HashMap<>(that.infixEntries);
 		statementParselets = new HashMap<>(that.statementParselets);
+		headerStatementTypes = new HashSet<>(that.headerStatementTypes);
 		defaultStatementParselet = that.defaultStatementParselet;
 	}
 
@@ -115,6 +118,21 @@ public final class GrammarBuilder
 	public GrammarBuilder statement(TokenType tokenType, StatementParselet parselet) {
 		registerSymbolsOf(parselet);
 		statementParselets.put(tokenType, parselet);
+		headerStatementTypes.remove(tokenType);
+		return this;
+	}
+
+	/**
+	 * Registers a statement that belongs to the header of a text, e.g. an import: header statements are only
+	 * valid at the start of a text parsed with
+	 * {@link dd.kms.zenodot.v2.core.parser.Parser#parseStatements(Grammar, String)}, before all other statements.
+	 * The parselet is also called for a misplaced header statement and decides how to report it with
+	 * {@link dd.kms.zenodot.v2.core.parser.Parser#isInHeader()}.
+	 */
+	public GrammarBuilder headerStatement(String keyword, StatementParselet parselet) {
+		TokenType tokenType = symbol(keyword);
+		statement(tokenType, parselet);
+		headerStatementTypes.add(tokenType);
 		return this;
 	}
 

@@ -29,6 +29,8 @@ public final class Parser
 	 */
 	public static ParseResult parseExpression(Grammar grammar, String text) {
 		Parser parser = new Parser(grammar, text);
+		// an expression has no header, also not inside the block body of a lambda
+		parser.headerEnded = true;
 		Node root = parser.parseExpression();
 		parser.expectEndOfText();
 		return new ParseResult(text, root, parser.getErrors());
@@ -56,6 +58,16 @@ public final class Parser
 	private final Map<Diagnostic, Expectation>	expectations		= new IdentityHashMap<>();
 	private final Set<Diagnostic>				skippedTokenErrors	= Collections.newSetFromMap(new IdentityHashMap<>());
 	private int						position;
+
+	/**
+	 * Set as soon as a statement starts that is no header statement (see {@link #isInHeader()})
+	 */
+	private boolean					headerEnded;
+
+	/**
+	 * The number of statements currently being parsed: 1 inside a top-level statement
+	 */
+	private int						statementDepth;
 
 	private int						cachedPosition		= -1;
 	private TokenContext			cachedContext;
@@ -282,7 +294,25 @@ public final class Parser
 		if (parselet == null) {
 			throw new IllegalStateException("The grammar does not define how to parse statements");
 		}
-		return parselet.parse(this);
+		if (!grammar.isHeaderStatement(token.getType())) {
+			headerEnded = true;
+		}
+		statementDepth++;
+		try {
+			return parselet.parse(this);
+		} finally {
+			statementDepth--;
+		}
+	}
+
+	/**
+	 * Returns whether the statement being parsed is part of the header of the text: a top-level statement that
+	 * is preceded only by header statements (see
+	 * {@link dd.kms.zenodot.v2.core.grammar.GrammarBuilder#headerStatement(String, StatementParselet)}).
+	 * Header statements use this to report when they are misplaced.
+	 */
+	public boolean isInHeader() {
+		return !headerEnded && statementDepth == 1;
 	}
 
 	/**

@@ -43,6 +43,14 @@ public final class Grammar
 		return state.statementParselets.get(tokenType);
 	}
 
+	/**
+	 * Returns whether statements starting with this token belong to the header of a text (see
+	 * {@link GrammarBuilder#headerStatement(String, StatementParselet)})
+	 */
+	public boolean isHeaderStatement(TokenType tokenType) {
+		return state.headerStatementTypes.contains(tokenType);
+	}
+
 	@Nullable
 	public StatementParselet getDefaultStatementParselet() {
 		return state.defaultStatementParselet;
