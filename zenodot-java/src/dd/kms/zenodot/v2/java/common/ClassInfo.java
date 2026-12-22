@@ -45,7 +45,7 @@ public class ClassInfo
 	 */
 	public Class<?> asClass() {
 		try {
-			return Class.forName(normalizedClassName);
+			return dd.kms.zenodot.v2.java.impl.utils.ClassUtils.loadClass(normalizedClassName);
 		} catch (Throwable t) {
 			dd.kms.zenodot.v2.java.impl.classes.ClassDataProvider.reportClassWithError(this);
 			throw new IllegalStateException("Error loading class '" + getRegularName() + "': " + t, t);

@@ -72,7 +72,7 @@ public final class ParserSettingsBuilder
 	 */
 	public ParserSettingsBuilder importClassesByName(Iterable<String> classNames) throws ClassNotFoundException {
 		for (String className : classNames) {
-			importedClasses.add(Class.forName(ClassUtils.normalizeClassName(className)));
+			importedClasses.add(ClassUtils.loadClass(ClassUtils.normalizeClassName(className)));
 		}
 		return this;
 	}

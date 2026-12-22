@@ -14,9 +14,10 @@ final class Policy
 	static final Policy	TYPES_ONLY	= new Policy(false, false, false, false, false);
 
 	/**
-	 * Values without side effects (literals, variables, fields, array elements) are evaluated in all modes,
+	 * Values without side effects (literals, variables, instance fields, array elements) are evaluated in all modes,
 	 * like in Zenodot 1, e.g. for completions that depend on previous arguments. Static typing only ignores
-	 * their runtime types.
+	 * their runtime types. Static fields are not read: reading one may initialize its class, which runs code (see
+	 * {@link Members#readField}).
 	 */
 	static Policy analysis(EvaluationMode mode) {
 		switch (mode) {

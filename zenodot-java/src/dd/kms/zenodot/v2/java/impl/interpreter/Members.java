@@ -86,6 +86,14 @@ final class Members
 		if (!ctx.isEvaluateValues() || targetObject == Value.INDETERMINATE) {
 			return Value.of(Value.INDETERMINATE, fieldType, setter);
 		}
+		if (isStatic && !ctx.isExecuteSideEffects()) {
+			/*
+			 * Reading a static field initializes its class, which runs the static initializer. Runs without side
+			 * effects call no access listener, so they must not run code that no listener has seen. The class is
+			 * initialized when an execution run reads the field, after the listeners have allowed it.
+			 */
+			return Value.of(Value.INDETERMINATE, fieldType, setter);
+		}
 		if (!isStatic && targetObject == null) {
 			if (!ctx.isExecution() && !ctx.isUseRuntimeTypes()) {
 				// static typing only relies on declared types, so the value is treated as unknown

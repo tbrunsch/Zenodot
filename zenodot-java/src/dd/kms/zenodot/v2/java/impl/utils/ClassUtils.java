@@ -1,16 +1,32 @@
 package dd.kms.zenodot.v2.java.impl.utils;
 
+import dd.kms.zenodot.v2.core.common.Nullable;
+
 /**
  * Provides utility methods for class names.
  */
 public class ClassUtils
 {
+	/**
+	 * Loads a class without initializing it. Naming a class in a script must not run its static initializer: that
+	 * would run code before an access listener sees an access, even in analysis and completion runs. The class is
+	 * initialized on the first access to a static member or constructor, which the listeners see.
+	 */
+	@Nullable
 	public static Class<?> getClassUnchecked(String className) {
 		try {
-			return Class.forName(className);
+			return loadClass(className);
 		} catch (ClassNotFoundException | NoClassDefFoundError e) {
 			return null;
 		}
+	}
+
+	/**
+	 * Loads a class with the class loader of Zenodot, like {@link Class#forName(String)}, but without initializing
+	 * it (see {@link #getClassUnchecked(String)})
+	 */
+	public static Class<?> loadClass(String className) throws ClassNotFoundException {
+		return Class.forName(className, false, ClassUtils.class.getClassLoader());
 	}
 
 	public static int lastIndexOfPathSeparator(String path) {
