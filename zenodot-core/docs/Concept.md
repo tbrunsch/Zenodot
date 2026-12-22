@@ -228,6 +228,21 @@ Settings are created with a builder (typing mode, imports, variables, `this`, ex
 offers `evaluate(text)`, `complete(text, caret)`, `compile(text)` and, for code blocks, `execute(text)`. The API may be
 changed wherever this makes it better; compatibility with the old API is not required.
 
+Exceptions (decided on 2026-12-22): the API throws one of three checked exceptions with the common parent
+`ParseException` (text, position, message, cause), so that callers and tests can tell the kinds apart:
+
+| Exception | Meaning | Examples |
+|---|---|---|
+| `SyntaxException` | The text does not follow the grammar. | `a.b(`, `xy[` |
+| `SemanticException` | The text is well-formed, but means nothing valid. | unknown method, type mismatch, ambiguous call, `break` outside of a loop |
+| `EvaluationException` | Execution failed; side effects may have happened. The cause is the thrown exception. | exception thrown by the script or by called code, access blocked by a tag listener |
+
+- The reported error is still the one that starts furthest left; the class tells its kind.
+- Under dynamic typing, members are resolved at runtime. A member that is missing then is a `SemanticException`,
+  although side effects may have happened before.
+- Internally, node handlers raise errors as the unchecked `NodeException` (`EvaluationContext.error`); the
+  interpreter turns them into the exceptions above.
+
 ## Migration
 
 - New modules next to the old ones.

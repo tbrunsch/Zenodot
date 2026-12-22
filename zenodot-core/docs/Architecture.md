@@ -86,6 +86,10 @@ flowchart TD
   parser creates an `IncompleteOperatorNode`, for which completion suggests `instanceof `.
 - Of all errors (syntax and semantic), the one that starts furthest left is reported. At the same position a semantic
   error wins, because it explains more (in `a.b.c!` with an unknown `b`, the user learns about `b`).
+- The API reports the error as `SyntaxException`, `SemanticException` or `EvaluationException`, all subclasses of
+  `ParseException` (see Concept, "Public API"). Node handlers raise semantic errors as `NodeException`; the
+  interpreter converts them. A `NodeException` raised in a lambda or method reference that Java code calls (e.g. a
+  blocked access inside `forEach`) is passed through unwrapped, so the script cannot catch it.
 
 ## Resolution and evaluation (`zenodot-java`)
 
@@ -146,7 +150,7 @@ sequenceDiagram
     I->>C: analysis run (no side effects)
     C-->>I: semantic errors
     alt errors
-        I-->>API: ParseException (leftmost error)
+        I-->>API: SyntaxException or SemanticException (leftmost error)
     else no errors
         I->>C: execution run
         C-->>I: value

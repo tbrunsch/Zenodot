@@ -61,7 +61,7 @@ constructors, `PackageRef`s and node classes of extensions.
 - `parser.getTaggedConstructs(text, code, thisValue)` lists the tagged constructs of a text with their source range,
   e.g. to underline them while the user types. Nothing is executed.
 - A tag listener is called before each access during execution. An exception blocks the access; the evaluation fails
-  with a `ParseException` whose message contains the message of that exception.
+  with an `EvaluationException` whose cause is that exception. The script cannot catch it.
 - Results carry the directly assigned tags. `parser.getTags().getEffectiveTags(tags)` and `access.getTags(true)` add
   the tags they belong to through `tagRelation`.
 - Tags are inherited: a tag on a method applies to the methods overriding it, a tag on a class or interface to its
@@ -194,7 +194,8 @@ The same handler runs in every run: analysis, execution and completion. The cont
 - `ctx.isExecuteSideEffects()`: only then may the handler call methods, assign or change state.
 - `ctx.typesOnly()` gives a context that computes no values, for parts that may not run (the member of a null target
   above, the branch of a condition that is not taken).
-- `ctx.error(node, message)` creates the error to throw for a semantic error. Its position is the node's start.
+- `ctx.error(node, message)` creates the error to throw for a semantic error (a `NodeException`). API users receive it
+  as `SemanticException`. Its position is the node's start.
 - `ctx.accessMember(...)` does what `.` does in Java for an already evaluated target, including completion of the
   name. Other helpers: `lookupVariable`, `declareVariable`, `withNewScope`, `getThis`.
 

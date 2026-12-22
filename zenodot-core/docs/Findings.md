@@ -108,5 +108,11 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   carries the return type of the functional method for `return` statements (outside lambdas there is none).
 - Method references in mixed typing report a known `null` receiver during the analysis, like field accesses do;
   static and dynamic typing report it only at execution (NPE), like method calls.
+- Exceptions (2026-12-22): a `NodeException` raised in a lambda or method reference called by Java code was wrapped
+  as an exception of the script, so a script could catch an access blocked by a tag listener with
+  `try { names.forEach(this::delete); } catch (Exception e) {}`. `Members.invoke` now passes it through.
+- The 49 error expectations of the tests were narrowed to `SyntaxException`, `SemanticException` or
+  `EvaluationException`; all of them already matched. Judgement calls: an index out of bounds or a `null` receiver
+  that mixed typing detects during the analysis is a `SemanticException` (nothing has been executed).
 - Test counts of the last full run: `zenodot-core` 16, `zenodot-java` 4, `zenodot-java-tests` 22,796 (4 skipped as in
   the old suite), `custom-hierarchy-v2-tests` 64, `directory-completions-v2-tests` 196.
