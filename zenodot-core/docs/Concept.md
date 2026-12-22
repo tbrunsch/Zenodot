@@ -19,6 +19,10 @@ In order of priority:
 4. Code completion even if the code before the cursor contains errors.
 5. No built-in concept of operators, but an easy way to add them.
 
+Main use case (decided on 2026-12-22): execution of scripts written by AI agents, with a focus on flexibility and
+security. Interactive use by people (expressions, completion) comes second. The [Backlog](Backlog.md) is prioritized
+accordingly.
+
 Simplicity is a goal of its own: a powerful framework nobody can use is useless. The earlier trials
 (`dd.kms.zenodotx`, including `newconcept`) do not constrain this design.
 
@@ -94,13 +98,28 @@ Reported: "`a.b` does not exist".
 
 ### Scope of the first version
 
-- Java 8 syntax, independent of the Java version Zenodot runs on.
+- Java 8 syntax, independent of the Java version Zenodot runs on. Later versions add features of newer Java versions
+  (see [Language level and scope of scripts](#language-level-and-scope-of-scripts)).
 - Expressions: everything Zenodot supports today, plus method references (see
   [Method references](#method-references)).
 - Statements: expression statements, local variable declarations, `if`/`else`, `while`, `do`, `for`, for-each,
   `break`/`continue` without labels, `return`, `throw`, `try`/`catch`/`finally`, blocks, lambdas with block bodies.
 
 Further statements are additional parselets (see Backlog).
+
+### Language level and scope of scripts
+
+Decided on 2026-12-22.
+
+- Features of newer Java versions that are pure syntax (`var`, `switch` expressions, text blocks, `instanceof`
+  patterns) are always on. There is no language level setting. Features that need class declarations or newer
+  runtime classes (records, sealed types) are not planned.
+- Compliance goal: every valid Java script runs with the same result as in Java. Not every invalid script is
+  rejected: compile-time checks such as definite assignment and checked exceptions are skipped. Missing constructs
+  are added if the effort is reasonable; the others are listed in the Backlog with the reason.
+- Scripts are JShell-like: `import` and `import static` at the start, statements, and top-level method
+  declarations. Class declarations are postponed; a script that declares a class gets an error that says to write
+  statements and methods directly.
 
 ### Names and lambdas
 
@@ -176,6 +195,9 @@ void configure(GrammarBuilder grammar, ResolverBuilder resolver);
 
 An extension may add only some of these, e.g. a module that only defines tags.
 
+Syntax from other languages (`?.`, `??`, string interpolation, ...) is offered only as optional modules, never as
+part of the Java grammar (decided on 2026-12-22): agents write Java, and a dialect would mislead them.
+
 Custom hierarchy: default syntax `[parent#child]` (Java gives `[` no meaning at the start of an expression or
 statement). The characters stay configurable. With `{` configured, a `{` at the start of a statement is always a
 block; a hierarchy reference there must be put in parentheses.
@@ -198,10 +220,28 @@ permission, block). Zenodot only delivers the information.
   1. After resolution: a list of constructs with source range and tags, e.g. for warnings while typing.
   2. At runtime: a callback before each access to or call of a tagged construct. It gets the arguments and may block
      execution by throwing an exception.
+- **Default-deny** (decided on 2026-12-22, not implemented yet): a setting calls the runtime callback for every
+  access, tagged or not, so that a host can allow only what is on an allow list. Without it, a construct nobody
+  tagged is allowed.
 - **Limits** (to be documented for API users): Zenodot only sees constructs that appear in the script. Code inside
-  called methods and calls through reflection are not covered. Tags are no security sandbox; whoever tags is
-  responsible for security. Because the runtime callback gets the arguments, reflective calls such as
-  `Method.invoke(m, ...)` can later be mapped to the tags of `m`.
+  called methods is not covered; calls through reflection only as far as a reflection provider maps them (see
+  [Reflection](#reflection)). Default-deny together with execution limits is a protection layer against faulty or
+  manipulated agent scripts, but no complete sandbox: an allowed method may itself do anything. Whoever tags and
+  allows is responsible for security.
+
+### Reflection
+
+Decided on 2026-12-22, not implemented yet.
+
+A reflection provider is registered for a reflective method such as `Method.invoke`. At runtime, before the call, it
+gets the receiver and the arguments and returns the construct that is actually accessed, e.g. the `Method` object
+`m` for `m.invoke(null, p)`. Zenodot then treats the call like an access to that construct: its tags (with
+inheritance and relations), the runtime callback and an allow list apply. For targets that are no Java members, e.g.
+a host API that calls functions by name, a provider may return tags instead.
+
+Zenodot ships a provider for `java.lang.reflect` (`Method.invoke`, `Constructor.newInstance`, `Field.get`/`set`).
+Other modules register providers for their own reflective APIs. The mapping is only known at runtime, so the report
+after analysis only shows the reflective method itself.
 
 ## DSL reuse
 

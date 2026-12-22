@@ -2,28 +2,74 @@
 
 Items postponed on purpose and points not decided yet. See [Concept](Concept.md).
 
-## Next
+Prioritized on 2026-12-22 for the goal "script execution by AI agents, flexible and secure". Themes: Security,
+Script, Java 8, Java > 8, Extras, Tags, Agents.
 
-| Item | Note |
+## P1: run typical agent scripts safely
+
+In the order of implementation.
+
+| Item | Theme | Note |
+|---|---|---|
+| Execution limits | Security | Timeout, cancellation and a step budget. The abort must not be catchable by the script (`catch (Throwable t)` must not swallow it). Today nothing is checked, so `while(true);` blocks the host thread. |
+| Listener for all accesses | Security | A setting that calls the tag listener for every access, tagged or not, and adds untagged constructs to the report after analysis. Basis for default-deny (allow lists). Today the listener is only called for tagged constructs (`Context.java`, `beforeAccess`), and tags do not spread from packages to classes or from classes to members. Later Zenodot may ship a ready-made allow-list listener. |
+| Public list of all errors | Agents | Analysis runs already collect all errors (a statement with an error is recorded and skipped), but the list is not part of the API. The exception still reports the leftmost error. |
+| `import` and `import static` | Script | At the start of a script. Today `import` is a syntax error, and the settings cannot import static members. |
+| `var` | Java > 8 | Java 10 syntax. |
+| `switch` | Script, Java > 8 | Classic statement, arrow form and switch expression. |
+| Clear error for class declarations | Script | An agent that writes `class Main {…}` gets an error that says to write statements and methods directly. |
+
+## P2: fuller scripts and tag management
+
+| Item | Theme | Note |
+|---|---|---|
+| Tag file module | Tags | Separate module that loads tag files and registers their tags. Line format with tag descriptions, relations and wildcards (e.g. `java.nio.file.Files#write(*)  file.write`). Reports entries that match nothing; whether this is an error or a warning is a setting. Can also hold an allow list (tag `allowed`). |
+| Reflection providers | Tags | See Concept, [Reflection](Concept.md#reflection). Zenodot ships a provider for `java.lang.reflect`; external modules register providers for their own reflective APIs. Replaces the former item "Tags for reflective calls". |
+| API description for agents | Agents | A compact list of the allowed classes and methods with their tags, generated from the allow list and tag files, for the prompt of an agent. |
+| Top-level method declarations | Script | Script methods need no bytecode: they are called from the script, and method references to them get proxies. |
+| try-with-resources | Script | Extension of the `try` parselet. |
+| Text blocks | Java > 8 | Java 15 syntax. |
+| `instanceof` patterns | Java > 8 | `x instanceof Foo f`, Java 16 syntax. |
+| `?.` module | Extras | An example exists in `SafeNavigationExtensionTest`. Ranked above the other extras because it is often useful. |
+| Class lookup without static initialization | Security | `Class.forName(name)` initializes the class, so naming a class in a script runs its static initializer, even in analysis and completion runs. Use `Class.forName(name, false, loader)` and a configurable class loader. |
+
+## P3: later
+
+| Item | Theme | Note |
+|---|---|---|
+| `synchronized` | Java 8 | Small: run the body in a Java `synchronized` block. |
+| `assert` | Java 8 | Small, plus a setting (Java's default is off). |
+| Explicit type arguments of calls | Java 8 | `Collections.<String>emptyList()`; parse and drop. |
+| `-2147483648` and `-9223372036854775808L` | Java 8 | Probably rejected as out of range because the literal is parsed before the minus is applied (inferred from code; write a test first). |
+| Hex floating-point literals | Java 8 | `0x1.8p1`; the token rule has no `p` exponent. |
+| Annotations | Java 8 | Parse and ignore (locals, parameters). |
+| Lambda changes a captured local | Java 8 | Lambdas capture the live scope, so a lambda can change an outer local, which Java rejects. Reject assignments to outer locals inside a lambda body. |
+| Method references with type arguments | Java 8 | `ArrayList<String>::new` and `List::<String>of` need lookahead to tell `<` apart from the comparison. |
+| Labels for `break`/`continue` | Script | Additional statement parselet. |
+| Local and anonymous classes | Script | Needs types declared in the script (type model) and, for classes that are not interfaces, bytecode generation. |
+| Full compilation units (class declarations) | Script | Same as above. |
+| Generics in the type model | Java 8 | The type interface leaves room for it. |
+| Constant variables | Java 8 | `final int x = 5; byte b = x;` is rejected; Java accepts it because `x` is a constant variable (JLS 4.12.4). Narrowing currently considers only literals and operators on them. |
+| Default methods of lambdas | Java 8 | A lambda implements only the functional method (plus `toString`, `hashCode`, `equals`). |
+| Extension methods | Extras | The host registers static methods, e.g. `ChannelUtils.mean(Channel)`, so that `channel.mean()` works. Lets a host offer a small, curated API. |
+| `??`, string interpolation, named arguments | Extras | Optional modules. |
+| Suggestions in errors | Agents | Expected tokens and "did you mean …"; could reuse the completion providers. |
+| Completion without side effects | Security | Under dynamic typing, completion executes the code up to the caret. |
+| `instanceof` completion after a name in code | Java 8 | In code, `names inst` is parsed as the declaration `names inst;`, so `instanceof` is not suggested. In expressions it is. |
+
+## Skipped
+
+Not planned for now; listed so that the reason is not rediscovered.
+
+| Item | Reason |
 |---|---|
-| None at the moment | Method references were implemented on 2026-12-22 (see Concept). |
-
-## Postponed
-
-| Item | Note |
-|---|---|
-| `switch` statement | Additional statement parselet. |
-| Labels for `break`/`continue` | Additional statement parselet. |
-| try-with-resources | Extension of the `try` parselet. |
-| Method references with `super` or type arguments | `super::m` and `Type.super::m` need class declarations; `ArrayList<String>::new` and `List::<String>of` need lookahead to tell `<` apart from the comparison. |
-| `var` | Java 10 syntax; first version parses Java 8 syntax. |
-| Local and anonymous classes | Needs types declared in the script (type model) and, for classes that are not interfaces, bytecode generation. |
-| Full compilation units (class and method declarations) | Same as above. |
-| Generics in the type model | The type interface leaves room for it. |
-| Tags for reflective calls | Map `Method.invoke(m, ...)` and similar calls to the tags of `m` in the runtime callback. |
-| Constant variables | `final int x = 5; byte b = x;` is rejected; Java accepts it because `x` is a constant variable (JLS 4.12.4). Narrowing currently considers only literals and operators on them. |
-| Default methods of lambdas | A lambda implements only the functional method (plus `toString`, `hashCode`, `equals`). |
-| `instanceof` completion after a name in code | In code, `names inst` is parsed as the declaration `names inst;`, so `instanceof` is not suggested. In expressions it is. |
+| `super.m()`, `super::m`, `Type.super::m` | Reflection always dispatches virtually. A non-virtual call needs `MethodHandles.Lookup.findSpecial` with private access to the class of `this` (from memory, not verified). |
+| `Outer.this`, `outer.new Inner()` | Only useful when `this` is an inner class; rare in scripts. |
+| Intersection casts `(A & B) x` | Rare in scripts. |
+| Unicode escapes outside literals | Translating them shifts the positions used by completion and errors. Inside literals they are supported. |
+| Definite assignment and checked exceptions | Compile-time checks that only reject invalid scripts (see Concept, compliance goal). |
+| Records and sealed types | Need class declarations and runtime classes of Java 16 or later. |
+| Language level setting | Features of newer Java versions are always on (see Concept). |
 
 ## Not decided yet
 
