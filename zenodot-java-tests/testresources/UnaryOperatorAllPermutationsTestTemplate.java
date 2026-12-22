@@ -4,6 +4,7 @@ import dd.kms.zenodot.tests.common.ResettableTestClass;
 import $TEST_PACKAGE$.framework.EvaluationTest;
 import $TEST_PACKAGE$.framework.EvaluationTestBuilder;
 import $TEST_PACKAGE$.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
 

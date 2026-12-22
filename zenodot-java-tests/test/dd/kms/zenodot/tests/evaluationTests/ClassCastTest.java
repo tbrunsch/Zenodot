@@ -1,9 +1,10 @@
 package dd.kms.zenodot.tests.evaluationTests;
 
-import dd.kms.zenodot.v2.java.common.ClassInfo;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.EvaluationException;
+import dd.kms.zenodot.v2.java.common.ClassInfo;
 
 import java.util.Collection;
 
@@ -30,8 +31,8 @@ public class ClassCastTest extends EvaluationTest
 			.addTest("(int) 2.3",								2);
 
 		testBuilder
-			.addTestWithError("(" + className + ") o2")
-			.addTestWithError("(String) o1");
+			.addTestWithError("(" + className + ") o2", EvaluationException.class)
+			.addTestWithError("(String) o1", EvaluationException.class);
 
 		return testBuilder.build();
 	}

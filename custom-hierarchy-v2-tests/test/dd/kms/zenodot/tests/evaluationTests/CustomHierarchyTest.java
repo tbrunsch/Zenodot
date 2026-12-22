@@ -5,6 +5,8 @@ import dd.kms.zenodot.tests.common.CustomHierarchy;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
+import dd.kms.zenodot.v2.java.api.SyntaxException;
 
 import java.util.Collection;
 
@@ -27,10 +29,10 @@ public class CustomHierarchyTest extends EvaluationTest
 			.addTest("[Productivity Calculation#Total Productivity (h)].value",		CustomHierarchy.TOTAL_PRODUCTIVITY.getValue());
 
 		testBuilder
-			.addTestWithError("Component Manager")
-			.addTestWithError("[Component Manager")
-			.addTestWithError("[Component Management]")
-			.addTestWithError("[Excel Importer#componentType]");
+			.addTestWithError("Component Manager", SemanticException.class)
+			.addTestWithError("[Component Manager", SyntaxException.class)
+			.addTestWithError("[Component Management]", SemanticException.class)
+			.addTestWithError("[Excel Importer#componentType]", SemanticException.class);
 
 		return testBuilder.build();
 	}

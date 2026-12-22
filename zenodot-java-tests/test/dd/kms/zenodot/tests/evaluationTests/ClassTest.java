@@ -1,10 +1,11 @@
 package dd.kms.zenodot.tests.evaluationTests;
 
-import dd.kms.zenodot.v2.java.common.AccessModifier;
-import dd.kms.zenodot.v2.java.impl.utils.ClassUtils;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
+import dd.kms.zenodot.v2.java.common.AccessModifier;
+import dd.kms.zenodot.v2.java.impl.utils.ClassUtils;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -61,21 +62,21 @@ public class ClassTest extends EvaluationTest
 				test.minimumFieldAccessModifier(AccessModifier.PACKAGE_PRIVATE);
 				test.minimumMethodAccessModifier(AccessModifier.PACKAGE_PRIVATE);
 			})
-			.addTestWithError(className + ".i")
-			.addTestWithError(className + ".b")
-			.addTestWithError(className + ".d")
-			.addTestWithError(className + ".getLong()")
-			.addTestWithError(className + ".getString()")
-			.addTestWithError(className + ".getFloat()");
+			.addTestWithError(className + ".i", SemanticException.class)
+			.addTestWithError(className + ".b", SemanticException.class)
+			.addTestWithError(className + ".d", SemanticException.class)
+			.addTestWithError(className + ".getLong()", SemanticException.class)
+			.addTestWithError(className + ".getString()", SemanticException.class)
+			.addTestWithError(className + ".getFloat()", SemanticException.class);
 
 		testBuilder
 			.configurator(test -> test.importPackages(packageName + ".dummies"))
-			.addTestWithError("DummyClass.FIRST_CHARACTER")
-			.addTestWithError("MyDummy2.FIRST_DUMMY");
+			.addTestWithError("DummyClass.FIRST_CHARACTER", SemanticException.class)
+			.addTestWithError("MyDummy2.FIRST_DUMMY", SemanticException.class);
 
 		testBuilder
 			.configurator(test -> test.importClasses(packageName + ".dummies.MyClass"))
-			.addTestWithError("MyOtherClass.OTHER_VALUE");
+			.addTestWithError("MyOtherClass.OTHER_VALUE", SemanticException.class);
 
 		return testBuilder.build();
 	}

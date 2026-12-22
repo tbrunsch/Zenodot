@@ -1,10 +1,11 @@
 package dd.kms.zenodot.tests.evaluationTests;
 
 import com.google.common.collect.ImmutableSet;
-import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
+import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 
 import java.util.Arrays;
 import java.util.Collection;
@@ -37,10 +38,10 @@ public class LambdaTest extends EvaluationTest
 
 		testBuilder
 			// Zenodot cannot infer that i and j are integers
-			.addTestWithError("Arrays.asList(3, 5, 1, 4, 2).stream().sorted((i, j) -> j - i).collect(Collectors.toList())")
+			.addTestWithError("Arrays.asList(3, 5, 1, 4, 2).stream().sorted((i, j) -> j - i).collect(Collectors.toList())", SemanticException.class)
 
 			// Zenodot cannot infer that s is a String
-			.addTestWithError("TestClass.stringToInt(TestClass.class.getSimpleName(), s -> s.length())");
+			.addTestWithError("TestClass.stringToInt(TestClass.class.getSimpleName(), s -> s.length())", SemanticException.class);
 
 		testBuilder
 			.configurator(test -> {

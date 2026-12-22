@@ -3,6 +3,8 @@ package dd.kms.zenodot.tests.evaluationTests;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.EvaluationException;
+import dd.kms.zenodot.v2.java.api.SemanticException;
 
 import java.util.Collection;
 
@@ -27,16 +29,16 @@ public class NullTest extends EvaluationTest
 			.addTest("null + sNull",		null + testInstance.sNull);
 
 		testBuilder
-			.addTestWithError("f(oNull)")
-			.addTestWithError("null + 0")
-			.addTestWithError("null + null")
-			.addTestWithError("0 + null")
-			.addTestWithError("0 + iNull")
-			.addTestWithError("!null")
-			.addTestWithError("null.toString()")
-			.addTestWithError("sNull.length()")
-			.addTestWithError("((TestClass) null).sNull")
-			.addTestWithError("daNull[0]");
+			.addTestWithError("f(oNull)", SemanticException.class)
+			.addTestWithError("null + 0", SemanticException.class)
+			.addTestWithError("null + null", SemanticException.class)
+			.addTestWithError("0 + null", SemanticException.class)
+			.addTestWithError("0 + iNull", EvaluationException.class)
+			.addTestWithError("!null", SemanticException.class)
+			.addTestWithError("null.toString()", SemanticException.class)
+			.addTestWithError("sNull.length()", EvaluationException.class)
+			.addTestWithError("((TestClass) null).sNull", EvaluationException.class)
+			.addTestWithError("daNull[0]", EvaluationException.class);
 
 		return testBuilder.build();
 	}

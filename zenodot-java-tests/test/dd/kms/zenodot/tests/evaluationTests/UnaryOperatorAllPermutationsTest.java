@@ -4,6 +4,7 @@ import dd.kms.zenodot.tests.common.ResettableTestClass;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -61,17 +62,17 @@ public class UnaryOperatorAllPermutationsTest extends EvaluationTest
 
 
 		testBuilder
-			.addTestWithError("++boolAssignable")
-			.addTestWithError("++BOOLASSIGNABLE")
-			.addTestWithError("++strAssignable")
-			.addTestWithError("++oAssignable")
+			.addTestWithError("++boolAssignable", SemanticException.class)
+			.addTestWithError("++BOOLASSIGNABLE", SemanticException.class)
+			.addTestWithError("++strAssignable", SemanticException.class)
+			.addTestWithError("++oAssignable", SemanticException.class)
 		;
 
 		testBuilder
-			.addTestWithError("--boolAssignable")
-			.addTestWithError("--BOOLASSIGNABLE")
-			.addTestWithError("--strAssignable")
-			.addTestWithError("--oAssignable")
+			.addTestWithError("--boolAssignable", SemanticException.class)
+			.addTestWithError("--BOOLASSIGNABLE", SemanticException.class)
+			.addTestWithError("--strAssignable", SemanticException.class)
+			.addTestWithError("--oAssignable", SemanticException.class)
 		;
 
 	}
@@ -113,17 +114,17 @@ public class UnaryOperatorAllPermutationsTest extends EvaluationTest
 
 
 		testBuilder
-			.addTestWithError("+bool")
-			.addTestWithError("+BOOL")
-			.addTestWithError("+str")
-			.addTestWithError("+o")
+			.addTestWithError("+bool", SemanticException.class)
+			.addTestWithError("+BOOL", SemanticException.class)
+			.addTestWithError("+str", SemanticException.class)
+			.addTestWithError("+o", SemanticException.class)
 		;
 
 		testBuilder
-			.addTestWithError("-bool")
-			.addTestWithError("-BOOL")
-			.addTestWithError("-str")
-			.addTestWithError("-o")
+			.addTestWithError("-bool", SemanticException.class)
+			.addTestWithError("-BOOL", SemanticException.class)
+			.addTestWithError("-str", SemanticException.class)
+			.addTestWithError("-o", SemanticException.class)
 		;
 
 	}
@@ -149,33 +150,33 @@ public class UnaryOperatorAllPermutationsTest extends EvaluationTest
 
 
 		testBuilder
-			.addTestWithError("!c")
-			.addTestWithError("!C")
-			.addTestWithError("!b")
-			.addTestWithError("!B")
-			.addTestWithError("!s")
-			.addTestWithError("!S")
-			.addTestWithError("!i")
-			.addTestWithError("!I")
-			.addTestWithError("!l")
-			.addTestWithError("!L")
-			.addTestWithError("!f")
-			.addTestWithError("!F")
-			.addTestWithError("!d")
-			.addTestWithError("!D")
-			.addTestWithError("!str")
-			.addTestWithError("!o")
+			.addTestWithError("!c", SemanticException.class)
+			.addTestWithError("!C", SemanticException.class)
+			.addTestWithError("!b", SemanticException.class)
+			.addTestWithError("!B", SemanticException.class)
+			.addTestWithError("!s", SemanticException.class)
+			.addTestWithError("!S", SemanticException.class)
+			.addTestWithError("!i", SemanticException.class)
+			.addTestWithError("!I", SemanticException.class)
+			.addTestWithError("!l", SemanticException.class)
+			.addTestWithError("!L", SemanticException.class)
+			.addTestWithError("!f", SemanticException.class)
+			.addTestWithError("!F", SemanticException.class)
+			.addTestWithError("!d", SemanticException.class)
+			.addTestWithError("!D", SemanticException.class)
+			.addTestWithError("!str", SemanticException.class)
+			.addTestWithError("!o", SemanticException.class)
 		;
 
 		testBuilder
-			.addTestWithError("~bool")
-			.addTestWithError("~BOOL")
-			.addTestWithError("~f")
-			.addTestWithError("~F")
-			.addTestWithError("~d")
-			.addTestWithError("~D")
-			.addTestWithError("~str")
-			.addTestWithError("~o")
+			.addTestWithError("~bool", SemanticException.class)
+			.addTestWithError("~BOOL", SemanticException.class)
+			.addTestWithError("~f", SemanticException.class)
+			.addTestWithError("~F", SemanticException.class)
+			.addTestWithError("~d", SemanticException.class)
+			.addTestWithError("~D", SemanticException.class)
+			.addTestWithError("~str", SemanticException.class)
+			.addTestWithError("~o", SemanticException.class)
 		;
 
 	}

@@ -1,9 +1,10 @@
 package dd.kms.zenodot.tests.evaluationTests;
 
-import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
+import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 
 import java.util.Collection;
 
@@ -29,8 +30,8 @@ public class MethodOverloadTest extends EvaluationTest
 			.addTest("get(o2)", testInstance.get((Float) testInstance.o2));
 
 		testBuilder
-			.addTestWithError("getTestClass(myInt).d")
-			.addTestWithError("getTestClass(myString).i");
+			.addTestWithError("getTestClass(myInt).d", SemanticException.class)
+			.addTestWithError("getTestClass(myString).i", SemanticException.class);
 
 		return testBuilder.build();
 	}

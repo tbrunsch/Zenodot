@@ -1,10 +1,11 @@
 package dd.kms.zenodot.tests.evaluationTests;
 
-import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.tests.common.ResettableTestClass;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
+import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 
 import java.util.Collection;
 
@@ -42,15 +43,15 @@ public class UnaryOperatorTest extends EvaluationTest
 			.addTest("-\"1234567\".length()",		-"1234567".length());
 
 		testBuilder
-			.addTestWithError("++j")
-			.addTestWithError("++s")
-			.addTestWithError("--j")
-			.addTestWithError("--s")
-			.addTestWithError("+s")
-			.addTestWithError("-s")
-			.addTestWithError("!1")
-			.addTestWithError("!null")
-			.addTestWithError("~f");
+			.addTestWithError("++j", SemanticException.class)
+			.addTestWithError("++s", SemanticException.class)
+			.addTestWithError("--j", SemanticException.class)
+			.addTestWithError("--s", SemanticException.class)
+			.addTestWithError("+s", SemanticException.class)
+			.addTestWithError("-s", SemanticException.class)
+			.addTestWithError("!1", SemanticException.class)
+			.addTestWithError("!null", SemanticException.class)
+			.addTestWithError("~f", SemanticException.class);
 
 		return testBuilder.build();
 	}

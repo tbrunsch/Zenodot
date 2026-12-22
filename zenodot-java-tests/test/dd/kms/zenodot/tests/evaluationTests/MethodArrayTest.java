@@ -1,9 +1,10 @@
 package dd.kms.zenodot.tests.evaluationTests;
 
-import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
+import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 
 import java.util.Collection;
 
@@ -22,10 +23,10 @@ public class MethodArrayTest extends EvaluationTest
 
 		testBuilder
 			.configurator(null)
-			.addTestWithError("getTestClasses()[o].o")
-			.addTestWithError("getTestClasses()[o].getI1()")
-			.addTestWithError("getTestClasses()[getI1()].o")
-			.addTestWithError("getTestClasses()[getI1()].getI1()");
+			.addTestWithError("getTestClasses()[o].o", SemanticException.class)
+			.addTestWithError("getTestClasses()[o].getI1()", SemanticException.class)
+			.addTestWithError("getTestClasses()[getI1()].o", SemanticException.class)
+			.addTestWithError("getTestClasses()[getI1()].getI1()", SemanticException.class);
 
 		testBuilder
 			.configurator(test -> test.evaluationMode(EvaluationMode.DYNAMIC_TYPING))

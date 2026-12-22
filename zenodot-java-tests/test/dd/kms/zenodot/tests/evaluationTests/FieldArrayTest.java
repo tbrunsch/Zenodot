@@ -1,9 +1,10 @@
 package dd.kms.zenodot.tests.evaluationTests;
 
-import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
+import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 
 import java.util.Collection;
 
@@ -23,11 +24,11 @@ public class FieldArrayTest extends EvaluationTest
 
 		testBuilder
 			.configurator(null)
-			.addTestWithError("o[i0]")
-			.addTestWithError("o[i1]")
-			.addTestWithError("o[i2]")
-			.addTestWithError("o[i3]")
-			.addTestWithError("array.x");
+			.addTestWithError("o[i0]", SemanticException.class)
+			.addTestWithError("o[i1]", SemanticException.class)
+			.addTestWithError("o[i2]", SemanticException.class)
+			.addTestWithError("o[i3]", SemanticException.class)
+			.addTestWithError("array.x", SemanticException.class);
 
 		testBuilder
 			.configurator(test -> test.evaluationMode(EvaluationMode.MIXED))

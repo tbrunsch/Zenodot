@@ -3,6 +3,8 @@ package dd.kms.zenodot.tests.evaluationTests;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.EvaluationException;
+import dd.kms.zenodot.v2.java.api.SemanticException;
 
 import java.util.Collection;
 
@@ -28,9 +30,9 @@ public class ArrayConstructorTest extends EvaluationTest
 			.addTest("get(new String[]{ \"only\", \"a\", \"test\" })[2]",	"test");
 
 		testBuilder
-			.addTestWithError("new int[-1]")
-			.addTestWithError("new int[]{ 1.3 }")
-			.addTestWithError("new String[]{ 1 }");
+			.addTestWithError("new int[-1]", EvaluationException.class)
+			.addTestWithError("new int[]{ 1.3 }", SemanticException.class)
+			.addTestWithError("new String[]{ 1 }", SemanticException.class);
 
 		return testBuilder.build();
 	}

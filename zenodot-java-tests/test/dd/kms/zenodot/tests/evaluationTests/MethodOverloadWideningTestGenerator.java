@@ -87,7 +87,7 @@ public class MethodOverloadWideningTestGenerator
 
 	private static String createTestWithErrorLine(String methodName, Type type) {
 		String variableName = type.getVariableName();
-		return "\t\t\t.addTestWithError(\"" + methodName + "(" + variableName + ")\")";
+		return "\t\t\t.addTestWithError(\"" + methodName + "(" + variableName + ")\", SemanticException.class)";
 	}
 
 	private static String createTestCode(String successfulTests, String testsWithError, String overloads) throws IOException {

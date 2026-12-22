@@ -3,6 +3,7 @@ package dd.kms.zenodot.tests.evaluationTests;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
 
 import java.util.Collection;
 
@@ -33,14 +34,14 @@ public class InstanceOfTest extends EvaluationTest
 			.addTest("(Boolean) (s instanceof Object) instanceof String", false);
 
 		testBuilder
-			.addTestWithError("1 instanceof Object")
-			.addTestWithError("1 instanceof 2")
-			.addTestWithError("i instanceof Object")
-			.addTestWithError("d instanceof Object")
-			.addTestWithError("d + i instanceof Object")
-			.addTestWithError("(1 == 2) < l instanceof String")
-			.addTestWithError("s instanceof Object instanceof Boolean")
-			.addTestWithError("(s instanceof Object) instanceof Boolean");
+			.addTestWithError("1 instanceof Object", SemanticException.class)
+			.addTestWithError("1 instanceof 2", SemanticException.class)
+			.addTestWithError("i instanceof Object", SemanticException.class)
+			.addTestWithError("d instanceof Object", SemanticException.class)
+			.addTestWithError("d + i instanceof Object", SemanticException.class)
+			.addTestWithError("(1 == 2) < l instanceof String", SemanticException.class)
+			.addTestWithError("s instanceof Object instanceof Boolean", SemanticException.class)
+			.addTestWithError("(s instanceof Object) instanceof Boolean", SemanticException.class);
 
 		return testBuilder.build();
 	}

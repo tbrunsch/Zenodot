@@ -1,9 +1,10 @@
 package dd.kms.zenodot.tests.evaluationTests;
 
-import dd.kms.zenodot.v2.java.common.AccessModifier;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
+import dd.kms.zenodot.v2.java.common.AccessModifier;
 
 import java.util.Collection;
 
@@ -35,10 +36,10 @@ public class ObjectConstructorTest extends EvaluationTest
 
 		testBuilder
 			.configurator(test -> test.minimumMethodAccessModifier(AccessModifier.PACKAGE_PRIVATE))
-			.addTestWithError("new TestClass(0)")
-			.addTestWithError("new TestClass(0, 0)")
-			.addTestWithError("new TestClass(0, 0, 0)")
-			.addTestWithError("new TestClass(0, 0, 0, 0, 0)");
+			.addTestWithError("new TestClass(0)", SemanticException.class)
+			.addTestWithError("new TestClass(0, 0)", SemanticException.class)
+			.addTestWithError("new TestClass(0, 0, 0)", SemanticException.class)
+			.addTestWithError("new TestClass(0, 0, 0, 0, 0)", SemanticException.class);
 
 		return testBuilder.build();
 	}

@@ -1,9 +1,10 @@
 package dd.kms.zenodot.tests.evaluationTests;
 
-import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
+import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 
 import java.util.Collection;
 
@@ -25,8 +26,8 @@ public class FieldDotFieldTest extends EvaluationTest
 
 		testBuilder
 			.configurator(null)
-			.addTestWithError("o.i")
-			.addTestWithError("o.f");
+			.addTestWithError("o.i", SemanticException.class)
+			.addTestWithError("o.f", SemanticException.class);
 
 		testBuilder
 			.configurator(test -> test.evaluationMode(EvaluationMode.MIXED))

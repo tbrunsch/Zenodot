@@ -3,6 +3,7 @@ package dd.kms.zenodot.tests.evaluationTests;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
 
 import java.util.Collection;
 
@@ -20,10 +21,10 @@ public class BooleanLiteralTest extends EvaluationTest
 			.addTest("getBoolean(false)",	false);
 
 		testBuilder
-			.addTestWithError("getBoolean(tru)")
-			.addTestWithError("getBoolean(fals)")
-			.addTestWithError("getBoolean(TRUE)")
-			.addTestWithError("getBoolean(FALSE)");
+			.addTestWithError("getBoolean(tru)", SemanticException.class)
+			.addTestWithError("getBoolean(fals)", SemanticException.class)
+			.addTestWithError("getBoolean(TRUE)", SemanticException.class)
+			.addTestWithError("getBoolean(FALSE)", SemanticException.class);
 
 		return testBuilder.build();
 	}

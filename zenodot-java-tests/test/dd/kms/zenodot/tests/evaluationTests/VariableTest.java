@@ -3,6 +3,7 @@ package dd.kms.zenodot.tests.evaluationTests;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
 
 import java.util.Collection;
 
@@ -33,9 +34,9 @@ public class VariableTest extends EvaluationTest
 			.addTest("(modifiableVariable = 27) + modifiableVariable",	54);
 
 		testBuilder
-			.addTestWithError("xyz = 13")
-			.addTestWithError("abc = \"Test\"")
-			.addTestWithError("modifiableVariable = \"Test\"");
+			.addTestWithError("xyz = 13", SemanticException.class)
+			.addTestWithError("abc = \"Test\"", SemanticException.class)
+			.addTestWithError("modifiableVariable = \"Test\"", SemanticException.class);
 
 		return testBuilder.build();
 	}

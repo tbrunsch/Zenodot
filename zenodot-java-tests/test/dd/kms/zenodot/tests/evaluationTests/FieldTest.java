@@ -3,6 +3,8 @@ package dd.kms.zenodot.tests.evaluationTests;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
+import dd.kms.zenodot.v2.java.api.SyntaxException;
 
 import java.util.Collection;
 
@@ -19,9 +21,9 @@ public class FieldTest extends EvaluationTest
 			.addTest("l", (long) 1);
 
 		testBuilder
-			.addTestWithError("")
-			.addTestWithError("xyz")
-			.addTestWithError("d,");
+			.addTestWithError("", SyntaxException.class)
+			.addTestWithError("xyz", SemanticException.class)
+			.addTestWithError("d,", SyntaxException.class);
 
 		return testBuilder.build();
 	}

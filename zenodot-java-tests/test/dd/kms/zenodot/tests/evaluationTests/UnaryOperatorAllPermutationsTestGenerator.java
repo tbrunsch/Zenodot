@@ -182,7 +182,7 @@ public class UnaryOperatorAllPermutationsTestGenerator
 	}
 
 	private static String createTestWithErrorLine(String operator, String variableName) {
-		return "\t\t\t.addTestWithError(\"" + operator + variableName + "\")";
+		return "\t\t\t.addTestWithError(\"" + operator + variableName + "\", SemanticException.class)";
 	}
 
 	private static String createTestCode(String testCollectionMethodCalls, String testCollectionMethods) throws IOException {

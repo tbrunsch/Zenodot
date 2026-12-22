@@ -3,6 +3,8 @@ package dd.kms.zenodot.tests.evaluationTests;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
+import dd.kms.zenodot.v2.java.api.SyntaxException;
 
 import java.util.Collection;
 
@@ -23,11 +25,11 @@ public class CharacterLiteralTest extends EvaluationTest
 			.addTest("getChar('\\t')",	'\t');
 
 		testBuilder
-			.addTestWithError("getChar(x)")
-			.addTestWithError("getChar('x")
-			.addTestWithError("getChar('x)")
-			.addTestWithError("getChar(x')")
-			.addTestWithError("getChar('\')");
+			.addTestWithError("getChar(x)", SemanticException.class)
+			.addTestWithError("getChar('x", SyntaxException.class)
+			.addTestWithError("getChar('x)", SyntaxException.class)
+			.addTestWithError("getChar(x')", SemanticException.class)
+			.addTestWithError("getChar('\')", SyntaxException.class);
 
 		return testBuilder.build();
 	}

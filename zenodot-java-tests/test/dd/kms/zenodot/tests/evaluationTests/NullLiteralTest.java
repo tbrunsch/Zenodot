@@ -3,6 +3,8 @@ package dd.kms.zenodot.tests.evaluationTests;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
+import dd.kms.zenodot.v2.java.api.SyntaxException;
 
 import java.util.Collection;
 
@@ -17,9 +19,9 @@ public class NullLiteralTest extends EvaluationTest
 			.addTest("getObject(null)",	null);
 
 		testBuilder
-			.addTestWithError("nul")
-			.addTestWithError("getObject(nul)")
-			.addTestWithError("getObject(null");
+			.addTestWithError("nul", SemanticException.class)
+			.addTestWithError("getObject(nul)", SemanticException.class)
+			.addTestWithError("getObject(null", SyntaxException.class);
 
 		return testBuilder.build();
 	}

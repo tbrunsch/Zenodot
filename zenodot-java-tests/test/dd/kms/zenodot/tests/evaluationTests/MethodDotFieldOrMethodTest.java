@@ -1,9 +1,10 @@
 package dd.kms.zenodot.tests.evaluationTests;
 
-import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
+import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 
 import java.util.Collection;
 
@@ -26,9 +27,9 @@ public class MethodDotFieldOrMethodTest extends EvaluationTest
 
 		testBuilder
 			.configurator(null)
-			.addTestWithError("getTestClassAsObject().i")
-			.addTestWithError("getTestClassAsObject().d")
-			.addTestWithError("getTestClassAsObject().getString()");
+			.addTestWithError("getTestClassAsObject().i", SemanticException.class)
+			.addTestWithError("getTestClassAsObject().d", SemanticException.class)
+			.addTestWithError("getTestClassAsObject().getString()", SemanticException.class);
 
 		testBuilder
 			.configurator(test -> test.evaluationMode(EvaluationMode.DYNAMIC_TYPING))

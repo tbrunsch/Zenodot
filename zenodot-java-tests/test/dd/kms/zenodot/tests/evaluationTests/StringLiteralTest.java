@@ -3,6 +3,8 @@ package dd.kms.zenodot.tests.evaluationTests;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
+import dd.kms.zenodot.v2.java.api.SyntaxException;
 
 import java.util.Collection;
 
@@ -21,11 +23,11 @@ public class StringLiteralTest extends EvaluationTest
 			.addTest("getString(\"\\t\")",	"\t");
 
 		testBuilder
-			.addTestWithError("getString(xyz)")
-			.addTestWithError("getString(\"xyz")
-			.addTestWithError("getString(\"xyz)")
-			.addTestWithError("getString(xyz\")")
-			.addTestWithError("getString(\"\\\")");
+			.addTestWithError("getString(xyz)", SemanticException.class)
+			.addTestWithError("getString(\"xyz", SyntaxException.class)
+			.addTestWithError("getString(\"xyz)", SyntaxException.class)
+			.addTestWithError("getString(xyz\")", SemanticException.class)
+			.addTestWithError("getString(\"\\\")", SyntaxException.class);
 
 		return testBuilder.build();
 	}

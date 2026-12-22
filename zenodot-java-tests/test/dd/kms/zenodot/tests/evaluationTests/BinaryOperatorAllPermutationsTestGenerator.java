@@ -21,6 +21,8 @@ public class BinaryOperatorAllPermutationsTestGenerator
 	private static final String	TEST_BUILDER_NAME				= "testBuilder";
 	private static final String	TEST_INSTANCE_CLASS_NAME		= "TestClass";
 	private static final String	TEST_INSTANCE_NAME				= "testInstance";
+	private static final String	SEMANTIC_EXCEPTION				= "SemanticException";
+	private static final String	EVALUATION_EXCEPTION			= "EvaluationException";
 
 	public static void main(String[] args) throws IOException {
 		List<String> testCollectionMethodCallLines = new ArrayList<>();
@@ -211,17 +213,17 @@ public class BinaryOperatorAllPermutationsTestGenerator
 					addSuccessfulTest(operator, boxedVarName1, varName2, successfulTestLines);
 					addSuccessfulTest(operator, boxedVarName1, boxedVarName2, successfulTestLines);
 				} else {
-					addTestWithError(operator, varName1, varName2, testWithErrorLines);
+					addTestWithError(operator, varName1, varName2, SEMANTIC_EXCEPTION, testWithErrorLines);
 					boolean lhsPrimitive = lhsType.isPrimitive();
 					boolean rhsPrimitive = rhsType.isPrimitive();
 					if (rhsPrimitive) {
-						addTestWithError(operator, varName1, boxedVarName2, testWithErrorLines);
+						addTestWithError(operator, varName1, boxedVarName2, SEMANTIC_EXCEPTION, testWithErrorLines);
 					}
 					if (lhsPrimitive) {
-						addTestWithError(operator, boxedVarName1, varName2, testWithErrorLines);
+						addTestWithError(operator, boxedVarName1, varName2, SEMANTIC_EXCEPTION, testWithErrorLines);
 					}
 					if (lhsPrimitive && rhsPrimitive) {
-						addTestWithError(operator, boxedVarName1, boxedVarName2, testWithErrorLines);
+						addTestWithError(operator, boxedVarName1, boxedVarName2, SEMANTIC_EXCEPTION, testWithErrorLines);
 					}
 				}
 			}
@@ -272,17 +274,17 @@ public class BinaryOperatorAllPermutationsTestGenerator
 					addSuccessfulTest(operator, boxedVarName1, varName2, successfulTestLines);
 					addSuccessfulTest(operator, boxedVarName1, boxedVarName2, successfulTestLines);
 				} else {
-					addTestWithError(operator, varName1, varName2, testWithErrorLines);
+					addTestWithError(operator, varName1, varName2, SEMANTIC_EXCEPTION, testWithErrorLines);
 					boolean lhsPrimitive = lhsType.isPrimitive();
 					boolean rhsPrimitive = rhsType.isPrimitive();
 					if (rhsPrimitive) {
-						addTestWithError(operator, varName1, boxedVarName2, testWithErrorLines);
+						addTestWithError(operator, varName1, boxedVarName2, SEMANTIC_EXCEPTION, testWithErrorLines);
 					}
 					if (lhsPrimitive) {
-						addTestWithError(operator, boxedVarName1, varName2, testWithErrorLines);
+						addTestWithError(operator, boxedVarName1, varName2, SEMANTIC_EXCEPTION, testWithErrorLines);
 					}
 					if (lhsPrimitive && rhsPrimitive) {
-						addTestWithError(operator, boxedVarName1, boxedVarName2, testWithErrorLines);
+						addTestWithError(operator, boxedVarName1, boxedVarName2, SEMANTIC_EXCEPTION, testWithErrorLines);
 					}
 				}
 			}
@@ -336,15 +338,15 @@ public class BinaryOperatorAllPermutationsTestGenerator
 
 				boolean lhsPrimitive = lhsType.isPrimitive();
 				boolean rhsPrimitive = rhsType.isPrimitive();
-				addSuccessfulTestOrTestWithError(operator, varName1, varName2, successfulTestLines, testWithErrorLines, comparisonUnboxedUnboxedValid);
+				addSuccessfulTestOrTestWithError(operator, varName1, varName2, successfulTestLines, testWithErrorLines, comparisonUnboxedUnboxedValid, SEMANTIC_EXCEPTION);
 				if (rhsPrimitive) {
-					addSuccessfulTestOrTestWithError(operator, varName1, boxedVarName2, successfulTestLines, testWithErrorLines, comparisonUnboxedBoxedValid);
+					addSuccessfulTestOrTestWithError(operator, varName1, boxedVarName2, successfulTestLines, testWithErrorLines, comparisonUnboxedBoxedValid, SEMANTIC_EXCEPTION);
 				}
 				if (lhsPrimitive) {
-					addSuccessfulTestOrTestWithError(operator, boxedVarName1, varName2, successfulTestLines, testWithErrorLines, comparisonBoxedUnboxedValid);
+					addSuccessfulTestOrTestWithError(operator, boxedVarName1, varName2, successfulTestLines, testWithErrorLines, comparisonBoxedUnboxedValid, SEMANTIC_EXCEPTION);
 				}
 				if (lhsPrimitive && rhsPrimitive) {
-					addSuccessfulTestOrTestWithError(operator, boxedVarName1, boxedVarName2, successfulTestLines, testWithErrorLines, comparisonBoxedBoxedValid);
+					addSuccessfulTestOrTestWithError(operator, boxedVarName1, boxedVarName2, successfulTestLines, testWithErrorLines, comparisonBoxedBoxedValid, SEMANTIC_EXCEPTION);
 				}
 			}
 		}
@@ -370,15 +372,15 @@ public class BinaryOperatorAllPermutationsTestGenerator
 				} else {
 					boolean lhsPrimitive = lhsType.isPrimitive();
 					boolean rhsPrimitive = rhsType.isPrimitive();
-					addTestWithError(operator, varName1, varName2, testWithErrorLines);
+					addTestWithError(operator, varName1, varName2, SEMANTIC_EXCEPTION, testWithErrorLines);
 					if (rhsPrimitive) {
-						addTestWithError(operator, varName1, boxedVarName2, testWithErrorLines);
+						addTestWithError(operator, varName1, boxedVarName2, SEMANTIC_EXCEPTION, testWithErrorLines);
 					}
 					if (lhsPrimitive) {
-						addTestWithError(operator, boxedVarName1, varName2, testWithErrorLines);
+						addTestWithError(operator, boxedVarName1, varName2, SEMANTIC_EXCEPTION, testWithErrorLines);
 					}
 					if (lhsPrimitive && rhsPrimitive) {
-						addTestWithError(operator, boxedVarName1, boxedVarName2, testWithErrorLines);
+						addTestWithError(operator, boxedVarName1, boxedVarName2, SEMANTIC_EXCEPTION, testWithErrorLines);
 					}
 				}
 			}
@@ -405,15 +407,15 @@ public class BinaryOperatorAllPermutationsTestGenerator
 				} else {
 					boolean lhsPrimitive = lhsType.isPrimitive();
 					boolean rhsPrimitive = rhsType.isPrimitive();
-					addTestWithError(operator, varName1, varName2, testWithErrorLines);
+					addTestWithError(operator, varName1, varName2, SEMANTIC_EXCEPTION, testWithErrorLines);
 					if (rhsPrimitive) {
-						addTestWithError(operator, varName1, boxedVarName2, testWithErrorLines);
+						addTestWithError(operator, varName1, boxedVarName2, SEMANTIC_EXCEPTION, testWithErrorLines);
 					}
 					if (lhsPrimitive) {
-						addTestWithError(operator, boxedVarName1, varName2, testWithErrorLines);
+						addTestWithError(operator, boxedVarName1, varName2, SEMANTIC_EXCEPTION, testWithErrorLines);
 					}
 					if (lhsPrimitive && rhsPrimitive) {
-						addTestWithError(operator, boxedVarName1, boxedVarName2, testWithErrorLines);
+						addTestWithError(operator, boxedVarName1, boxedVarName2, SEMANTIC_EXCEPTION, testWithErrorLines);
 					}
 				}
 			}
@@ -438,15 +440,17 @@ public class BinaryOperatorAllPermutationsTestGenerator
 				boolean assignmentUnboxedBoxedValid = assignmentUnboxedUnboxedValid;
 				boolean assignmentBoxedUnboxedValid = lhsType == rhsType;
 				boolean assignmentBoxedBoxedValid = assignmentBoxedUnboxedValid;
-				addSuccessfulTestOrTestWithError("=", varNameForAssignment, varName2, successfulTestLines, testWithErrorLines, assignmentUnboxedUnboxedValid);
+				// an Object is cast at runtime: the assignment fails only for the actual value
+				String assignmentException = rhsType == Type.OBJECT ? EVALUATION_EXCEPTION : SEMANTIC_EXCEPTION;
+				addSuccessfulTestOrTestWithError("=", varNameForAssignment, varName2, successfulTestLines, testWithErrorLines, assignmentUnboxedUnboxedValid, assignmentException);
 				if (rhsPrimitive) {
-					addSuccessfulTestOrTestWithError("=", varNameForAssignment, boxedVarName2, successfulTestLines, testWithErrorLines, assignmentUnboxedBoxedValid);
+					addSuccessfulTestOrTestWithError("=", varNameForAssignment, boxedVarName2, successfulTestLines, testWithErrorLines, assignmentUnboxedBoxedValid, assignmentException);
 				}
 				if (lhsPrimitive) {
-					addSuccessfulTestOrTestWithError("=", boxedVarNameForAssignment, varName2, successfulTestLines, testWithErrorLines, assignmentBoxedUnboxedValid);
+					addSuccessfulTestOrTestWithError("=", boxedVarNameForAssignment, varName2, successfulTestLines, testWithErrorLines, assignmentBoxedUnboxedValid, assignmentException);
 				}
 				if (lhsPrimitive && rhsPrimitive) {
-					addSuccessfulTestOrTestWithError("=", boxedVarNameForAssignment, boxedVarName2, successfulTestLines, testWithErrorLines, assignmentBoxedBoxedValid);
+					addSuccessfulTestOrTestWithError("=", boxedVarNameForAssignment, boxedVarName2, successfulTestLines, testWithErrorLines, assignmentBoxedBoxedValid, assignmentException);
 				}
 			}
 		}
@@ -474,15 +478,15 @@ public class BinaryOperatorAllPermutationsTestGenerator
 				boolean assignmentUnboxedBoxedValid = assignmentUnboxedUnboxedValid;
 				boolean assignmentBoxedUnboxedValid = lhsType.isAssignableFrom(Type.INT) && lhsType.isAssignableFrom(rhsType);
 				boolean assignmentBoxedBoxedValid = assignmentBoxedUnboxedValid;
-				addSuccessfulTestOrTestWithError(operator, varNameForAssignment, varName2, successfulTestLines, testWithErrorLines, assignmentUnboxedUnboxedValid);
+				addSuccessfulTestOrTestWithError(operator, varNameForAssignment, varName2, successfulTestLines, testWithErrorLines, assignmentUnboxedUnboxedValid, SEMANTIC_EXCEPTION);
 				if (rhsPrimitive) {
-					addSuccessfulTestOrTestWithError(operator, varNameForAssignment, boxedVarName2, successfulTestLines, testWithErrorLines, assignmentUnboxedBoxedValid);
+					addSuccessfulTestOrTestWithError(operator, varNameForAssignment, boxedVarName2, successfulTestLines, testWithErrorLines, assignmentUnboxedBoxedValid, SEMANTIC_EXCEPTION);
 				}
 				if (lhsPrimitive) {
-					addSuccessfulTestOrTestWithError(operator, boxedVarNameForAssignment, varName2, successfulTestLines, testWithErrorLines, assignmentBoxedUnboxedValid);
+					addSuccessfulTestOrTestWithError(operator, boxedVarNameForAssignment, varName2, successfulTestLines, testWithErrorLines, assignmentBoxedUnboxedValid, SEMANTIC_EXCEPTION);
 				}
 				if (lhsPrimitive && rhsPrimitive) {
-					addSuccessfulTestOrTestWithError(operator, boxedVarNameForAssignment, boxedVarName2, successfulTestLines, testWithErrorLines, assignmentBoxedBoxedValid);
+					addSuccessfulTestOrTestWithError(operator, boxedVarNameForAssignment, boxedVarName2, successfulTestLines, testWithErrorLines, assignmentBoxedBoxedValid, SEMANTIC_EXCEPTION);
 				}
 			}
 		}
@@ -531,15 +535,15 @@ public class BinaryOperatorAllPermutationsTestGenerator
 					assignmentBoxedUnboxedValid = assignmentBoxedBoxedValid = lhsType.isAssignableFrom(Type.INT) && lhsType.isAssignableFrom(rhsType);
 				}
 
-				addSuccessfulTestOrTestWithError(operator, varNameForAssignment, varName2, successfulTestLines, testWithErrorLines, assignmentUnboxedUnboxedValid);
+				addSuccessfulTestOrTestWithError(operator, varNameForAssignment, varName2, successfulTestLines, testWithErrorLines, assignmentUnboxedUnboxedValid, SEMANTIC_EXCEPTION);
 				if (rhsPrimitive) {
-					addSuccessfulTestOrTestWithError(operator, varNameForAssignment, boxedVarName2, successfulTestLines, testWithErrorLines, assignmentUnboxedBoxedValid);
+					addSuccessfulTestOrTestWithError(operator, varNameForAssignment, boxedVarName2, successfulTestLines, testWithErrorLines, assignmentUnboxedBoxedValid, SEMANTIC_EXCEPTION);
 				}
 				if (lhsPrimitive) {
-					addSuccessfulTestOrTestWithError(operator, boxedVarNameForAssignment, varName2, successfulTestLines, testWithErrorLines, assignmentBoxedUnboxedValid);
+					addSuccessfulTestOrTestWithError(operator, boxedVarNameForAssignment, varName2, successfulTestLines, testWithErrorLines, assignmentBoxedUnboxedValid, SEMANTIC_EXCEPTION);
 				}
 				if (lhsPrimitive && rhsPrimitive) {
-					addSuccessfulTestOrTestWithError(operator, boxedVarNameForAssignment, boxedVarName2, successfulTestLines, testWithErrorLines, assignmentBoxedBoxedValid);
+					addSuccessfulTestOrTestWithError(operator, boxedVarNameForAssignment, boxedVarName2, successfulTestLines, testWithErrorLines, assignmentBoxedBoxedValid, SEMANTIC_EXCEPTION);
 				}
 			}
 		}
@@ -570,15 +574,15 @@ public class BinaryOperatorAllPermutationsTestGenerator
 					assignmentBoxedUnboxedValid = assignmentBoxedBoxedValid = lhsType.isAssignableFrom(Type.INT);
 				}
 
-				addSuccessfulTestOrTestWithError(operator, varNameForAssignment, varName2, successfulTestLines, testWithErrorLines, assignmentUnboxedUnboxedValid);
+				addSuccessfulTestOrTestWithError(operator, varNameForAssignment, varName2, successfulTestLines, testWithErrorLines, assignmentUnboxedUnboxedValid, SEMANTIC_EXCEPTION);
 				if (rhsPrimitive) {
-					addSuccessfulTestOrTestWithError(operator, varNameForAssignment, boxedVarName2, successfulTestLines, testWithErrorLines, assignmentUnboxedBoxedValid);
+					addSuccessfulTestOrTestWithError(operator, varNameForAssignment, boxedVarName2, successfulTestLines, testWithErrorLines, assignmentUnboxedBoxedValid, SEMANTIC_EXCEPTION);
 				}
 				if (lhsPrimitive) {
-					addSuccessfulTestOrTestWithError(operator, boxedVarNameForAssignment, varName2, successfulTestLines, testWithErrorLines, assignmentBoxedUnboxedValid);
+					addSuccessfulTestOrTestWithError(operator, boxedVarNameForAssignment, varName2, successfulTestLines, testWithErrorLines, assignmentBoxedUnboxedValid, SEMANTIC_EXCEPTION);
 				}
 				if (lhsPrimitive && rhsPrimitive) {
-					addSuccessfulTestOrTestWithError(operator, boxedVarNameForAssignment, boxedVarName2, successfulTestLines, testWithErrorLines, assignmentBoxedBoxedValid);
+					addSuccessfulTestOrTestWithError(operator, boxedVarNameForAssignment, boxedVarName2, successfulTestLines, testWithErrorLines, assignmentBoxedBoxedValid, SEMANTIC_EXCEPTION);
 				}
 			}
 		}
@@ -603,11 +607,11 @@ public class BinaryOperatorAllPermutationsTestGenerator
 		return "\t\t" + TEST_BUILDER_NAME;
 	}
 
-	private static void addSuccessfulTestOrTestWithError(String operator, String lhsVariableName, String rhsVariableName, List<String> successfulTestLines, List<String> testWithErrorLines, boolean success) {
+	private static void addSuccessfulTestOrTestWithError(String operator, String lhsVariableName, String rhsVariableName, List<String> successfulTestLines, List<String> testWithErrorLines, boolean success, String exceptionClass) {
 		if (success) {
 			addSuccessfulTest(operator, lhsVariableName, rhsVariableName, successfulTestLines);
 		} else {
-			addTestWithError(operator, lhsVariableName, rhsVariableName, testWithErrorLines);
+			addTestWithError(operator, lhsVariableName, rhsVariableName, exceptionClass, testWithErrorLines);
 		}
 	}
 
@@ -620,13 +624,13 @@ public class BinaryOperatorAllPermutationsTestGenerator
 		return "\t\t\t.addTest(\"" + lhsVariableName + " " + operator + " " + rhsVariableName + "\",\t" + TEST_INSTANCE_NAME + "." + lhsVariableName + " " + operator + " " + TEST_INSTANCE_NAME + "." + rhsVariableName + ")";
 	}
 
-	private static void addTestWithError(String operator, String lhsVariableName, String rhsVariableName, List<String> testWithErrorLines) {
-		String testLine = createTestWithErrorLine(operator, lhsVariableName, rhsVariableName);
+	private static void addTestWithError(String operator, String lhsVariableName, String rhsVariableName, String exceptionClass, List<String> testWithErrorLines) {
+		String testLine = createTestWithErrorLine(operator, lhsVariableName, rhsVariableName, exceptionClass);
 		testWithErrorLines.add(testLine);
 	}
 
-	private static String createTestWithErrorLine(String operator, String lhsVariableName, String rhsVariableName) {
-		return "\t\t\t.addTestWithError(\"" + lhsVariableName + " " + operator + " " + rhsVariableName + "\")";
+	private static String createTestWithErrorLine(String operator, String lhsVariableName, String rhsVariableName, String exceptionClass) {
+		return "\t\t\t.addTestWithError(\"" + lhsVariableName + " " + operator + " " + rhsVariableName + "\", " + exceptionClass + ".class)";
 	}
 
 	private static String createTestCode(String testCollectionMethodCalls, String testCollectionMethods) throws IOException {

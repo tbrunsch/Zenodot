@@ -75,7 +75,7 @@ public abstract class EvaluationTest extends AbstractTest<EvaluationTest>
 		assertEquals(expectedValue, actualValue, "Expression: " + expression);
 	}
 
-	void testEvaluationWithError(String expression, boolean compile) {
+	void testEvaluationWithError(String expression, boolean compile, Class<? extends Exception> expectedExceptionClass) {
 		ParserSettings settings = settingsBuilder.build();
 		try {
 			ExpressionParser expressionParser = Parsers.createExpressionParserBuilder(settings)
@@ -90,7 +90,7 @@ public abstract class EvaluationTest extends AbstractTest<EvaluationTest>
 			}
 			fail("Expression: " + expression + " - Expected an exception, but got " + unexpectedResult);
 		} catch (ParseException e) {
-			// expected
+			assertEquals(expectedExceptionClass, e.getClass(), "Expression: " + expression + " - " + e.getMessage());
 		}
 	}
 }

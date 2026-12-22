@@ -1,9 +1,10 @@
 package dd.kms.zenodot.tests.evaluationTests;
 
-import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
+import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 
 import java.util.Collection;
 
@@ -15,8 +16,8 @@ public class MethodOverloadWithDynamicTypingTest extends EvaluationTest
 
 		testBuilder
 			.configurator(null)
-			.addTestWithError("getTestClass(getTestClass(i)).myInt")
-			.addTestWithError("getTestClass(getTestClass(j)).myString");
+			.addTestWithError("getTestClass(getTestClass(i)).myInt", SemanticException.class)
+			.addTestWithError("getTestClass(getTestClass(j)).myString", SemanticException.class);
 
 		testBuilder
 			.configurator(test -> test.evaluationMode(EvaluationMode.DYNAMIC_TYPING))
@@ -25,8 +26,8 @@ public class MethodOverloadWithDynamicTypingTest extends EvaluationTest
 
 		testBuilder
 			.configurator(test -> test.evaluationMode(EvaluationMode.DYNAMIC_TYPING))
-			.addTestWithError("getTestClass(getTestClass(i)).myString")
-			.addTestWithError("getTestClass(getTestClass(j)).myInt");
+			.addTestWithError("getTestClass(getTestClass(i)).myString", SemanticException.class)
+			.addTestWithError("getTestClass(getTestClass(j)).myInt", SemanticException.class);
 
 		return testBuilder.build();
 	}

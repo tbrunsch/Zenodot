@@ -3,6 +3,8 @@ package dd.kms.zenodot.tests.evaluationTests;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
+import dd.kms.zenodot.v2.java.api.SyntaxException;
 
 import java.util.Collection;
 
@@ -27,9 +29,9 @@ public class IntegerLiteralTest extends EvaluationTest
 			.addTest("getLong(5000000000l)",	testInstance.getLong(5000000000l));
 
 		testBuilder
-			.addTestWithError("getByte(123)")
-			.addTestWithError("getShort(1000)")
-			.addTestWithError("getInt(5000000000)");
+			.addTestWithError("getByte(123)", SemanticException.class)
+			.addTestWithError("getShort(1000)", SemanticException.class)
+			.addTestWithError("getInt(5000000000)", SyntaxException.class);
 
 		return testBuilder.build();
 	}

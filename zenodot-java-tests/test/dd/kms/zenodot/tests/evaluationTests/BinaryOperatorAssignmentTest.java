@@ -4,6 +4,7 @@ import dd.kms.zenodot.tests.common.ResettableTestClass;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
 
 import java.util.Collection;
 
@@ -27,8 +28,8 @@ public class BinaryOperatorAssignmentTest extends EvaluationTest
 			.addTest("npeTrigger != null && npeTrigger.counter > 0",	testInstance.npeTrigger != null && testInstance.npeTrigger.counter > 0);
 
 		testBuilder
-			.addTestWithError("reset().getCounter(FALSE() && 5")
-			.addTestWithError("reset().getCounter(TRUE() || 'X'");
+			.addTestWithError("reset().getCounter(FALSE() && 5", SemanticException.class)
+			.addTestWithError("reset().getCounter(TRUE() || 'X'", SemanticException.class);
 
 		return testBuilder.build();
 	}

@@ -4,6 +4,7 @@ import dd.kms.zenodot.tests.common.ResettableTestClass;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
+import dd.kms.zenodot.v2.java.api.SemanticException;
 
 import java.util.Collection;
 
@@ -24,9 +25,9 @@ public class BinaryOperatorShortCircuitEvaluationTest extends EvaluationTest
 			.addTest("get(d = f = i = -3).i",	testInstance.get(testInstance.d = testInstance.f = testInstance.i = -3).i);
 
 		testBuilder
-			.addTestWithError("getCounter(FALSE() && 5")
-			.addTestWithError("getCounter(TRUE() || 'X'")
-			.addTestWithError("getCounter(FALSE() && false");
+			.addTestWithError("getCounter(FALSE() && 5", SemanticException.class)
+			.addTestWithError("getCounter(TRUE() || 'X'", SemanticException.class)
+			.addTestWithError("getCounter(FALSE() && false", SemanticException.class);
 
 		return testBuilder.build();
 	}
