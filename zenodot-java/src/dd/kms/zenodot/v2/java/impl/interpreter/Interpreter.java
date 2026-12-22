@@ -1,7 +1,9 @@
 package dd.kms.zenodot.v2.java.impl.interpreter;
 
 import com.google.common.collect.ImmutableList;
+import dd.kms.zenodot.v2.core.access.ConstructUse;
 import dd.kms.zenodot.v2.core.common.Nullable;
+import dd.kms.zenodot.v2.core.eval.ExecutionAbortedError;
 import dd.kms.zenodot.v2.core.eval.Scope;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.nodes.Nodes;
@@ -11,7 +13,6 @@ import dd.kms.zenodot.v2.core.parser.Diagnostics;
 import dd.kms.zenodot.v2.core.parser.ParseResult;
 import dd.kms.zenodot.v2.core.parser.Parser;
 import dd.kms.zenodot.v2.java.api.EvaluationException;
-import dd.kms.zenodot.v2.java.api.ExecutionAbortedError;
 import dd.kms.zenodot.v2.java.api.ExecutionAbortedException;
 import dd.kms.zenodot.v2.java.api.ParseException;
 import dd.kms.zenodot.v2.java.api.SemanticException;
@@ -26,7 +27,6 @@ import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
 import dd.kms.zenodot.v2.java.api.result.ExecutableArgumentInfo;
 import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
-import dd.kms.zenodot.v2.java.api.tags.TaggedConstruct;
 import dd.kms.zenodot.v2.java.impl.classes.ClassDataProvider;
 import dd.kms.zenodot.v2.java.syntax.JavaGrammar;
 import dd.kms.zenodot.v2.java.syntax.nodes.MethodCallNode;
@@ -108,7 +108,7 @@ public final class Interpreter
 		throwIfErrors(parseResult, analysis);
 		Class<?> resultType = analysis.resultType;
 		Class<?> lambdaResultType = analysis.lambdaResultTypes.get(parseResult.getRoot());
-		List<TaggedConstruct> taggedConstructs = ImmutableList.copyOf(analysis.taggedConstructs.values());
+		List<ConstructUse> taggedConstructs = ImmutableList.copyOf(analysis.taggedConstructs.values());
 		return new Compiled(parseResult, source, expectation, cache, resultType, lambdaResultType, taggedConstructs);
 	}
 
@@ -116,7 +116,7 @@ public final class Interpreter
 	 * Returns the constructs with tags the text refers to. The text is analysed without side effects. This method
 	 * cannot throw a {@link ParseException}, so an abort is thrown as {@link ExecutionAbortedError}.
 	 */
-	public List<TaggedConstruct> getTaggedConstructs(Source source, Value thisValue) {
+	public List<ConstructUse> getTaggedConstructs(Source source, Value thisValue) {
 		ParseResult parseResult = parse(source);
 		try {
 			RunState analysis = analyse(parseResult, source, thisValue, Policy.analysis(settings.getEvaluationMode()), Expectation.NONE, new ResolutionCache());
@@ -136,9 +136,9 @@ public final class Interpreter
 		private final Class<?>					resultType;
 		@Nullable
 		private final Class<?>					lambdaResultType;
-		private final List<TaggedConstruct>		taggedConstructs;
+		private final List<ConstructUse>		taggedConstructs;
 
-		Compiled(ParseResult parseResult, Source source, Expectation expectation, ResolutionCache cache, @Nullable Class<?> resultType, @Nullable Class<?> lambdaResultType, List<TaggedConstruct> taggedConstructs) {
+		Compiled(ParseResult parseResult, Source source, Expectation expectation, ResolutionCache cache, @Nullable Class<?> resultType, @Nullable Class<?> lambdaResultType, List<ConstructUse> taggedConstructs) {
 			this.parseResult = parseResult;
 			this.source = source;
 			this.expectation = expectation;
@@ -163,7 +163,7 @@ public final class Interpreter
 			return lambdaResultType;
 		}
 
-		public List<TaggedConstruct> getTaggedConstructs() {
+		public List<ConstructUse> getTaggedConstructs() {
 			return taggedConstructs;
 		}
 	}
@@ -384,7 +384,7 @@ public final class Interpreter
 	}
 
 	/**
-	 * Converts an error raised by a node handler. An access blocked by a tag listener is an evaluation failure,
+	 * Converts an error raised by a node handler. An access blocked by an access listener is an evaluation failure,
 	 * everything else a semantic error.
 	 */
 	private static ParseException toParseException(String text, NodeException e) {

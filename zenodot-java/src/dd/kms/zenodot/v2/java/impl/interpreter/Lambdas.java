@@ -1,6 +1,7 @@
 package dd.kms.zenodot.v2.java.impl.interpreter;
 
 import dd.kms.zenodot.v2.core.common.Nullable;
+import dd.kms.zenodot.v2.core.eval.ExecutionBudget;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.java.api.eval.Expectation;
 import dd.kms.zenodot.v2.java.api.eval.JavaTypes;

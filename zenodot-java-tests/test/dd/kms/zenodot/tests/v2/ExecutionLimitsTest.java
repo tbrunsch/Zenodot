@@ -1,5 +1,7 @@
 package dd.kms.zenodot.tests.v2;
 
+import dd.kms.zenodot.v2.core.eval.AbortReason;
+import dd.kms.zenodot.v2.core.eval.ExecutionAbortedError;
 import dd.kms.zenodot.v2.java.api.*;
 import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
@@ -18,7 +20,7 @@ import java.util.function.Predicate;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Timeout, step limit and cancellation by interruption (see {@link dd.kms.zenodot.v2.java.api.settings.ExecutionLimits})
+ * Timeout, step limit and cancellation by interruption (see {@link dd.kms.zenodot.v2.core.eval.ExecutionLimits})
  */
 public class ExecutionLimitsTest
 {

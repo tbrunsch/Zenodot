@@ -1,9 +1,9 @@
 package dd.kms.zenodot.v2.java.impl.interpreter;
 
 import com.google.common.collect.ArrayListMultimap;
-import com.google.common.collect.LinkedHashMultimap;
 import com.google.common.collect.ListMultimap;
-import com.google.common.collect.SetMultimap;
+import dd.kms.zenodot.v2.core.access.AccessListener;
+import dd.kms.zenodot.v2.core.access.Tags;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.grammar.Grammar;
 import dd.kms.zenodot.v2.core.grammar.GrammarBuilder;
@@ -14,12 +14,11 @@ import dd.kms.zenodot.v2.java.api.completion.CompletionProvider;
 import dd.kms.zenodot.v2.java.api.completion.StringLiteralCompletionProvider;
 import dd.kms.zenodot.v2.java.api.eval.NodeHandler;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
-import dd.kms.zenodot.v2.java.api.tags.TagListener;
-import dd.kms.zenodot.v2.java.api.tags.Tags;
 import dd.kms.zenodot.v2.java.common.ReflectionUtils;
 import dd.kms.zenodot.v2.java.syntax.JavaGrammar;
 
 import java.lang.reflect.Executable;
+import java.lang.reflect.Method;
 import java.util.*;
 
 /**
@@ -37,9 +36,8 @@ public final class ResolverConfiguration implements ResolverBuilder
 	private final Map<Class<? extends Node>, NodeHandler<?>>						handlers					= new HashMap<>();
 	private final ListMultimap<Class<? extends Node>, CompletionProvider<?>>		completionProviders			= ArrayListMultimap.create();
 	private final ListMultimap<StringLiteralKey, StringLiteralCompletionProvider>	stringLiteralProviders		= ArrayListMultimap.create();
-	private final SetMultimap<Object, String>										tagsByConstruct				= LinkedHashMultimap.create();
-	private final SetMultimap<String, String>										parentTagsByTag				= LinkedHashMultimap.create();
-	private final List<TagListener>													tagListeners				= new ArrayList<>();
+	private final Tags.Builder														tagsBuilder					= Tags.builder().inheritance(ResolverConfiguration::getTagAncestors);
+	private final List<AccessListener>												accessListeners				= new ArrayList<>();
 
 	private final Grammar	grammar;
 	private final Tags		tags;
@@ -52,7 +50,7 @@ public final class ResolverConfiguration implements ResolverBuilder
 			extension.configure(grammarBuilder, this);
 		}
 		grammar = grammarBuilder.build();
-		tags = new Tags(tagsByConstruct, parentTagsByTag);
+		tags = tagsBuilder.build();
 		frozen = true;
 	}
 
@@ -64,8 +62,41 @@ public final class ResolverConfiguration implements ResolverBuilder
 		return tags;
 	}
 
-	List<TagListener> getTagListeners() {
-		return tagListeners;
+	List<AccessListener> getAccessListeners() {
+		return accessListeners;
+	}
+
+	/**
+	 * The Java rule of tag inheritance: a method inherits the tags of the methods it overrides, a class the tags
+	 * of its supertypes. Members do not inherit the tags of their class.
+	 */
+	private static Collection<?> getTagAncestors(Object construct) {
+		if (construct instanceof Method) {
+			return ReflectionUtils.getBaseMethods((Method) construct);
+		}
+		if (construct instanceof Class) {
+			return getSuperTypes((Class<?>) construct);
+		}
+		return Collections.emptyList();
+	}
+
+	private static Set<Class<?>> getSuperTypes(Class<?> clazz) {
+		Set<Class<?>> superTypes = new LinkedHashSet<>();
+		Deque<Class<?>> classesToProcess = new ArrayDeque<>();
+		classesToProcess.add(clazz);
+		while (!classesToProcess.isEmpty()) {
+			Class<?> currentClass = classesToProcess.removeFirst();
+			Class<?> superClass = currentClass.getSuperclass();
+			if (superClass != null && superTypes.add(superClass)) {
+				classesToProcess.add(superClass);
+			}
+			for (Class<?> superInterface : currentClass.getInterfaces()) {
+				if (superTypes.add(superInterface)) {
+					classesToProcess.add(superInterface);
+				}
+			}
+		}
+		return superTypes;
 	}
 
 	@Nullable
@@ -140,21 +171,21 @@ public final class ResolverConfiguration implements ResolverBuilder
 	@Override
 	public ResolverBuilder tag(Object construct, String... tags) {
 		checkNotFrozen();
-		tagsByConstruct.putAll(construct, Arrays.asList(tags));
+		tagsBuilder.tag(construct, tags);
 		return this;
 	}
 
 	@Override
 	public ResolverBuilder tagRelation(String tag, String parentTag) {
 		checkNotFrozen();
-		parentTagsByTag.put(tag, parentTag);
+		tagsBuilder.relation(tag, parentTag);
 		return this;
 	}
 
 	@Override
-	public ResolverBuilder tagListener(TagListener listener) {
+	public ResolverBuilder accessListener(AccessListener listener) {
 		checkNotFrozen();
-		tagListeners.add(listener);
+		accessListeners.add(listener);
 		return this;
 	}
 

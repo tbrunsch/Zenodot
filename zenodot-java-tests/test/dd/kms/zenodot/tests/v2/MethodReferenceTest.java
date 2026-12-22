@@ -2,6 +2,7 @@ package dd.kms.zenodot.tests.v2;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import dd.kms.zenodot.v2.core.access.ConstructUse;
 import dd.kms.zenodot.v2.java.api.EvaluationException;
 import dd.kms.zenodot.v2.java.api.ExpressionParser;
 import dd.kms.zenodot.v2.java.api.ParseException;
@@ -11,7 +12,6 @@ import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
 import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
-import dd.kms.zenodot.v2.java.api.tags.TaggedConstruct;
 import dd.kms.zenodot.v2.java.common.AccessModifier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -141,13 +141,13 @@ public class MethodReferenceTest
 		ExpressionParser parser = Parsers.createExpressionParser(createSettings(EvaluationMode.STATIC_TYPING)
 			.extension((grammar, resolver) -> resolver
 				.tag(delete, TAG)
-				.tagListener(access -> accessedArguments.add(access.getArguments().get(0))))
+				.accessListener(access -> accessedArguments.add(access.getArguments().get(0))))
 			.build());
 		TestClass testInstance = new TestClass();
 		String code = "names.forEach(this::delete);";
-		List<TaggedConstruct> taggedConstructs = parser.getTaggedConstructs(code, true, testInstance);
+		List<ConstructUse> taggedConstructs = parser.getTaggedConstructs(code, true, testInstance);
 		assertEquals(1, taggedConstructs.size());
-		TaggedConstruct taggedConstruct = taggedConstructs.get(0);
+		ConstructUse taggedConstruct = taggedConstructs.get(0);
 		assertEquals(delete, taggedConstruct.getConstruct());
 		assertEquals("delete", code.substring(taggedConstruct.getStart(), taggedConstruct.getEnd()));
 		// the listener is called on each invocation through the reference
@@ -162,7 +162,7 @@ public class MethodReferenceTest
 		ExpressionParser parser = Parsers.createExpressionParser(createSettings(EvaluationMode.STATIC_TYPING)
 			.extension((grammar, resolver) -> resolver
 				.tag(delete, TAG)
-				.tagListener(access -> {
+				.accessListener(access -> {
 					throw new SecurityException("blocked");
 				}))
 			.build());

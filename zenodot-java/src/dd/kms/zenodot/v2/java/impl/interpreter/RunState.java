@@ -1,11 +1,12 @@
 package dd.kms.zenodot.v2.java.impl.interpreter;
 
+import dd.kms.zenodot.v2.core.access.ConstructUse;
 import dd.kms.zenodot.v2.core.common.Nullable;
+import dd.kms.zenodot.v2.core.eval.ExecutionBudget;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.nodes.Nodes;
 import dd.kms.zenodot.v2.core.parser.Diagnostic;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
-import dd.kms.zenodot.v2.java.api.tags.TaggedConstruct;
 import dd.kms.zenodot.v2.java.impl.classes.ClassDataProvider;
 
 import java.util.*;
@@ -22,7 +23,7 @@ final class RunState
 	final ClassDataProvider			classDataProvider;
 
 	/**
-	 * Each run gets the full {@link dd.kms.zenodot.v2.java.api.settings.ExecutionLimits}
+	 * Each run gets the full {@link dd.kms.zenodot.v2.core.eval.ExecutionLimits}
 	 */
 	final ExecutionBudget			budget;
 
@@ -63,7 +64,7 @@ final class RunState
 	 * exceptions. They are reported as {@link dd.kms.zenodot.v2.java.api.EvaluationException}.
 	 */
 	final Map<Diagnostic, Throwable>	evaluationFailures	= new HashMap<>();
-	final Map<String, TaggedConstruct>	taggedConstructs	= new LinkedHashMap<>();
+	final Map<String, ConstructUse>	taggedConstructs	= new LinkedHashMap<>();
 
 	RunState(ResolverConfiguration config, ParserSettings settings, String text, ResolutionCache cache, @Nullable Class<?> thisClass, boolean tolerant, boolean collectTags, @Nullable Node root, @Nullable Node completionTarget, int caretPosition) {
 		this.config = config;

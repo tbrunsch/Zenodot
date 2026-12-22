@@ -1,6 +1,7 @@
 package dd.kms.zenodot.v2.java.api.settings;
 
 import com.google.common.collect.ImmutableList;
+import dd.kms.zenodot.v2.core.eval.ExecutionLimits;
 import dd.kms.zenodot.v2.java.api.ZenodotExtension;
 import dd.kms.zenodot.v2.java.common.AccessModifier;
 

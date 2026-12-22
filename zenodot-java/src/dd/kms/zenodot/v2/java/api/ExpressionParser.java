@@ -1,13 +1,13 @@
 package dd.kms.zenodot.v2.java.api;
 
+import dd.kms.zenodot.v2.core.access.ConstructUse;
+import dd.kms.zenodot.v2.core.access.Tags;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.java.api.eval.Expectation;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
 import dd.kms.zenodot.v2.java.api.result.ExecutableArgumentInfo;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
-import dd.kms.zenodot.v2.java.api.tags.TaggedConstruct;
-import dd.kms.zenodot.v2.java.api.tags.Tags;
 import dd.kms.zenodot.v2.java.impl.interpreter.Interpreter;
 import dd.kms.zenodot.v2.java.impl.interpreter.ResolverConfiguration;
 
@@ -111,7 +111,7 @@ public class ExpressionParser
 	 *
 	 * @param code	whether the text consists of statements rather than of an expression
 	 */
-	public List<TaggedConstruct> getTaggedConstructs(String text, boolean code, @Nullable Object thisValue) {
+	public List<ConstructUse> getTaggedConstructs(String text, boolean code, @Nullable Object thisValue) {
 		return interpreter.getTaggedConstructs(code ? code(text) : expression(text), Interpreter.thisValue(thisValue));
 	}
 

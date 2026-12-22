@@ -1,10 +1,10 @@
 package dd.kms.zenodot.v2.java.impl.interpreter;
 
 import dd.kms.zenodot.v2.core.common.Nullable;
+import dd.kms.zenodot.v2.core.eval.ExecutionAbortedError;
 import dd.kms.zenodot.v2.core.nodes.ErrorNode;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.parselets.NameNode;
-import dd.kms.zenodot.v2.java.api.ExecutionAbortedError;
 import dd.kms.zenodot.v2.java.api.completion.CallerContext;
 import dd.kms.zenodot.v2.java.api.eval.Expectation;
 import dd.kms.zenodot.v2.java.api.eval.JavaType;
@@ -345,8 +345,8 @@ final class Members
 			Throwable cause = e.getCause();
 			if (cause instanceof NodeException) {
 				/*
-				 * an error in a lambda or method reference called by the invoked code, e.g. an access blocked by a
-				 * tag listener: it is no exception of the script, so the script must not be able to catch it
+				 * an error in a lambda or method reference called by the invoked code, e.g. an access blocked by an
+				 * access listener: it is no exception of the script, so the script must not be able to catch it
 				 */
 				throw (NodeException) cause;
 			}

@@ -1,0 +1,114 @@
+package dd.kms.zenodot.v2.core.access;
+
+import java.util.*;
+import java.util.function.Function;
+
+/**
+ * Tags assigned to constructs and relations between tags.<br>
+ * <br>
+ * <b>Constructs</b> are whatever a language lets a script access, e.g. classes, fields and methods in Java or
+ * function names in a DSL. They are compared with {@code equals}.<br>
+ * <b>Inheritance:</b> A language may let a construct inherit the tags of other constructs (see
+ * {@link Builder#inheritance(Function)}). In Java, a tag on a method also applies to all methods overriding it,
+ * and a tag on a class to its subclasses.<br>
+ * <b>Relations:</b> A tag can belong to other tags (e.g. "file modification" belongs to "file"). The effective
+ * tags of a construct are its tags plus all tags they belong to, directly or indirectly. Cycles are allowed.
+ */
+public final class Tags
+{
+	public static final Tags	NONE	= builder().build();
+
+	public static Builder builder() {
+		return new Builder();
+	}
+
+	private final Map<Object, Set<String>>					tagsByConstruct;
+	private final Map<String, Set<String>>					parentTagsByTag;
+	private final Function<Object, ? extends Collection<?>>	inheritance;
+
+	private Tags(Map<Object, Set<String>> tagsByConstruct, Map<String, Set<String>> parentTagsByTag, Function<Object, ? extends Collection<?>> inheritance) {
+		this.tagsByConstruct = copy(tagsByConstruct);
+		this.parentTagsByTag = copy(parentTagsByTag);
+		this.inheritance = inheritance;
+	}
+
+	private static <K> Map<K, Set<String>> copy(Map<K, Set<String>> map) {
+		Map<K, Set<String>> copy = new HashMap<>();
+		map.forEach((key, values) -> copy.put(key, unmodifiableCopy(values)));
+		return copy;
+	}
+
+	private static Set<String> unmodifiableCopy(Set<String> tags) {
+		return tags.isEmpty() ? Collections.emptySet() : Collections.unmodifiableSet(new LinkedHashSet<>(tags));
+	}
+
+	public boolean isEmpty() {
+		return tagsByConstruct.isEmpty();
+	}
+
+	/**
+	 * Returns the tags of a construct including inherited ones (see class comment)
+	 *
+	 * @param effective	if true, the tags the tags belong to are added
+	 */
+	public Set<String> getTags(Object construct, boolean effective) {
+		if (tagsByConstruct.isEmpty()) {
+			return Collections.emptySet();
+		}
+		Set<String> tags = new LinkedHashSet<>(tagsByConstruct.getOrDefault(construct, Collections.emptySet()));
+		for (Object ancestor : inheritance.apply(construct)) {
+			tags.addAll(tagsByConstruct.getOrDefault(ancestor, Collections.emptySet()));
+		}
+		return effective ? getEffectiveTags(tags) : unmodifiableCopy(tags);
+	}
+
+	/**
+	 * Returns {@code tags} plus all tags they belong to, directly or indirectly
+	 */
+	public Set<String> getEffectiveTags(Set<String> tags) {
+		Set<String> effectiveTags = new LinkedHashSet<>();
+		Deque<String> tagsToProcess = new ArrayDeque<>(tags);
+		while (!tagsToProcess.isEmpty()) {
+			String tag = tagsToProcess.removeFirst();
+			if (effectiveTags.add(tag)) {
+				tagsToProcess.addAll(parentTagsByTag.getOrDefault(tag, Collections.emptySet()));
+			}
+		}
+		return unmodifiableCopy(effectiveTags);
+	}
+
+	public static final class Builder
+	{
+		private final Map<Object, Set<String>>					tagsByConstruct		= new LinkedHashMap<>();
+		private final Map<String, Set<String>>					parentTagsByTag		= new LinkedHashMap<>();
+		private Function<Object, ? extends Collection<?>>		inheritance			= construct -> Collections.emptyList();
+
+		private Builder() {}
+
+		public Builder tag(Object construct, String... tags) {
+			tagsByConstruct.computeIfAbsent(construct, c -> new LinkedHashSet<>()).addAll(Arrays.asList(tags));
+			return this;
+		}
+
+		/**
+		 * Declares that {@code tag} belongs to {@code parentTag}
+		 */
+		public Builder relation(String tag, String parentTag) {
+			parentTagsByTag.computeIfAbsent(tag, t -> new LinkedHashSet<>()).add(parentTag);
+			return this;
+		}
+
+		/**
+		 * Sets the rule of the language which constructs a construct inherits tags from, e.g. in Java the methods a
+		 * method overrides. By default, constructs inherit nothing.
+		 */
+		public Builder inheritance(Function<Object, ? extends Collection<?>> inheritance) {
+			this.inheritance = inheritance;
+			return this;
+		}
+
+		public Tags build() {
+			return new Tags(tagsByConstruct, parentTagsByTag, inheritance);
+		}
+	}
+}

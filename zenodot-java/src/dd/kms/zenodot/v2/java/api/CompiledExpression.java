@@ -1,7 +1,7 @@
 package dd.kms.zenodot.v2.java.api;
 
+import dd.kms.zenodot.v2.core.access.ConstructUse;
 import dd.kms.zenodot.v2.core.common.Nullable;
-import dd.kms.zenodot.v2.java.api.tags.TaggedConstruct;
 import dd.kms.zenodot.v2.java.impl.interpreter.Interpreter;
 
 import java.util.List;
@@ -34,7 +34,7 @@ public class CompiledExpression
 	/**
 	 * The tagged constructs the text refers to
 	 */
-	public List<TaggedConstruct> getTaggedConstructs() {
+	public List<ConstructUse> getTaggedConstructs() {
 		return compiled.getTaggedConstructs();
 	}
 }

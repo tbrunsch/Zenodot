@@ -1,5 +1,6 @@
 package dd.kms.zenodot.v2.java.api.settings;
 
+import dd.kms.zenodot.v2.core.eval.ExecutionLimits;
 import dd.kms.zenodot.v2.java.api.ZenodotExtension;
 import dd.kms.zenodot.v2.java.common.AccessModifier;
 import dd.kms.zenodot.v2.java.impl.utils.ClassUtils;
@@ -82,7 +83,15 @@ public final class ParserSettingsBuilder
 	}
 
 	/**
-	 * Sets the time a run may take. See {@link ExecutionLimits} for what is limited and what is not.
+	 * Sets the time a run may take. See {@link ExecutionLimits} for what is limited and what is not.<br>
+	 * <br>
+	 * The limits apply to every run of the interpreter and to every call of a script lambda after the run that
+	 * created it. A call of a parser method (e.g. {@code execute}, {@code getCompletions}) usually consists of one
+	 * run; {@code evaluate} and {@code execute} run an analysis before the execution unless the evaluation mode is
+	 * {@link EvaluationMode#DYNAMIC_TYPING}. Each run gets the full limits. The analysis evaluates each node about
+	 * once, so it takes few steps compared to the execution. When a limit is reached, the run is aborted with an
+	 * {@link dd.kms.zenodot.v2.java.api.ExecutionAbortedException} (or an
+	 * {@link dd.kms.zenodot.v2.core.eval.ExecutionAbortedError} from a lambda called later).
 	 */
 	public ParserSettingsBuilder timeout(Duration timeout) {
 		this.timeout = Optional.of(timeout);
@@ -90,7 +99,8 @@ public final class ParserSettingsBuilder
 	}
 
 	/**
-	 * Sets the number of steps (evaluated nodes) a run may take. See {@link ExecutionLimits}.
+	 * Sets the number of steps (evaluated nodes) a run may take. See {@link ExecutionLimits} and
+	 * {@link #timeout(Duration)}.
 	 */
 	public ParserSettingsBuilder stepLimit(long stepLimit) {
 		this.stepLimit = OptionalLong.of(stepLimit);

@@ -1,7 +1,11 @@
 package dd.kms.zenodot.v2.java.impl.interpreter;
 
 import com.google.common.collect.ImmutableList;
+import dd.kms.zenodot.v2.core.access.Access;
+import dd.kms.zenodot.v2.core.access.AccessListener;
+import dd.kms.zenodot.v2.core.access.ConstructUse;
 import dd.kms.zenodot.v2.core.common.Nullable;
+import dd.kms.zenodot.v2.core.eval.ExecutionBudget;
 import dd.kms.zenodot.v2.core.eval.Scope;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.parselets.NameNode;
@@ -10,8 +14,6 @@ import dd.kms.zenodot.v2.java.api.completion.CompletionRequest;
 import dd.kms.zenodot.v2.java.api.eval.*;
 import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
-import dd.kms.zenodot.v2.java.api.tags.TagListener;
-import dd.kms.zenodot.v2.java.api.tags.TaggedConstruct;
 
 import java.util.*;
 
@@ -301,13 +303,13 @@ final class Context implements EvaluationContext
 		Set<String> tags = run.config.getTags().getTags(construct, false);
 		if (!tags.isEmpty()) {
 			String key = node.getStart() + ":" + node.getEnd() + ":" + construct;
-			run.taggedConstructs.putIfAbsent(key, new TaggedConstruct(node.getStart(), node.getEnd(), construct, tags));
+			run.taggedConstructs.putIfAbsent(key, new ConstructUse(node.getStart(), node.getEnd(), construct, tags));
 		}
 	}
 
 	@Override
 	public void beforeAccess(Node node, Object construct, @Nullable Object instance, Object[] arguments) {
-		List<TagListener> listeners = run.config.getTagListeners();
+		List<AccessListener> listeners = run.config.getAccessListeners();
 		if (!policy.executeSideEffects || listeners.isEmpty()) {
 			return;
 		}
@@ -315,9 +317,9 @@ final class Context implements EvaluationContext
 		if (tags.isEmpty()) {
 			return;
 		}
-		TaggedConstruct taggedConstruct = new TaggedConstruct(node.getStart(), node.getEnd(), construct, tags);
-		TagListener.Access access = new TagListener.Access(taggedConstruct, run.config.getTags(), instance, Collections.unmodifiableList(Arrays.asList(arguments)));
-		for (TagListener listener : listeners) {
+		ConstructUse use = new ConstructUse(node.getStart(), node.getEnd(), construct, tags);
+		Access access = new Access(use, run.config.getTags(), instance, Collections.unmodifiableList(Arrays.asList(arguments)));
+		for (AccessListener listener : listeners) {
 			try {
 				listener.beforeAccess(access);
 			} catch (Exception e) {

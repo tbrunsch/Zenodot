@@ -76,7 +76,7 @@ final class Signals
 	}
 
 	/**
-	 * A tag listener has blocked an access. The listener's exception is the cause. It is reported as
+	 * An access listener has blocked an access. The listener's exception is the cause. It is reported as
 	 * {@link dd.kms.zenodot.v2.java.api.EvaluationException}, and scripts cannot catch it.
 	 */
 	static final class AccessDenied extends NodeException

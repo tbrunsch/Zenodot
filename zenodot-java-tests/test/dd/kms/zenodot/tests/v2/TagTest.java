@@ -1,11 +1,11 @@
 package dd.kms.zenodot.tests.v2;
 
 import com.google.common.collect.ImmutableSet;
+import dd.kms.zenodot.v2.core.access.ConstructUse;
 import dd.kms.zenodot.v2.java.api.EvaluationException;
 import dd.kms.zenodot.v2.java.api.ExpressionParser;
 import dd.kms.zenodot.v2.java.api.Parsers;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
-import dd.kms.zenodot.v2.java.api.tags.TaggedConstruct;
 import dd.kms.zenodot.v2.java.common.AccessModifier;
 import org.junit.jupiter.api.Test;
 
@@ -26,9 +26,9 @@ public class TagTest
 		Method deleteAll = TestClass.class.getDeclaredMethod("deleteAll");
 		ExpressionParser parser = createParser(deleteAll, new ArrayList<>(), false);
 		String code = "int n = count(); deleteAll(); return n;";
-		List<TaggedConstruct> taggedConstructs = parser.getTaggedConstructs(code, true, new TestClass());
+		List<ConstructUse> taggedConstructs = parser.getTaggedConstructs(code, true, new TestClass());
 		assertEquals(1, taggedConstructs.size());
-		TaggedConstruct taggedConstruct = taggedConstructs.get(0);
+		ConstructUse taggedConstruct = taggedConstructs.get(0);
 		assertEquals(deleteAll, taggedConstruct.getConstruct());
 		assertEquals("deleteAll", code.substring(taggedConstruct.getStart(), taggedConstruct.getEnd()));
 		// results carry the direct tags; "dangerous" is a parent tag of "write access"
@@ -62,7 +62,7 @@ public class TagTest
 			.extension((grammar, resolver) -> resolver
 				.tag(taggedMethod, WRITE_ACCESS)
 				.tagRelation(WRITE_ACCESS, DANGEROUS)
-				.tagListener(access -> {
+				.accessListener(access -> {
 					if (access.getTags(true).contains(DANGEROUS)) {
 						if (block) {
 							throw new SecurityException("Access to " + access.getConstruct() + " denied");

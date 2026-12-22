@@ -1,15 +1,15 @@
 package dd.kms.zenodot.v2.java.api;
 
+import dd.kms.zenodot.v2.core.access.AccessListener;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.java.api.completion.CompletionProvider;
 import dd.kms.zenodot.v2.java.api.completion.StringLiteralCompletionProvider;
 import dd.kms.zenodot.v2.java.api.eval.NodeHandler;
-import dd.kms.zenodot.v2.java.api.tags.TagListener;
 
 import java.lang.reflect.Executable;
 
 /**
- * Collects the semantic parts of extensions: node handlers, completion providers, tags and tag listeners.
+ * Collects the semantic parts of extensions: node handlers, completion providers, tags and access listeners.
  * The grammar part is configured with a {@link dd.kms.zenodot.v2.core.grammar.GrammarBuilder}.
  */
 public interface ResolverBuilder
@@ -48,5 +48,5 @@ public interface ResolverBuilder
 	/**
 	 * Adds a listener that is informed at runtime before tagged constructs are accessed
 	 */
-	ResolverBuilder tagListener(TagListener listener);
+	ResolverBuilder accessListener(AccessListener listener);
 }
