@@ -243,6 +243,28 @@ Zenodot ships a provider for `java.lang.reflect` (`Method.invoke`, `Constructor.
 Other modules register providers for their own reflective APIs. The mapping is only known at runtime, so the report
 after analysis only shows the reflective method itself.
 
+## Execution limits
+
+Decided on 2026-12-22. An agent script must not be able to block the host, e.g. with `while(true);`.
+
+- **Limits**: a timeout and a step limit in `ParserSettings` (class `ExecutionLimits`, set with
+  `ParserSettingsBuilder.timeout(Duration)` and `stepLimit(long)`), both off by default. The host cancels a running
+  script by interrupting its thread, e.g. with `Future.cancel(true)`; this is always active.
+- **Step**: the evaluation of one node. The check sits in `Context.evaluate`, so nodes of extensions count as well.
+- **Scope**: every run gets the full limits: analysis, execution and completion runs, because completion under
+  dynamic typing executes code. `evaluate` and `execute` run an analysis before the execution (except under dynamic
+  typing), so in theory they can take twice the timeout; in practice the analysis evaluates each node about once and
+  takes little time. A common budget for both runs was implemented first and dropped: it needed a budget for the
+  whole call, which the interpreter does not model. A script lambda called after the run that created it gets its
+  own budget per call; while the run is active, it counts against the run.
+- **Report**: `ExecutionAbortedException` (subclass of `EvaluationException`) with the reason `TIMEOUT`, `STEP_LIMIT`
+  or `INTERRUPTED` and the position of the node about to be evaluated. A lambda called after its run throws the
+  unchecked `ExecutionAbortedError` instead, because its functional method cannot throw a checked exception.
+- **Not catchable**: the abort is an `Error`, so a script's `catch` and ordinary `catch (Exception e)` in Java code
+  between the interpreter and the host do not catch it. Once a limit is reached, every further step aborts again.
+- **Not covered**: a Java method that blocks or runs long. Zenodot checks only between steps; interrupting the thread
+  also wakes up blocking calls such as `Thread.sleep`.
+
 ## DSL reuse
 
 Syntax and evaluation parts are separate packages of `zenodot-core`, so a DSL author picks only what is needed:
@@ -276,6 +298,7 @@ Exceptions (decided on 2026-12-22): the API throws one of three checked exceptio
 | `SyntaxException` | The text does not follow the grammar. | `a.b(`, `xy[` |
 | `SemanticException` | The text is well-formed, but means nothing valid. | unknown method, type mismatch, ambiguous call, `break` outside of a loop |
 | `EvaluationException` | Execution failed; side effects may have happened. The cause is the thrown exception. | exception thrown by the script or by called code, access blocked by a tag listener |
+| `ExecutionAbortedException` (subclass of `EvaluationException`) | Execution has been aborted, see [Execution limits](#execution-limits). | timeout, step limit, interrupted thread |
 
 - The reported error is still the one that starts furthest left; the class tells its kind.
 - Under dynamic typing, members are resolved at runtime. A member that is missing then is a `SemanticException`,

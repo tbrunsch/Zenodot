@@ -11,7 +11,6 @@ In the order of implementation.
 
 | Item | Theme | Note |
 |---|---|---|
-| Execution limits | Security | Timeout, cancellation and a step budget. The abort must not be catchable by the script (`catch (Throwable t)` must not swallow it). Today nothing is checked, so `while(true);` blocks the host thread. |
 | Listener for all accesses | Security | A setting that calls the tag listener for every access, tagged or not, and adds untagged constructs to the report after analysis. Basis for default-deny (allow lists). Today the listener is only called for tagged constructs (`Context.java`, `beforeAccess`), and tags do not spread from packages to classes or from classes to members. Later Zenodot may ship a ready-made allow-list listener. |
 | Public list of all errors | Agents | Analysis runs already collect all errors (a statement with an error is recorded and skipped), but the list is not part of the API. The exception still reports the leftmost error. |
 | `import` and `import static` | Script | At the start of a script. Today `import` is a syntax error, and the settings cannot import static members. |
@@ -37,6 +36,7 @@ In the order of implementation.
 
 | Item | Theme | Note |
 |---|---|---|
+| Watchdog for blocking calls | Security | The execution limits are only checked between steps, so the timeout does not stop a Java method that blocks or runs long. A watchdog thread could interrupt the thread at the deadline. Only if a host needs it; until then the host interrupts the thread itself. |
 | `synchronized` | Java 8 | Small: run the body in a Java `synchronized` block. |
 | `assert` | Java 8 | Small, plus a setting (Java's default is off). |
 | Explicit type arguments of calls | Java 8 | `Collections.<String>emptyList()`; parse and drop. |

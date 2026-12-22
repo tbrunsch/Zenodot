@@ -299,5 +299,8 @@ No extension is needed for this:
 - Handlers respect the context: no side effects unless `isExecuteSideEffects()`, a correct declared type in every
   run, `Value.INDETERMINATE` for unknown values.
 - Handlers call `completeIfTarget` for nodes that can be completed before they throw an error for them.
+- Handlers evaluate child nodes with `ctx.evaluate(...)`. Every call counts as a step for the execution limits (see
+  [Concept](Concept.md#execution-limits)), so a handler that loops, e.g. over the elements of a collection, is
+  limited as long as each iteration evaluates a node.
 - Test an extension in all three evaluation modes (`@EnumSource(EvaluationMode.class)`), for evaluation, errors and
   completion.

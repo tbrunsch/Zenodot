@@ -114,5 +114,20 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
 - The 49 error expectations of the tests were narrowed to `SyntaxException`, `SemanticException` or
   `EvaluationException`; all of them already matched. Judgement calls: an index out of bounds or a `null` receiver
   that mixed typing detects during the analysis is a `SemanticException` (nothing has been executed).
-- Test counts of the last full run: `zenodot-core` 16, `zenodot-java` 4, `zenodot-java-tests` 22,796 (4 skipped as in
+- Execution limits (2026-12-22), see Concept, [Execution limits](Concept.md#execution-limits):
+  - The interrupt flag is checked at every step, independent of the settings: an interrupted thread is always a
+    request to stop. Only timeout and step limit are off by default.
+  - The clock is read every 1,024 steps, the interrupt flag and the step counter at every step.
+  - An `InterruptedException` thrown by called code clears the interrupt flag. `Signals.ScriptException` sets it
+    again, so `try { Thread.sleep(10000); } catch (Throwable t) {}` in a loop cannot ignore a cancellation. A run
+    that ends with such an exception reports `INTERRUPTED`.
+  - `Members.invoke` passes an `ExecutionAbortedError` from a lambda called by Java code through, like a
+    `NodeException`. Without it, the script's `catch` caught the wrapped error; the sticky abort then fired at the
+    next node, which reported a wrong position.
+  - A lambda called after its run takes a new budget from a thread-local variable. Lambdas it calls on the same
+    thread share that budget, so nested lambdas cannot multiply the limits.
+  - Read from the code, not tested: a lambda from a finished run that a new script calls gets its own budget per
+    call, not the budget of the new run. Method references evaluate no nodes, so they take no steps.
+  - `ExpressionParser.getTaggedConstructs` cannot throw a checked exception, so it throws `ExecutionAbortedError`.
+- Test counts of the last full run: `zenodot-core` 16, `zenodot-java` 4, `zenodot-java-tests` 22,816 (4 skipped as in
   the old suite), `custom-hierarchy-v2-tests` 64, `directory-completions-v2-tests` 196.

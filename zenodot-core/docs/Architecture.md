@@ -97,7 +97,7 @@ flowchart TD
 |---|---|
 | `api` | Public API: `Parsers`, `ExpressionParser`, `CompiledExpression`, settings, results, and the extension API (`ZenodotExtension`, `ResolverBuilder`, `NodeHandler`, `EvaluationContext`, `CompletionProvider`, tags). |
 | `syntax` | `JavaGrammar` (binding powers, all parselets), `JavaTokens`, `JavaLiterals`, and the Java node classes in `syntax.nodes`. |
-| `impl.interpreter` | The run step: `Interpreter`, `Context`, `Policy`, `JavaHandlers`, `Completions`, `Members`, `Executables`, `Operators`, `Types`, `Lambdas`, `MethodReferences`, `ResolverConfiguration`. |
+| `impl.interpreter` | The run step: `Interpreter`, `Context`, `Policy`, `ExecutionBudget`, `JavaHandlers`, `Completions`, `Members`, `Executables`, `Operators`, `Types`, `Lambdas`, `MethodReferences`, `ResolverConfiguration`. |
 | `impl.*`, `common` | Ported from Zenodot 1: class lookup, overload resolution, match ratings, reflection utilities, code completion classes. |
 
 ### Configuration
@@ -157,6 +157,14 @@ sequenceDiagram
         I-->>API: value
     end
 ```
+
+### Execution limits
+
+Each `RunState` creates an `ExecutionBudget` from the `ExecutionLimits` of the settings, and the root context of the
+run gets it. `Context.evaluate` calls `budget.step(...)` before it looks up the handler, so every node counts,
+including nodes of extensions. When a limit is reached, the budget throws an `ExecutionAbortedError`; `Interpreter`
+turns it into an `ExecutionAbortedException` at the end of the run and marks the budget as finished. A lambda whose
+budget is finished gets a new one for each call from outside (`Lambdas.invokeBody`).
 
 ### Values
 
