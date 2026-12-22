@@ -169,7 +169,8 @@ public final class JavaGrammar
 				parser.expect(";");
 				return new ThrowNode(token.getStart(), parser.getPosition(), expression);
 			})
-			.statement("try", JavaGrammar::parseTry);
+			.statement("try", JavaGrammar::parseTry)
+			.headerStatement("import", JavaGrammar::parseImport);
 		return builder;
 	}
 
@@ -626,6 +627,42 @@ public final class JavaGrammar
 	/*
 	 * Statements
 	 */
+
+	/**
+	 * Parses an import. A misplaced import is reported, but parsed as well so that the rest of the code is parsed
+	 * as usual.
+	 */
+	private static Node parseImport(Parser parser) {
+		Token token = parser.next();
+		if (!parser.isInHeader()) {
+			parser.reportError(token.getStart(), token.getEnd(), "Imports must be at the start of the script");
+		}
+		boolean isStatic = parser.accept("static");
+		List<NameNode> nameParts = new ArrayList<>();
+		nameParts.add(parseImportNamePart(parser, "an identifier"));
+		boolean onDemand = false;
+		while (parser.accept(".")) {
+			if (parser.accept("*")) {
+				onDemand = true;
+				break;
+			}
+			nameParts.add(parseImportNamePart(parser, "an identifier or '*'"));
+		}
+		parser.expect(";");
+		int end = Math.max(parser.getPosition(), nameParts.get(nameParts.size() - 1).getEnd());
+		return new ImportNode(token.getStart(), end, isStatic, nameParts, onDemand);
+	}
+
+	private static NameNode parseImportNamePart(Parser parser, String expectedDescription) {
+		Token next = parser.peek();
+		if (next.is(JavaTokens.IDENTIFIER)) {
+			parser.next();
+			return new NameNode(next.getStart(), next.getEnd(), next.getText());
+		}
+		parser.reportUnexpected(next, expectedDescription);
+		return new NameNode(next.getStart(), next.getStart(), "");
+	}
+
 	public static BlockNode parseBlock(Parser parser) {
 		Token openingBrace = parser.expect("{");
 		List<Node> statements = parser.parseStatementsUntil("}");

@@ -30,6 +30,7 @@ public final class ParserSettingsBuilder
 		builder.completionMode = settings.getCompletionMode();
 		builder.importedClasses.addAll(settings.getImports().getImportedClasses());
 		builder.importedPackages.addAll(settings.getImports().getImportedPackages());
+		builder.staticMemberClasses.addAll(settings.getImports().getStaticMemberClasses());
 		builder.timeout = settings.getExecutionLimits().getTimeout();
 		builder.stepLimit = settings.getExecutionLimits().getStepLimit();
 		builder.minimumFieldAccessModifier = settings.getMinimumFieldAccessModifier();
@@ -43,6 +44,7 @@ public final class ParserSettingsBuilder
 	private CompletionMode				completionMode							= CompletionMode.COMPLETE_AND_REPLACE_WHOLE_WORDS;
 	private final Set<Class<?>>			importedClasses							= new LinkedHashSet<>();
 	private final Set<String>			importedPackages						= new LinkedHashSet<>();
+	private final Set<Class<?>>			staticMemberClasses						= new LinkedHashSet<>();
 	private Optional<Duration>			timeout									= Optional.empty();
 	private OptionalLong				stepLimit								= OptionalLong.empty();
 	private AccessModifier				minimumFieldAccessModifier				= AccessModifier.PUBLIC;
@@ -79,6 +81,15 @@ public final class ParserSettingsBuilder
 
 	public ParserSettingsBuilder importPackages(Iterable<String> packageNames) {
 		packageNames.forEach(importedPackages::add);
+		return this;
+	}
+
+	/**
+	 * Imports the static members (fields, methods and member types) of the classes on demand, like
+	 * {@code import static a.b.C.*;} in a script
+	 */
+	public ParserSettingsBuilder importStaticMembers(Iterable<Class<?>> classes) {
+		classes.forEach(staticMemberClasses::add);
 		return this;
 	}
 
@@ -131,7 +142,7 @@ public final class ParserSettingsBuilder
 	}
 
 	public ParserSettings build() {
-		Imports imports = new Imports(importedClasses, importedPackages);
+		Imports imports = new Imports(importedClasses, importedPackages, staticMemberClasses);
 		ExecutionLimits executionLimits = new ExecutionLimits(timeout, stepLimit);
 		return new ParserSettings(evaluationMode, completionMode, imports, executionLimits, minimumFieldAccessModifier, minimumMethodAccessModifier, considerAllClassesForClassCompletions, extensions);
 	}

@@ -19,6 +19,7 @@ import dd.kms.zenodot.v2.java.syntax.JavaGrammar;
 import dd.kms.zenodot.v2.java.syntax.nodes.*;
 
 import java.lang.reflect.Array;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -68,6 +69,7 @@ final class JavaHandlers
 		config.handler(ReturnNode.class,				handler(JavaHandlers::returnStatement));
 		config.handler(ThrowNode.class,					handler(JavaHandlers::throwStatement));
 		config.handler(TryNode.class,					handler(JavaHandlers::tryStatement));
+		config.handler(ImportNode.class,				handler(ImportDeclarations::evaluate));
 
 		// completion
 		config.completionProvider(NameNode.class,		Completions::completeName);
@@ -123,7 +125,8 @@ final class JavaHandlers
 	 */
 
 	/**
-	 * Resolves a simple name as local or user variable, field of {@code this}, class or package (JLS 6.5.2)
+	 * Resolves a simple name as local or user variable, field of {@code this}, statically imported field, class or
+	 * package (JLS 6.5.2)
 	 */
 	private static Value simpleName(NameNode node, Context ctx) {
 		ctx.completeIfTarget(node, null, ctx.getExpectation());
@@ -138,6 +141,10 @@ final class JavaHandlers
 		Value thisTarget = getThisTarget(ctx);
 		if (thisTarget != null && Members.findField(ctx, thisTarget, name) != null) {
 			return Members.accessField(ctx, node, thisTarget);
+		}
+		Value importedField = ImportDeclarations.accessImportedField(ctx, node);
+		if (importedField != null) {
+			return importedField;
 		}
 		Value typeOrPackage = Types.tryResolveNamePart(ctx, node, null);
 		if (typeOrPackage != null) {
@@ -211,6 +218,13 @@ final class JavaHandlers
 		if (node.getTarget() == null) {
 			ctx.completeIfTarget(name, null, ctx.getExpectation());
 			target = getThisTarget(ctx);
+			if (!name.isEmpty() && !hasMethod(ctx, target, name.getName())) {
+				// static imports are only searched if the class of "this" has no method with that name (JLS 15.12.1)
+				List<Method> importedMethods = ImportDeclarations.findImportedMethods(ctx, name.getName());
+				if (!importedMethods.isEmpty()) {
+					return Members.callMethod(ctx, node, name, null, importedMethods, null, node.getArguments());
+				}
+			}
 			if (target == null) {
 				throw ctx.error(name, "Unknown method '" + name.getName() + "'");
 			}
@@ -222,6 +236,14 @@ final class JavaHandlers
 			throw new Signals.SyntaxErrorReached(name);
 		}
 		return Members.callMethod(ctx, node, name, target, node.getArguments());
+	}
+
+	/**
+	 * Returns whether the class of the target has a method named {@code name}, regardless of its visibility
+	 */
+	private static boolean hasMethod(Context ctx, @Nullable Value target, String name) {
+		Class<?> clazz = target == null ? null : Members.getTargetClass(ctx, target);
+		return clazz != null && !Members.getMethods(ctx, clazz, name, false, false).isEmpty();
 	}
 
 	private static Value classLiteral(ClassLiteralNode node, Context ctx) {

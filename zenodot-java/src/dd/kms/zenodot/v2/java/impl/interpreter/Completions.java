@@ -11,6 +11,7 @@ import dd.kms.zenodot.v2.java.api.completion.CompletionInfo;
 import dd.kms.zenodot.v2.java.api.completion.CompletionRequest;
 import dd.kms.zenodot.v2.java.api.completion.StringLiteralCompletionProvider;
 import dd.kms.zenodot.v2.java.api.eval.Expectation;
+import dd.kms.zenodot.v2.java.api.eval.JavaTypes;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.api.matching.MatchRating;
 import dd.kms.zenodot.v2.java.api.matching.StringMatch;
@@ -19,6 +20,7 @@ import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
 import dd.kms.zenodot.v2.java.common.GeneralizedField;
 import dd.kms.zenodot.v2.java.common.ReflectionUtils;
 import dd.kms.zenodot.v2.java.impl.classes.ClassDataProvider;
+import dd.kms.zenodot.v2.java.impl.classes.StaticImport;
 import dd.kms.zenodot.v2.java.impl.matching.MatchRatings;
 import dd.kms.zenodot.v2.java.impl.result.codecompletions.CodeCompletionFactory;
 import dd.kms.zenodot.v2.java.syntax.nodes.MethodReferenceNode;
@@ -31,6 +33,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 
 /**
  * The completion providers of the Java language
@@ -38,6 +41,9 @@ import java.util.TreeSet;
 final class Completions
 {
 	private static final String		CLASS_KEYWORD	= "class";
+	private static final String		ON_DEMAND		= "*";
+
+	private static final Predicate<String>	ALL_NAMES	= name -> true;
 
 	/*
 	 * Names
@@ -59,6 +65,9 @@ final class Completions
 		if (request.getNameContext() == CompletionRequest.NameContext.METHOD_REFERENCE) {
 			return completeMethodReference(ctx, node, qualifier, prefix, begin, end, expectation);
 		}
+		if (request.getNameContext() == CompletionRequest.NameContext.IMPORT || request.getNameContext() == CompletionRequest.NameContext.STATIC_IMPORT) {
+			return completeImportName(ctx, qualifier, request.getNameContext() == CompletionRequest.NameContext.STATIC_IMPORT, prefix, begin, end);
+		}
 		if (qualifier == null) {
 			if (!typeContext) {
 				completions.addAll(completeKeywords(ctx, prefix, begin, end, expectation));
@@ -66,8 +75,13 @@ final class Completions
 				Value thisValue = ctx.getThis();
 				Class<?> thisClass = ctx.getEffectiveType(thisValue).toClass();
 				if (thisClass != null) {
-					completions.addAll(completeFields(ctx, thisValue, thisClass, false, prefix, begin, end, expectation));
-					completions.addAll(completeMethods(ctx, thisClass, false, prefix, begin, end, expectation));
+					completions.addAll(completeFields(ctx, thisValue, thisClass, false, prefix, begin, end, expectation, ALL_NAMES));
+					completions.addAll(completeMethods(ctx, thisClass, false, prefix, begin, end, expectation, ALL_NAMES));
+				}
+				for (StaticImport staticImport : ctx.run.classDataProvider.getStaticImports()) {
+					Class<?> clazz = staticImport.getImportingClass();
+					completions.addAll(completeFields(ctx, Value.ofType(JavaTypes.of(clazz)), clazz, true, prefix, begin, end, expectation, staticImport::imports));
+					completions.addAll(completeMethods(ctx, clazz, true, prefix, begin, end, expectation, staticImport::imports));
 				}
 			}
 			completions.addAll(ctx.run.classDataProvider.completeClassName(begin, end, prefix, ctx.getSettings().isConsiderAllClassesForClassCompletions()));
@@ -87,8 +101,8 @@ final class Completions
 					return completions;
 				}
 				if (!typeContext) {
-					completions.addAll(completeFields(ctx, qualifier, clazz, true, prefix, begin, end, expectation));
-					completions.addAll(completeMethods(ctx, clazz, true, prefix, begin, end, expectation));
+					completions.addAll(completeFields(ctx, qualifier, clazz, true, prefix, begin, end, expectation, ALL_NAMES));
+					completions.addAll(completeMethods(ctx, clazz, true, prefix, begin, end, expectation, ALL_NAMES));
 				}
 				completions.addAll(ClassDataProvider.completeInnerClass(prefix, clazz, begin, end));
 				if (!typeContext && CLASS_KEYWORD.startsWith(prefix)) {
@@ -102,8 +116,8 @@ final class Completions
 				if (clazz == null || ctx.isEvaluateValues() && ctx.isUseRuntimeTypes() && qualifier.getObject() == null) {
 					throw ctx.error(node, "Cannot access members of null");
 				}
-				completions.addAll(completeFields(ctx, qualifier, clazz, false, prefix, begin, end, expectation));
-				completions.addAll(completeMethods(ctx, clazz, false, prefix, begin, end, expectation));
+				completions.addAll(completeFields(ctx, qualifier, clazz, false, prefix, begin, end, expectation, ALL_NAMES));
+				completions.addAll(completeMethods(ctx, clazz, false, prefix, begin, end, expectation, ALL_NAMES));
 				return completions;
 			}
 			default:
@@ -143,9 +157,12 @@ final class Completions
 		return completions;
 	}
 
-	private static List<CodeCompletion> completeFields(Context ctx, Value target, Class<?> clazz, boolean contextIsStatic, String prefix, int begin, int end, Expectation expectation) {
+	private static List<CodeCompletion> completeFields(Context ctx, Value target, Class<?> clazz, boolean contextIsStatic, String prefix, int begin, int end, Expectation expectation, Predicate<String> nameFilter) {
 		List<CodeCompletion> completions = new ArrayList<>();
 		for (GeneralizedField field : Members.getFields(ctx, clazz, null, contextIsStatic, true)) {
+			if (!nameFilter.test(field.getName())) {
+				continue;
+			}
 			TypeMatch typeMatch;
 			try {
 				typeMatch = expectation.rateTypeMatch(getFieldValueType(ctx, field, target));
@@ -177,9 +194,12 @@ final class Completions
 		return value == null ? declaredType : value.getClass();
 	}
 
-	private static List<CodeCompletion> completeMethods(Context ctx, Class<?> clazz, boolean contextIsStatic, String prefix, int begin, int end, Expectation expectation) {
+	private static List<CodeCompletion> completeMethods(Context ctx, Class<?> clazz, boolean contextIsStatic, String prefix, int begin, int end, Expectation expectation, Predicate<String> nameFilter) {
 		List<CodeCompletion> completions = new ArrayList<>();
 		for (Method method : Members.getMethods(ctx, clazz, null, contextIsStatic, true)) {
+			if (!nameFilter.test(method.getName())) {
+				continue;
+			}
 			boolean accessDiscouraged = Modifier.isStatic(method.getModifiers()) && !contextIsStatic;
 			/*
 			 * Even under dynamic typing only the declared return type is considered. Otherwise, the method
@@ -189,6 +209,44 @@ final class Completions
 			completions.add(CodeCompletionFactory.methodCompletion(method, begin, end, rating));
 		}
 		return completions;
+	}
+
+	/**
+	 * Completes a part of the name in an import: packages first, then classes and member types, and after a class
+	 * in a static import its static members. {@code *} is offered after a package (except in a static import) and
+	 * after a class.
+	 */
+	private static List<CodeCompletion> completeImportName(Context ctx, @Nullable Value qualifier, boolean isStatic, String prefix, int begin, int end) {
+		if (qualifier == null) {
+			return ClassDataProvider.completePackage(begin, end, prefix);
+		}
+		List<CodeCompletion> completions = new ArrayList<>();
+		switch (qualifier.getKind()) {
+			case PACKAGE: {
+				String packageName = qualifier.getPackageName();
+				completions.addAll(ClassDataProvider.completeClassesInPackage(begin, end, packageName, prefix));
+				completions.addAll(ClassDataProvider.completePackage(begin, end, packageName + "." + prefix));
+				if (!isStatic) {
+					addKeywordCompletion(completions, ON_DEMAND, null, prefix, begin, end, Expectation.NONE);
+				}
+				return completions;
+			}
+			case TYPE: {
+				Class<?> clazz = qualifier.getDeclaredClass();
+				if (clazz == null) {
+					return completions;
+				}
+				if (isStatic) {
+					completions.addAll(completeFields(ctx, qualifier, clazz, true, prefix, begin, end, Expectation.NONE, ALL_NAMES));
+					completions.addAll(completeMethods(ctx, clazz, true, prefix, begin, end, Expectation.NONE, ALL_NAMES));
+				}
+				completions.addAll(ClassDataProvider.completeInnerClass(prefix, clazz, begin, end));
+				addKeywordCompletion(completions, ON_DEMAND, null, prefix, begin, end, Expectation.NONE);
+				return completions;
+			}
+			default:
+				return completions;
+		}
 	}
 
 	/**

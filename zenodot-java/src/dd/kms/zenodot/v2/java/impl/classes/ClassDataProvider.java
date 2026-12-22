@@ -17,16 +17,18 @@ import io.github.classgraph.ClassGraph;
 import io.github.classgraph.ClassInfoList;
 import io.github.classgraph.ScanResult;
 
+import java.lang.reflect.Modifier;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
- * Provides information about classes and packages: which classes are imported, which packages exist, and
- * completions for class and package names. Ported from the old Zenodot.
+ * Provides information about classes and packages: which classes and static members are imported, which packages
+ * exist, and completions for class and package names. Ported from the old Zenodot.<br>
+ * <br>
+ * An instance belongs to one run: it starts with the imports of the settings, and the imports of the script are
+ * added while the run evaluates them.
  */
 public class ClassDataProvider
 {
@@ -37,6 +39,8 @@ public class ClassDataProvider
 	 * Classes that cannot be loaded are registered here and not suggested anymore
 	 */
 	private static final Set<ClassInfo>			CLASS_INFOS_WITH_ERRORS		= Collections.synchronizedSet(new HashSet<>());
+
+	private static final String					SETTINGS_SOURCE				= "imported by the settings";
 
 	private static volatile ClassIndex			CLASS_INDEX;
 
@@ -71,13 +75,48 @@ public class ClassDataProvider
 			: Sets.difference(classInfos, ImmutableSet.copyOf(CLASS_INFOS_WITH_ERRORS));
 	}
 
-	private final Imports		imports;
+	/**
+	 * Single-type imports: the class of {@code this}, the classes imported by the settings and by the script, and
+	 * member types imported by a single static import
+	 */
+	private final List<ImportedClass>		singleTypeImports		= new ArrayList<>();
+
+	/**
+	 * The classes in the package of {@code this} shadow classes imported on demand, as in Java
+	 */
 	@Nullable
-	private final Class<?>		thisClass;
+	private final String					thisPackage;
+
+	/**
+	 * Packages and classes whose (member) types are imported on demand, including the implicit import of
+	 * {@code java.lang}
+	 */
+	private final List<OnDemandImport>		onDemandImports			= new ArrayList<>();
+
+	private final List<StaticImport>		singleStaticImports		= new ArrayList<>();
+	private final List<StaticImport>		staticOnDemandImports	= new ArrayList<>();
 
 	public ClassDataProvider(Imports imports, @Nullable Class<?> thisClass) {
-		this.imports = imports;
-		this.thisClass = thisClass;
+		String thisPackage = null;
+		if (thisClass != null) {
+			singleTypeImports.add(new ImportedClass(thisClass, "class of 'this'"));
+			Package pack = thisClass.getPackage();
+			// package is null for, e.g., arrays
+			if (pack != null) {
+				thisPackage = pack.getName();
+			}
+		}
+		this.thisPackage = thisPackage;
+		for (Class<?> importedClass : imports.getImportedClasses()) {
+			singleTypeImports.add(new ImportedClass(importedClass, SETTINGS_SOURCE));
+		}
+		onDemandImports.add(new OnDemandImport("java.lang", null, false, "imported implicitly"));
+		for (String packageName : imports.getImportedPackages()) {
+			addOnDemandImport(packageName, SETTINGS_SOURCE);
+		}
+		for (Class<?> clazz : imports.getStaticMemberClasses()) {
+			addStaticOnDemandImport(clazz, SETTINGS_SOURCE);
+		}
 	}
 
 	public static boolean packageExists(String packageName) {
@@ -85,40 +124,147 @@ public class ClassDataProvider
 	}
 
 	/**
-	 * Returns the class with the given simple name (or a name of the form {@code Outer.Inner}) if it is
-	 * imported, is in an imported package, is in {@code java.lang} or is a primitive type
+	 * Returns the description of an import of the script for messages
 	 */
-	@Nullable
-	public Class<?> getImportedClass(String className) {
-		return Stream.<Function<String, Class<?>>>of(
-				PRIMITIVE_CLASSES_BY_NAME::get,
-				this::getClassImportedViaClassName,
-				this::getClassImportedViaPackage
-			).map(f -> f.apply(className))
-			.filter(Objects::nonNull)
-			.findFirst().orElse(null);
+	public static String getScriptSource(int position) {
+		return "imported by the script at position " + position;
 	}
 
+	/*
+	 * Imports of the script
+	 */
+
+	/**
+	 * Adds a single-type import ({@code import a.b.C;} or {@code import static a.b.C.D;} for a member type).
+	 * Returns the import it conflicts with, i.e., an import of another class with the same simple name, or
+	 * {@code null}. A conflicting import is not added.
+	 */
 	@Nullable
-	private Class<?> getClassImportedViaClassName(String className) {
-		for (Class<?> importedClass : getImportedClasses()) {
-			String unqualifiedName = importedClass.getSimpleName();
-			if (className.equals(unqualifiedName) || className.startsWith(unqualifiedName + ".")) {
-				String fullyQualifiedClassName = importedClass.getName()
-					+ className.substring(unqualifiedName.length()).replace('.', '$');
-				return ClassUtils.getClassUnchecked(fullyQualifiedClassName);
+	public ImportedClass addSingleTypeImport(Class<?> clazz, String source) {
+		for (ImportedClass importedClass : singleTypeImports) {
+			if (importedClass.getSimpleName().equals(clazz.getSimpleName())) {
+				if (importedClass.getImportedClass() == clazz) {
+					// importing the same class twice is allowed
+					return null;
+				}
+				return importedClass;
 			}
 		}
+		singleTypeImports.add(new ImportedClass(clazz, source));
 		return null;
 	}
 
-	@Nullable
-	private Class<?> getClassImportedViaPackage(String className) {
-		return getImportedPackages().stream()
-			.map(packageName -> packageName + "." + className)
-			.map(ClassUtils::getClassUnchecked)
-			.filter(Objects::nonNull)
-			.findFirst().orElse(null);
+	/**
+	 * Adds the import of all classes of a package on demand ({@code import a.b.*;})
+	 */
+	public void addOnDemandImport(String packageName, String source) {
+		onDemandImports.add(new OnDemandImport(packageName, null, false, source));
+	}
+
+	/**
+	 * Adds the import of all member types of a class on demand ({@code import a.b.C.*;})
+	 */
+	public void addOnDemandImport(Class<?> clazz, String source) {
+		onDemandImports.add(new OnDemandImport(null, clazz, false, source));
+	}
+
+	/**
+	 * Adds the import of all static members of a class on demand ({@code import static a.b.C.*;})
+	 */
+	public void addStaticOnDemandImport(Class<?> clazz, String source) {
+		staticOnDemandImports.add(new StaticImport(clazz, null, source));
+		onDemandImports.add(new OnDemandImport(null, clazz, true, source));
+	}
+
+	/**
+	 * Adds the import of the static fields and methods named {@code memberName} ({@code import static a.b.C.m;}).
+	 * A member type of that name must be added with {@link #addSingleTypeImport(Class, String)}.
+	 */
+	public void addSingleStaticImport(Class<?> clazz, String memberName, String source) {
+		singleStaticImports.add(new StaticImport(clazz, memberName, source));
+	}
+
+	/**
+	 * Returns the single static imports of members named {@code memberName}
+	 */
+	public List<StaticImport> getSingleStaticImports(String memberName) {
+		return singleStaticImports.stream()
+			.filter(staticImport -> memberName.equals(staticImport.getMemberName()))
+			.collect(Collectors.toList());
+	}
+
+	public List<StaticImport> getStaticOnDemandImports() {
+		return Collections.unmodifiableList(staticOnDemandImports);
+	}
+
+	/**
+	 * Returns the static imports of all members: the single static imports and the static imports on demand
+	 */
+	public List<StaticImport> getStaticImports() {
+		List<StaticImport> staticImports = new ArrayList<>(singleStaticImports);
+		staticImports.addAll(staticOnDemandImports);
+		return staticImports;
+	}
+
+	/*
+	 * Class lookup
+	 */
+
+	/**
+	 * Returns the classes a simple name refers to, following Java's precedence: primitive types, single-type
+	 * imports, classes in the package of {@code this}, imports on demand. The result contains one class, none, or,
+	 * if the name is ambiguous, several classes of the same precedence.
+	 */
+	public List<ImportedClass> findImportedClasses(String simpleName) {
+		Class<?> primitiveClass = PRIMITIVE_CLASSES_BY_NAME.get(simpleName);
+		if (primitiveClass != null) {
+			return Collections.singletonList(new ImportedClass(primitiveClass, "primitive type"));
+		}
+		Map<Class<?>, ImportedClass> singleTypeMatches = new LinkedHashMap<>();
+		for (ImportedClass importedClass : singleTypeImports) {
+			if (importedClass.getSimpleName().equals(simpleName)) {
+				singleTypeMatches.putIfAbsent(importedClass.getImportedClass(), importedClass);
+			}
+		}
+		if (!singleTypeMatches.isEmpty()) {
+			return new ArrayList<>(singleTypeMatches.values());
+		}
+		if (thisPackage != null) {
+			Class<?> clazz = getClassInPackage(thisPackage, simpleName);
+			if (clazz != null) {
+				return Collections.singletonList(new ImportedClass(clazz, "package of 'this'"));
+			}
+		}
+		Map<Class<?>, ImportedClass> onDemandMatches = new LinkedHashMap<>();
+		for (OnDemandImport onDemandImport : onDemandImports) {
+			Class<?> clazz = onDemandImport.findClass(simpleName);
+			if (clazz != null) {
+				onDemandMatches.putIfAbsent(clazz, new ImportedClass(clazz, onDemandImport.source));
+			}
+		}
+		return new ArrayList<>(onDemandMatches.values());
+	}
+
+	/**
+	 * Returns a message for a simple name that refers to several classes
+	 */
+	public static String describeAmbiguity(String simpleName, List<ImportedClass> importedClasses) {
+		return "Reference to '" + simpleName + "' is ambiguous: " + enumerate(importedClasses);
+	}
+
+	/**
+	 * Returns a message for two single-type imports of different classes with the same simple name
+	 */
+	public static String describeConflict(ImportedClass existingImport, Class<?> newClass, String newSource) {
+		return "Conflicting imports of '" + newClass.getSimpleName() + "': " + enumerate(Arrays.asList(existingImport, new ImportedClass(newClass, newSource)));
+	}
+
+	private static String enumerate(List<ImportedClass> importedClasses) {
+		List<String> descriptions = importedClasses.stream().map(ImportedClass::toString).collect(Collectors.toList());
+		int last = descriptions.size() - 1;
+		return last == 0
+			? descriptions.get(0)
+			: String.join(", ", descriptions.subList(0, last)) + " and " + descriptions.get(last);
 	}
 
 	/**
@@ -129,26 +275,53 @@ public class ClassDataProvider
 		return ClassUtils.getClassUnchecked(packageName + "." + className);
 	}
 
-	private Set<Class<?>> getImportedClasses() {
-		Set<Class<?>> importedClasses = new LinkedHashSet<>(Primitives.allPrimitiveTypes());
-		if (thisClass != null) {
-			importedClasses.add(thisClass);
+	/**
+	 * Returns the member type {@code name} of {@code clazz} (public or declared, also inherited public ones), or
+	 * {@code null}
+	 */
+	@Nullable
+	public static Class<?> getMemberType(@Nullable Class<?> clazz, String name) {
+		if (clazz == null) {
+			return null;
 		}
-		importedClasses.addAll(imports.getImportedClasses());
+		for (Class<?> memberType : clazz.getClasses()) {
+			if (memberType.getSimpleName().equals(name)) {
+				return memberType;
+			}
+		}
+		for (Class<?> memberType : clazz.getDeclaredClasses()) {
+			if (memberType.getSimpleName().equals(name)) {
+				return memberType;
+			}
+		}
+		return null;
+	}
+
+	private Set<Class<?>> getImportedClassesForCompletion() {
+		Set<Class<?>> importedClasses = new LinkedHashSet<>(Primitives.allPrimitiveTypes());
+		singleTypeImports.forEach(importedClass -> importedClasses.add(importedClass.getImportedClass()));
+		for (OnDemandImport onDemandImport : onDemandImports) {
+			if (onDemandImport.memberTypeContainer != null) {
+				for (Class<?> memberType : onDemandImport.memberTypeContainer.getDeclaredClasses()) {
+					if (onDemandImport.accepts(memberType)) {
+						importedClasses.add(memberType);
+					}
+				}
+			}
+		}
 		return importedClasses;
 	}
 
-	private Set<String> getImportedPackages() {
+	private Set<String> getImportedPackagesForCompletion() {
 		Set<String> importedPackages = new LinkedHashSet<>();
-		if (thisClass != null) {
-			Package pack = thisClass.getPackage();
-			// package is null for, e.g., arrays
-			if (pack != null) {
-				importedPackages.add(pack.getName());
+		if (thisPackage != null) {
+			importedPackages.add(thisPackage);
+		}
+		for (OnDemandImport onDemandImport : onDemandImports) {
+			if (onDemandImport.packageName != null) {
+				importedPackages.add(onDemandImport.packageName);
 			}
 		}
-		importedPackages.add("java.lang");
-		importedPackages.addAll(imports.getImportedPackages());
 		return importedPackages;
 	}
 
@@ -203,8 +376,8 @@ public class ClassDataProvider
 	public List<CodeCompletion> completeClassName(int insertionBegin, int insertionEnd, String classPrefix, boolean considerAllClasses) {
 		ImmutableList.Builder<CodeCompletion> completionsBuilder = ImmutableList.builder();
 
-		Set<ClassInfo> importedClasses = getImportedClasses().stream().map(clazz -> new ClassInfo(clazz.getName())).collect(Collectors.toSet());
-		Set<ClassInfo> topLevelClassesInPackages = getTopLevelClassesInPackages(getImportedPackages());
+		Set<ClassInfo> importedClasses = getImportedClassesForCompletion().stream().map(clazz -> new ClassInfo(clazz.getName())).collect(Collectors.toSet());
+		Set<ClassInfo> topLevelClassesInPackages = getTopLevelClassesInPackages(getImportedPackagesForCompletion());
 		Set<ClassInfo> additionalTopLevelClassesInPackage = Sets.difference(topLevelClassesInPackages, importedClasses);
 
 		completionsBuilder.addAll(completeUnqualifiedClass(insertionBegin, insertionEnd, classPrefix, importedClasses));
@@ -255,6 +428,42 @@ public class ClassDataProvider
 	private static MatchRating rateClass(ClassInfo classInfo, String simpleClassName) {
 		StringMatch stringMatch = MatchRatings.rateStringMatch(simpleClassName, classInfo.getUnqualifiedName());
 		return MatchRatings.create(stringMatch, TypeMatch.NONE, false);
+	}
+
+	/**
+	 * An import on demand of the classes of a package or of the member types of a class
+	 */
+	private static final class OnDemandImport
+	{
+		@Nullable
+		final String	packageName;
+		@Nullable
+		final Class<?>	memberTypeContainer;
+		final boolean	staticMemberTypesOnly;
+		final String	source;
+
+		OnDemandImport(@Nullable String packageName, @Nullable Class<?> memberTypeContainer, boolean staticMemberTypesOnly, String source) {
+			this.packageName = packageName;
+			this.memberTypeContainer = memberTypeContainer;
+			this.staticMemberTypesOnly = staticMemberTypesOnly;
+			this.source = source;
+		}
+
+		@Nullable
+		Class<?> findClass(String simpleName) {
+			if (packageName != null) {
+				return getClassInPackage(packageName, simpleName);
+			}
+			Class<?> memberType = getMemberType(memberTypeContainer, simpleName);
+			return memberType != null && accepts(memberType) ? memberType : null;
+		}
+
+		/**
+		 * A static import only imports static member types. Member interfaces and enums are implicitly static.
+		 */
+		boolean accepts(Class<?> memberType) {
+			return !staticMemberTypesOnly || Modifier.isStatic(memberType.getModifiers());
+		}
 	}
 
 	private static class ClassIndex

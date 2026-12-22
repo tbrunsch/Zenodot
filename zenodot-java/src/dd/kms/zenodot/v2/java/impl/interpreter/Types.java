@@ -6,6 +6,7 @@ import dd.kms.zenodot.v2.java.api.eval.JavaTypes;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.api.tags.PackageRef;
 import dd.kms.zenodot.v2.java.impl.classes.ClassDataProvider;
+import dd.kms.zenodot.v2.java.impl.classes.ImportedClass;
 import dd.kms.zenodot.v2.java.syntax.nodes.TypeNode;
 
 import java.lang.reflect.Array;
@@ -69,15 +70,19 @@ final class Types
 	static Value tryResolveNamePart(Context ctx, NameNode namePart, @Nullable Value qualifier) {
 		String name = namePart.getName();
 		if (qualifier == null) {
-			Class<?> clazz = ctx.run.classDataProvider.getImportedClass(name);
-			if (clazz != null) {
+			List<ImportedClass> importedClasses = ctx.run.classDataProvider.findImportedClasses(name);
+			if (importedClasses.size() > 1) {
+				throw ctx.error(namePart, ClassDataProvider.describeAmbiguity(name, importedClasses));
+			}
+			if (importedClasses.size() == 1) {
+				Class<?> clazz = importedClasses.get(0).getImportedClass();
 				ctx.recordConstruct(namePart, clazz);
 				return Value.ofType(JavaTypes.of(clazz));
 			}
 			return tryPackage(ctx, namePart, name);
 		}
 		if (qualifier.getKind() == Value.Kind.TYPE) {
-			Class<?> innerClass = getInnerClass(qualifier.getDeclaredClass(), name);
+			Class<?> innerClass = ClassDataProvider.getMemberType(qualifier.getDeclaredClass(), name);
 			if (innerClass != null) {
 				ctx.recordConstruct(namePart, innerClass);
 				return Value.ofType(JavaTypes.of(innerClass));
@@ -96,6 +101,26 @@ final class Types
 		return null;
 	}
 
+	/**
+	 * Resolves one part of the canonical name in an import: the first part must be a package, because imports
+	 * do not use other imports
+	 */
+	static Value resolveCanonicalNamePart(Context ctx, NameNode namePart, @Nullable Value qualifier) {
+		if (qualifier != null) {
+			return resolveNamePart(ctx, namePart, qualifier);
+		}
+		String name = namePart.getName();
+		if (name.isEmpty()) {
+			// the parser has reported the missing name
+			throw new Signals.SyntaxErrorReached(namePart);
+		}
+		Value value = tryPackage(ctx, namePart, name);
+		if (value == null) {
+			throw ctx.error(namePart, "Unknown package '" + name + "'");
+		}
+		return value;
+	}
+
 	@Nullable
 	private static Value tryPackage(Context ctx, NameNode namePart, String packageName) {
 		if (!ClassDataProvider.packageExists(packageName)) {
@@ -103,24 +128,6 @@ final class Types
 		}
 		ctx.recordConstruct(namePart, new PackageRef(packageName));
 		return Value.ofPackage(packageName);
-	}
-
-	@Nullable
-	static Class<?> getInnerClass(@Nullable Class<?> clazz, String name) {
-		if (clazz == null) {
-			return null;
-		}
-		for (Class<?> innerClass : clazz.getClasses()) {
-			if (innerClass.getSimpleName().equals(name)) {
-				return innerClass;
-			}
-		}
-		for (Class<?> innerClass : clazz.getDeclaredClasses()) {
-			if (innerClass.getSimpleName().equals(name)) {
-				return innerClass;
-			}
-		}
-		return null;
 	}
 
 	static Class<?> getArrayClass(Class<?> componentClass, int dimensions) {

@@ -46,6 +46,11 @@ public class ClassInitializationTest
 		allowingParser.execute(CLASS_NAME + " target = null; Object o = (" + CLASS_NAME + ") null; return o;", null);
 		assertFalse(INITIALIZED.get(), "initialized by a declaration or a cast");
 
+		// imports, and the analysis of a statically imported field
+		allowingParser.execute("import " + CLASS_NAME + "; import static " + CLASS_NAME + ".*; return 1;", null);
+		denyingParser.getConstructs("import static " + CLASS_NAME + ".*; int v = value;", true, null);
+		assertFalse(INITIALIZED.get(), "initialized by an import");
+
 		// a denied access does not initialize the class, neither does the analysis before the execution
 		assertThrows(EvaluationException.class, () -> denyingParser.evaluate(CLASS_NAME + ".value", null));
 		assertFalse(INITIALIZED.get(), "initialized by a denied access");

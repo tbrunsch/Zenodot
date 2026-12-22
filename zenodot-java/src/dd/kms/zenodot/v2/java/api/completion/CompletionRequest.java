@@ -36,7 +36,19 @@ public final class CompletionRequest
 		/**
 		 * the name after {@code ::} in a method reference: methods, and {@code new} after a type
 		 */
-		METHOD_REFERENCE
+		METHOD_REFERENCE,
+
+		/**
+		 * a part of the name in an {@code import}: packages, classes, member types, and {@code *} after a package
+		 * or a class
+		 */
+		IMPORT,
+
+		/**
+		 * a part of the name in an {@code import static}: packages, classes, and after a class its static members
+		 * and {@code *}
+		 */
+		STATIC_IMPORT
 	}
 
 	private final Node				node;

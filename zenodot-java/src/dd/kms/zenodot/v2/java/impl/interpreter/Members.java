@@ -162,6 +162,18 @@ final class Members
 			throw ctx.error(nameNode, exists ? "Method '" + name + "' is not visible" : "Unknown method '" + name + "'");
 		}
 		Object callerObject = staticOnly ? null : target.getObject();
+		return callMethod(ctx, callNode, nameNode, clazz, methods, callerObject, argumentNodes);
+	}
+
+	/**
+	 * Selects one of the {@code methods} by the arguments and calls it
+	 *
+	 * @param clazz			the class the methods have been looked up in, or {@code null} if they come from
+	 *						several classes (static imports)
+	 * @param callerObject	the object for instance methods, or {@code null} for static methods
+	 */
+	static Value callMethod(Context ctx, Node callNode, NameNode nameNode, @Nullable Class<?> clazz, List<Method> methods, @Nullable Object callerObject, List<Node> argumentNodes) {
+		String name = nameNode.getName();
 		Arguments<Method> arguments = evaluateArguments(ctx, callNode, methods, argumentNodes, callerObject);
 		Method method = selectExecutable(ctx, callNode, nameNode, clazz, arguments,
 			"No method '" + name + "' matches the given arguments", "Ambiguous method call");
@@ -321,7 +333,7 @@ final class Members
 		return false;
 	}
 
-	private static <T extends Executable> T selectExecutable(Context ctx, Node callNode, Node nameNode, Class<?> clazz, Arguments<T> arguments, String noMatchMessage, String ambiguityMessage) {
+	private static <T extends Executable> T selectExecutable(Context ctx, Node callNode, Node nameNode, @Nullable Class<?> clazz, Arguments<T> arguments, String noMatchMessage, String ambiguityMessage) {
 		List<Object> cacheKey = Arrays.asList(clazz, Arrays.asList(arguments.argumentTypes), arguments.candidates.size());
 		List<T> bestMatches = ctx.run.cache.get(callNode, cacheKey, () -> Executables.getBestMatchingExecutables(arguments.candidates, arguments.argumentTypes));
 		if (bestMatches.size() > 1) {
