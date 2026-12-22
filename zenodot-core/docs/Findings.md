@@ -44,6 +44,10 @@ Main sources: <https://repo1.maven.org/maven2/org/antlr/antlr4-runtime/maven-met
   (variables before types before packages).
 - **Lambdas in overload resolution** (from memory): JLS §15.12.2 ignores implicitly typed lambdas when checking
   applicability ("pertinent to applicability") and resolves the lambda body against the chosen method.
+- **Method references** (verified, javac 17): with the overloads `run(Runnable)` and `run(Callable<String>)`,
+  `run(A::task)` for a method returning `String` picks `Callable`. `BiFunction<String,Object,String> f =
+  String::format` compiles (a varargs method can be referenced). `Function<Integer,String> f = Integer::toString` is
+  rejected as ambiguous (`toString(int)` and `toString()` both match).
 - **`>>` in generics** (from memory): in `List<List<String>>` the `>>` must be read as two `>`; this needs the
   tokenizer to know the context.
 
@@ -98,5 +102,11 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   target, used by `?.`), `CompletionRatings`, `SimpleCodeCompletion`, `StringLiteralCompletionProvider.createCompletion`,
   `TagListener.Access.getTags(boolean)`.
 - Logger options of the old settings have no effect.
-- Test counts of the last full run: `zenodot-core` 16, `zenodot-java` 4, `zenodot-java-tests` 22,776 (4 skipped as in
+- Method references (2026-12-22): the body of an expression lambda was executed without the expected return type,
+  so a lambda or method reference returned by a lambda had no target type at runtime (the analysis had it). Fixed in
+  `Lambdas.invokeBody`. A `return` statement in the block body of a lambda had no target type at all; the context now
+  carries the return type of the functional method for `return` statements (outside lambdas there is none).
+- Method references in mixed typing report a known `null` receiver during the analysis, like field accesses do;
+  static and dynamic typing report it only at execution (NPE), like method calls.
+- Test counts of the last full run: `zenodot-core` 16, `zenodot-java` 4, `zenodot-java-tests` 22,796 (4 skipped as in
   the old suite), `custom-hierarchy-v2-tests` 64, `directory-completions-v2-tests` 196.

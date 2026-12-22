@@ -6,7 +6,7 @@ Items postponed on purpose and points not decided yet. See [Concept](Concept.md)
 
 | Item | Note |
 |---|---|
-| Method references (`::`) | `String::valueOf`, `list::add`, `ArrayList::new`, `int[]::new`. Not supported yet: `String::valueOf` fails with "Expected an expression, but found type 'java.lang.String'". Needs an infix parselet for `::` and a handler that selects the method by the functional interface, like lambdas. |
+| None at the moment | Method references were implemented on 2026-12-22 (see Concept). |
 
 ## Postponed
 
@@ -15,6 +15,7 @@ Items postponed on purpose and points not decided yet. See [Concept](Concept.md)
 | `switch` statement | Additional statement parselet. |
 | Labels for `break`/`continue` | Additional statement parselet. |
 | try-with-resources | Extension of the `try` parselet. |
+| Method references with `super` or type arguments | `super::m` and `Type.super::m` need class declarations; `ArrayList<String>::new` and `List::<String>of` need lookahead to tell `<` apart from the comparison. |
 | `var` | Java 10 syntax; first version parses Java 8 syntax. |
 | Local and anonymous classes | Needs types declared in the script (type model) and, for classes that are not interfaces, bytecode generation. |
 | Full compilation units (class and method declarations) | Same as above. |

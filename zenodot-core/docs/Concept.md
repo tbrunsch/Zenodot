@@ -95,7 +95,8 @@ Reported: "`a.b` does not exist".
 ### Scope of the first version
 
 - Java 8 syntax, independent of the Java version Zenodot runs on.
-- Expressions: everything Zenodot supports today.
+- Expressions: everything Zenodot supports today, plus method references (see
+  [Method references](#method-references)).
 - Statements: expression statements, local variable declarations, `if`/`else`, `while`, `do`, `for`, for-each,
   `break`/`continue` without labels, `return`, `throw`, `try`/`catch`/`finally`, blocks, lambdas with block bodies.
 
@@ -107,6 +108,35 @@ Further statements are additional parselets (see Backlog).
   the rules of JLS §6.5.2. These rules also define shadowing (variables before types before packages).
 - Overload resolution first ignores implicitly typed lambda arguments, then resolves the lambda body against the
   functional interface of the chosen method (JLS §15.12.2).
+
+### Method references
+
+Decided on 2026-12-22.
+
+- Forms: `Type::staticMethod`, `Type::instanceMethod` (unbound, the first parameter is the receiver),
+  `expr::method` (bound, including `this::m`), `Type::new` and `Type[]::new` (including primitive arrays). Not
+  supported: `super::m`, `Type.super::m` and type arguments in front of `::` (see Backlog).
+- A method reference is allowed wherever a lambda is: as argument, in a declaration or assignment, after a cast, as
+  result of a lambda body, and as the whole text of a `LambdaExpressionParser`. Without a functional interface as
+  target type it is an error.
+- Matching: generics are erased, so `map(String::length)` sees `apply(Object)`. A method is first matched strictly
+  (the parameters of the functional method are convertible to the receiver and the parameters of the referenced
+  method). If no method matches, a parameter that can be cast is accepted as well; the cast is checked at runtime.
+  Boxing and varargs follow the rules of method calls.
+- Selection time: static typing selects the method once. Mixed typing does the same, but the class of a bound
+  receiver is its runtime class. Dynamic typing selects the method on each invocation by the runtime classes of the
+  arguments, cached per runtime classes.
+- A bound receiver is evaluated once when the reference is created. A `null` receiver fails at that point, as in Java.
+- Overload resolution of the enclosing call: a method reference argument is held back like a lambda. Candidates are
+  kept if one of their parameter types at that position is a functional interface the reference resolves against.
+  If several remain and the referenced method returns a value, candidates whose functional method returns a value
+  are preferred (`submit(this::task)` picks `Callable` over `Runnable`, as Java does).
+- Runtime: a proxy like for lambdas, with the same limits (only the functional method plus `toString`, `hashCode`
+  and `equals`).
+- Completion after `::` suggests all methods of the type or the receiver, plus `new` after a type. Methods that
+  resolve against the expected functional interface are rated higher.
+- Tags: the referenced method or constructor is a tagged construct at the range of its name. The runtime callback is
+  called on each invocation through the reference.
 
 ### Typing
 

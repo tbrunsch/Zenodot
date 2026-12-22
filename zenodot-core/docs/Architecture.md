@@ -93,7 +93,7 @@ flowchart TD
 |---|---|
 | `api` | Public API: `Parsers`, `ExpressionParser`, `CompiledExpression`, settings, results, and the extension API (`ZenodotExtension`, `ResolverBuilder`, `NodeHandler`, `EvaluationContext`, `CompletionProvider`, tags). |
 | `syntax` | `JavaGrammar` (binding powers, all parselets), `JavaTokens`, `JavaLiterals`, and the Java node classes in `syntax.nodes`. |
-| `impl.interpreter` | The run step: `Interpreter`, `Context`, `Policy`, `JavaHandlers`, `Completions`, `Members`, `Executables`, `Operators`, `Types`, `Lambdas`, `ResolverConfiguration`. |
+| `impl.interpreter` | The run step: `Interpreter`, `Context`, `Policy`, `JavaHandlers`, `Completions`, `Members`, `Executables`, `Operators`, `Types`, `Lambdas`, `MethodReferences`, `ResolverConfiguration`. |
 | `impl.*`, `common` | Ported from Zenodot 1: class lookup, overload resolution, match ratings, reflection utilities, code completion classes. |
 
 ### Configuration
@@ -190,6 +190,10 @@ See also the list in [Findings](Findings.md#implementation-2026-12).
 - The default characters of the custom hierarchy are `[`, `#`, `]` instead of `{`, `#`, `}`.
 - Assignments of a reference value to a more specific type are accepted when a cast would be valid; the type is
   checked at runtime. Reason: generic types are erased (`String s = list.get(0)`).
+- Method references match erased functional interfaces leniently: if no method matches strictly, a parameter that
+  can be cast is accepted, and the cast is checked at runtime. So `map(String::length)` works although `apply` takes
+  an `Object`. Several lenient matches are ambiguous under static and mixed typing; dynamic typing selects by the
+  runtime classes of the arguments on each invocation.
 - Lambdas implement only the functional method of their interface (plus `toString`, `hashCode` and `equals`); default
   methods are not supported. Lambda parameters without declared types get erased types.
 - Compiling under dynamic typing runs an analysis without side effects; members that the declared type does not have
