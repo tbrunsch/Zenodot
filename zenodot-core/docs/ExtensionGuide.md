@@ -281,6 +281,17 @@ ParseResult result = Parser.parseStatements(grammar, "x = 2; y = x * 3; if(x < y
 arithmetic and comparisons with Java's numeric promotion. The parse result contains the syntax errors and the tree;
 `Nodes.getPathAt(root, position)` gives the nodes at a position, e.g. for own completions.
 
+## Script result and output
+
+No extension is needed for this:
+
+- Result: `parser.execute(code, thisValue)` returns the value of the `return` statement that ends the script, or
+  `null`.
+- Output: pass an object the script writes to, e.g. a `StringBuilder` or a `PrintWriter`, as a variable
+  (`Variables.create().createVariable("out", writer, true)`, passed with
+  `Parsers.createExpressionParserBuilder(settings).variables(...)`).
+  The script calls its methods, so the host gets the output without the script using `System.out`.
+
 ## Checklist
 
 - Parselets report errors and continue; they never throw.
