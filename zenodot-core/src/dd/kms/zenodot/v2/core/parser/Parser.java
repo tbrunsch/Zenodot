@@ -1,5 +1,6 @@
 package dd.kms.zenodot.v2.core.parser;
 
+import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.grammar.Grammar;
 import dd.kms.zenodot.v2.core.grammar.InfixEntry;
 import dd.kms.zenodot.v2.core.grammar.PrefixParselet;
@@ -41,7 +42,7 @@ public final class Parser
 	 */
 	public static ParseResult parseStatements(Grammar grammar, String text) {
 		Parser parser = new Parser(grammar, text);
-		List<Node> statements = parser.parseStatementsUntil(null);
+		List<Node> statements = parser.parseStatementsUntil();
 		parser.expectEndOfText();
 		Node root = new SequenceNode(0, text.length(), statements);
 		return new ParseResult(text, root, parser.getErrors());
@@ -68,6 +69,12 @@ public final class Parser
 	 * The number of statements currently being parsed: 1 inside a top-level statement
 	 */
 	private int						statementDepth;
+
+	/**
+	 * The restriction of the expression being parsed and its operands, see {@link ParseRestriction}
+	 */
+	@Nullable
+	private ParseRestriction		restriction;
 
 	private int						cachedPosition		= -1;
 	private TokenContext			cachedContext;
@@ -215,12 +222,40 @@ public final class Parser
 	/*
 	 * Expressions
 	 */
+	/**
+	 * Parses an expression. A {@link ParseRestriction} of the enclosing expression does not hold for it: parselets
+	 * call this method for nested expressions, e.g. in parentheses, in arguments and in lambda bodies.
+	 */
 	public Node parseExpression() {
-		return parseExpression(0);
+		return parseExpression((ParseRestriction) null);
 	}
 
 	/**
-	 * Parses an expression whose infix parselets all have a binding power greater than {@code minBindingPower}
+	 * Parses an expression in which the construct {@code restriction} is not allowed. The restriction holds for the
+	 * expression and its operands, but not for nested expressions (see {@link ParseRestriction}).
+	 */
+	public Node parseExpression(@Nullable ParseRestriction restriction) {
+		ParseRestriction enclosingRestriction = this.restriction;
+		this.restriction = restriction;
+		try {
+			return parseExpression(0);
+		} finally {
+			this.restriction = enclosingRestriction;
+		}
+	}
+
+	/**
+	 * Returns whether the expression being parsed must not contain the construct {@code restriction}. The parselets
+	 * of that construct ask this and parse something else instead.
+	 */
+	public boolean isRestricted(ParseRestriction restriction) {
+		return this.restriction == restriction;
+	}
+
+	/**
+	 * Parses an expression whose infix parselets all have a binding power greater than {@code minBindingPower}.
+	 * Parselets call this method for their operands, so a {@link ParseRestriction} of the enclosing expression
+	 * still holds.
 	 */
 	public Node parseExpression(int minBindingPower) {
 		Token token = peek();
@@ -298,10 +333,14 @@ public final class Parser
 			headerEnded = true;
 		}
 		statementDepth++;
+		// a restriction of an enclosing expression, e.g. around a lambda with a block body, does not hold for statements
+		ParseRestriction enclosingRestriction = restriction;
+		restriction = null;
 		try {
 			return parselet.parse(this);
 		} finally {
 			statementDepth--;
+			restriction = enclosingRestriction;
 		}
 	}
 
@@ -316,12 +355,12 @@ public final class Parser
 	}
 
 	/**
-	 * Parses statements until the end of the text or until the symbol {@code closingSymbol}, which is not
-	 * consumed. If a statement cannot be parsed at all, then its first token is skipped.
+	 * Parses statements until the end of the text or until one of the symbols {@code closingSymbols}, which is
+	 * not consumed. If a statement cannot be parsed at all, then its first token is skipped.
 	 */
-	public List<Node> parseStatementsUntil(String closingSymbol) {
+	public List<Node> parseStatementsUntil(String... closingSymbols) {
 		List<Node> statements = new ArrayList<>();
-		while (!isAtEnd() && (closingSymbol == null || !isAt(closingSymbol))) {
+		while (!isAtEnd() && Arrays.stream(closingSymbols).noneMatch(this::isAt)) {
 			int positionBefore = position;
 			Node statement = parseStatement();
 			statements.add(statement);
