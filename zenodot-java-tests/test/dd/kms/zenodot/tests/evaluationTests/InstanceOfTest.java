@@ -4,6 +4,7 @@ import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTest;
 import dd.kms.zenodot.tests.evaluationTests.framework.EvaluationTestBuilder;
 import dd.kms.zenodot.tests.evaluationTests.framework.TestData;
 import dd.kms.zenodot.v2.java.api.SemanticException;
+import dd.kms.zenodot.v2.java.api.SyntaxException;
 
 import java.util.Collection;
 
@@ -35,7 +36,7 @@ public class InstanceOfTest extends EvaluationTest
 
 		testBuilder
 			.addTestWithError("1 instanceof Object", SemanticException.class)
-			.addTestWithError("1 instanceof 2", SemanticException.class)
+			.addTestWithError("1 instanceof 2", SyntaxException.class)
 			.addTestWithError("i instanceof Object", SemanticException.class)
 			.addTestWithError("d instanceof Object", SemanticException.class)
 			.addTestWithError("d + i instanceof Object", SemanticException.class)

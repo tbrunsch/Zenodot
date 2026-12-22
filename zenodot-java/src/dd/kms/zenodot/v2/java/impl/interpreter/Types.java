@@ -25,7 +25,7 @@ final class Types
 		Value current = null;
 		for (NameNode namePart : nameParts) {
 			ctx.completeTypeIfTarget(namePart, current);
-			current = resolveNamePart(ctx, namePart, current, true);
+			current = resolveNamePart(ctx, namePart, current);
 		}
 		if (current == null || current.getKind() != Value.Kind.TYPE) {
 			String name = current == null ? "" : current.getPackageName();
@@ -44,13 +44,13 @@ final class Types
 	 * Resolves one part of a qualified name as class or package
 	 *
 	 * @param qualifier		{@code null}, a package or a type
-	 * @param typeExpected	if true, then the name must not be a variable or field (which is not checked here)
 	 * @return	a type or a package value
 	 */
-	static Value resolveNamePart(Context ctx, NameNode namePart, @Nullable Value qualifier, boolean typeExpected) {
+	static Value resolveNamePart(Context ctx, NameNode namePart, @Nullable Value qualifier) {
 		String name = namePart.getName();
 		if (name.isEmpty()) {
-			throw ctx.error(namePart, typeExpected ? "Expected a type" : "Expected a name");
+			// the parser has reported the missing name
+			throw new Signals.SyntaxErrorReached(namePart);
 		}
 		Value value = tryResolveNamePart(ctx, namePart, qualifier);
 		if (value != null) {

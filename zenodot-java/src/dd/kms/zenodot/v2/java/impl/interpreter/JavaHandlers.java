@@ -189,7 +189,7 @@ final class JavaHandlers
 		}
 		switch (qualifier.getKind()) {
 			case PACKAGE:
-				return Types.resolveNamePart(ctx, name, qualifier, false);
+				return Types.resolveNamePart(ctx, name, qualifier);
 			case TYPE: {
 				if (Members.findField(ctx, qualifier, name.getName()) != null) {
 					return Members.accessField(ctx, name, qualifier);

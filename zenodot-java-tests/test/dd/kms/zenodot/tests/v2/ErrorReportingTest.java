@@ -118,6 +118,15 @@ public class ErrorReportingTest
 		assertSyntaxErrors("int[] a = new int[", "Expected an expression, ']' or ';'");
 	}
 
+	/**
+	 * A name that the parser found missing gives no semantic error of its own
+	 */
+	@Test
+	public void testNoSemanticErrorForMissingType() {
+		ParseException e = assertThrows(ParseException.class, () -> parser.execute("1 instanceof 2;", null));
+		assertEquals(Collections.singletonList(Diagnostic.Kind.SYNTAX), getKinds(e.getErrors()), e.getErrors()::toString);
+	}
+
 	@Test
 	public void testMergedSyntaxErrorAfterSemanticError() {
 		String code = "unknown = 1; int = 2;";
