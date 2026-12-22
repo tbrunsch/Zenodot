@@ -323,7 +323,7 @@ public final class Interpreter
 			scope.declare(name, new LocalVariable(name, JavaTypes.of(type), variables.getValue(name), variables.isFinal(name), value -> variables.setValue(name, value)));
 		}
 		// the code gets its own scope so that its variables may shadow the user variables, but not each other
-		return new Context(run, policy, scope.createChild(), thisValue, Expectation.NONE);
+		return new Context(run, policy, scope.createChild(), thisValue, Expectation.NONE, Expectation.NONE);
 	}
 
 	/**

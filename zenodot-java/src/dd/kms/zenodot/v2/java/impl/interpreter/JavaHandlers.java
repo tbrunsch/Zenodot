@@ -881,7 +881,7 @@ final class JavaHandlers
 	}
 
 	private static Value returnStatement(ReturnNode node, Context ctx) {
-		Value value = node.getExpression() == null ? Value.VOID : ctx.evaluateObject(node.getExpression());
+		Value value = node.getExpression() == null ? Value.VOID : ctx.evaluateObject(node.getExpression(), ctx.getReturnExpectation());
 		if (ctx.isExecution()) {
 			throw new Signals.ReturnSignal(value);
 		}

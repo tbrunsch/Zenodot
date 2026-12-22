@@ -106,7 +106,7 @@ final class Lambdas
 		}
 		Node body = node.getBody();
 		if (body instanceof BlockNode) {
-			bodyCtx.evaluate(body);
+			bodyCtx.withReturnExpectation(getReturnExpectation(returnType)).evaluate(body);
 			return;
 		}
 		Value result = bodyCtx.evaluate(body, returnType == null || returnType == void.class ? Expectation.NONE : Expectation.of(returnType));
@@ -118,6 +118,10 @@ final class Lambdas
 			throw ctx.error(body, "The lambda must return a value of type '" + JavaTypes.of(returnType).getName() + "'");
 		}
 		Operators.convertForAssignment(bodyCtx, body, result, JavaTypes.of(returnType));
+	}
+
+	private static Expectation getReturnExpectation(@Nullable Class<?> returnType) {
+		return returnType == null || returnType == void.class ? Expectation.NONE : Expectation.of(returnType);
 	}
 
 	private static Object createProxy(Context ctx, LambdaNode node, Class<?> functionalInterface, Method functionalMethod, Class<?>[] parameterTypes) {
@@ -159,11 +163,13 @@ final class Lambdas
 		Node body = node.getBody();
 		Object result;
 		try {
+			// the expectation types lambdas returned by the body
+			Expectation returnExpectation = getReturnExpectation(returnType);
 			if (body instanceof BlockNode) {
-				bodyCtx.evaluate(body);
+				bodyCtx.withReturnExpectation(returnExpectation).evaluate(body);
 				result = null;
 			} else {
-				result = bodyCtx.evaluate(body).getObject();
+				result = bodyCtx.evaluate(body, returnExpectation).getObject();
 			}
 		} catch (Signals.ReturnSignal returnSignal) {
 			result = returnSignal.value.getObject();

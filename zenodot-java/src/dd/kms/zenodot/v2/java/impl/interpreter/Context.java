@@ -27,24 +27,39 @@ final class Context implements EvaluationContext
 	private final Value					thisValue;
 	private final Expectation			expectation;
 
-	Context(RunState run, Policy policy, Scope<LocalVariable> scope, Value thisValue, Expectation expectation) {
+	/**
+	 * What a {@code return} statement is expected to yield: the return type of the functional method inside the
+	 * block body of a lambda, otherwise {@link Expectation#NONE}
+	 */
+	private final Expectation			returnExpectation;
+
+	Context(RunState run, Policy policy, Scope<LocalVariable> scope, Value thisValue, Expectation expectation, Expectation returnExpectation) {
 		this.run = run;
 		this.policy = policy;
 		this.scope = scope;
 		this.thisValue = thisValue;
 		this.expectation = expectation;
+		this.returnExpectation = returnExpectation;
 	}
 
 	Context withPolicy(Policy policy) {
-		return policy == this.policy ? this : new Context(run, policy, scope, thisValue, expectation);
+		return policy == this.policy ? this : new Context(run, policy, scope, thisValue, expectation, returnExpectation);
 	}
 
 	Context withExpectation(Expectation expectation) {
-		return expectation == this.expectation ? this : new Context(run, policy, scope, thisValue, expectation);
+		return expectation == this.expectation ? this : new Context(run, policy, scope, thisValue, expectation, returnExpectation);
 	}
 
 	Context withScope(Scope<LocalVariable> scope) {
-		return new Context(run, policy, scope, thisValue, expectation);
+		return new Context(run, policy, scope, thisValue, expectation, returnExpectation);
+	}
+
+	Context withReturnExpectation(Expectation returnExpectation) {
+		return new Context(run, policy, scope, thisValue, expectation, returnExpectation);
+	}
+
+	Expectation getReturnExpectation() {
+		return returnExpectation;
 	}
 
 	/*
