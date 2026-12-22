@@ -51,6 +51,29 @@ Main sources: <https://repo1.maven.org/maven2/org/antlr/antlr4-runtime/maven-met
 - **`>>` in generics** (from memory): in `List<List<String>>` the `>>` must be read as two `>`; this needs the
   tokenizer to know the context.
 
+## Imports
+
+Checked on 2026-12-22 with javac 17 and JShell 17 in the scratchpad, and in JLS 17 §7.3 and §7.5.
+
+- **Precedence** (verified, javac 17): a local variable shadows a single static import; a field of the class
+  shadows a single static import of the same name, and a single static import shadows a static import on demand
+  (JLS §6.4.1). A single-type import shadows type imports on demand (JLS §7.5.2). `java.lang` is an implicit
+  `import java.lang.*;` (JLS §7.3).
+- **Unqualified method names** (verified, javac 17): if the class has a method with the name, static imports are not
+  searched; `m(1)` with an own `m()` and `import static p.A.m;` is an error ("cannot be applied to given types"),
+  JLS §15.12.1. Methods with the same name from two static imports on demand are all overload candidates
+  (`m(1)` calls `A.m(int)`, `m("s")` calls `B.m(String)`).
+- **Ambiguity** (verified, javac 17): two type imports on demand that both have a class `List` are an error only on
+  use ("reference to List is ambiguous"); the same holds for a field from two static imports on demand. Two
+  single-type imports of different classes with the same simple name are an error at the import; importing the same
+  class twice is allowed (JLS §7.5.1).
+- **Missing targets** (verified, javac 17): an import on demand of a package or class that does not exist is an error
+  ("package … does not exist", "cannot find symbol"); so is a single static import of a member that does not exist
+  (JLS §7.5.3). A static import on demand of a class without static members is no error.
+- **JShell** (verified, JShell 17): its default imports (among them `java.util.*`) behave like imports in the
+  script: after `import java.awt.*;`, `List l = null;` is "reference to List is ambiguous". A later single-type
+  import of the same simple name replaces an earlier one, because JShell replaces snippets.
+
 ## Old Zenodot (verified in code)
 
 - Java level: `maven.compiler.source/target` 1.8 in the root `pom.xml`.
@@ -174,5 +197,30 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     semantic error.
   - Exceptions created with the four-argument constructors (`break` outside of a loop, a name that is no class name,
     `LambdaExpressionParser`, `ExecutionAbortedException`) list one error with an empty range at the position.
-- Test counts of the last full run: `zenodot-core` 20, `zenodot-java` 4, `zenodot-java-tests` 22,830 (4 skipped as in
+- Imports (2026-12-22), see Concept, [Imports](Concept.md#imports):
+  - The core got header statements (`GrammarBuilder.headerStatement`, `Grammar.isHeaderStatement`,
+    `Parser.isInHeader`), because a statement parselet could not tell whether earlier statements exist and
+    `ParseResult` cannot be created outside the core. A DSL can use them for its own declarations at the start.
+  - Construct uses: the decision said that `import a.b.C;` reports only the class, assuming that qualified names in
+    code report no packages. They do (`Types.tryPackage` records every package part), and the import reuses that
+    code, so it reports the packages as well.
+  - Classes in the package of `this` used to be one more package imported on demand. They now shadow the imports on
+    demand, as in Java (verified, javac 17: a class `r.List` used in package `r` with `import java.util.*;` is
+    `r.List`). `java.lang` is ambiguous with other imports on demand (verified, javac 17: `import s.*;` with a class
+    `s.String` makes `String` ambiguous).
+  - Implemented beyond the listed decisions because Java has it (verified, javac 17): `import a.b.C.*;` imports the
+    member types of `C`, and `import static a.b.C.*;` its static member types.
+  - New public API: `ParserSettingsBuilder.importStaticMembers`, `Imports.getStaticMemberClasses` (the constructor of
+    `Imports` has a third parameter), `CompletionRequest.NameContext.IMPORT` and `STATIC_IMPORT`.
+  - `CompletionRequest.NameContext` was an enum, so an extension could not add a context, and the public
+    `EvaluationContext` could not pass one (only `completeIfTarget` for expressions and `completeTypeIfTarget`). It is
+    now a class compared by identity, like `TokenType`, with a public constructor;
+    `EvaluationContext.completeIfTarget(node, qualifier, expectation, nameContext)` is public, and Java's provider of
+    names returns nothing for a context it does not know. `NameContextExtensionTest` fails without that last check
+    (Java's completions are mixed in). `CodeCompletionType` keeps its registry by name, because
+    completions are sorted by the registration order of their types; a name context is only passed to the providers
+    and never sorted, so it needs no order.
+  - `ImportTest` covers execution in all evaluation modes, conflicts, ambiguities, errors, construct uses, accesses
+    and completion; `ClassInitializationTest` checks that imports do not initialize a class.
+- Test counts of the last full run: `zenodot-core` 20, `zenodot-java` 4, `zenodot-java-tests` 22,859 (4 skipped as in
   the old suite), `custom-hierarchy-v2-tests` 67, `directory-completions-v2-tests` 196.

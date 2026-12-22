@@ -45,7 +45,7 @@ the nodes. It finds all its node handlers and completion providers in a `Resolve
 | Package | Content |
 |---|---|
 | `tokens` | `Tokenizer`, `TokenRule`s (fixed text, identifiers, numbers, ...), `TokenContext`. The longest match wins; at equal length, fixed text (keywords, operators) wins over identifiers. Trivia (whitespace, comments) is skipped. |
-| `grammar` | `Grammar` and `GrammarBuilder`: token rules plus parselets registered by their leading token. |
+| `grammar` | `Grammar` and `GrammarBuilder`: token rules plus parselets registered by their leading token, and which statements belong to the header of a text (imports). |
 | `parser` | `Parser` (Pratt loop, statements, error reporting, backtracking with `mark`/`reset`), `ParseResult`, `Diagnostic`, `Diagnostics`. |
 | `nodes` | `Node`, `AbstractNode`, `ErrorNode`, `IncompleteOperatorNode`, `SequenceNode`, `Nodes` (path to a position). |
 | `parselets` | Reusable parselets and nodes: literals, names, parentheses, calls, expression statements. |
@@ -99,7 +99,7 @@ flowchart TD
 |---|---|
 | `api` | Public API: `Parsers`, `ExpressionParser`, `CompiledExpression`, settings, results, and the extension API (`ZenodotExtension`, `ResolverBuilder`, `NodeHandler`, `EvaluationContext`, `CompletionProvider`), and `PackageRef` and `JavaConstructs` for the constructs of Java scripts. |
 | `syntax` | `JavaGrammar` (binding powers, all parselets), `JavaTokens`, `JavaLiterals`, and the Java node classes in `syntax.nodes`. |
-| `impl.interpreter` | The run step: `Interpreter`, `Context`, `Policy`, `JavaHandlers`, `Completions`, `Members`, `Executables`, `Operators`, `Types`, `Lambdas`, `MethodReferences`, `ResolverConfiguration`. |
+| `impl.interpreter` | The run step: `Interpreter`, `Context`, `Policy`, `JavaHandlers`, `Completions`, `Members`, `Executables`, `Operators`, `Types`, `Lambdas`, `MethodReferences`, `ImportDeclarations`, `ResolverConfiguration`. |
 | `impl.*`, `common` | Ported from Zenodot 1: class lookup, overload resolution, match ratings, reflection utilities, code completion classes. |
 
 ### Configuration
@@ -170,6 +170,26 @@ turns it into an `ExecutionAbortedException` at the end of the run and marks the
 budget is finished gets a new one for each call from outside (`Lambdas.invokeBody`). The core `Evaluator` does the
 same for DSLs: each `evaluate` call is an `EvaluationRun` with its own budget, and `EvaluationRun.evaluate` takes a step
 before each node.
+
+### Imports
+
+Each `RunState` creates a `ClassDataProvider` from the imports of the settings and the class of `this`. The handler of
+an `ImportNode` (`ImportDeclarations.evaluate`) resolves the imported name and adds the import to it, so the imports
+of a script belong to the run, and a compiled script imports again on each execution. Each import carries its source
+("imported by the settings", "imported by the script at position 0") for the messages about conflicts and
+ambiguities.
+
+- Class names: `Types.tryResolveNamePart` asks `ClassDataProvider.findImportedClasses`, which returns the classes of
+  the first level that has one: primitive types, single-type imports, the package of `this`, imports on demand.
+  Several classes on that level are an ambiguity error.
+- Static members: `JavaHandlers.simpleName` looks for a statically imported field after locals and fields of
+  `this`. `JavaHandlers.methodCall` searches the static imports only if the class of `this` has no method with that
+  name; all imported methods with the name go through one overload resolution (`Members.callMethod` with a list of
+  methods).
+
+The parser accepts `import` only in the header of the text (`GrammarBuilder.headerStatement`,
+`Parser.isInHeader`): a top-level statement preceded only by header statements. A misplaced import is reported and
+parsed anyway.
 
 ### Values
 

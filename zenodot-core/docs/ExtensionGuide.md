@@ -166,7 +166,9 @@ private static Node parse(Parser parser, Node left, Token operator, int bindingP
   infix parselet parses its right operand with `parser.parseExpression(bindingPower)` for left associativity and
   `bindingPower - 1` for right associativity; `OperatorParselets.binary()` and `binaryRightAssociative()` do that.
 - A prefix parselet (`grammar.prefix(...)`) starts an expression, a statement parselet (`grammar.statement(...)`) a
-  statement. A token can have a prefix and an infix parselet at the same time (`-` in Java).
+  statement. A token can have a prefix and an infix parselet at the same time (`-` in Java). A header statement
+  (`grammar.headerStatement(...)`, e.g. Java's `import`) is only valid at the start of a text; its parselet checks
+  `parser.isInHeader()` and reports a misplaced statement.
 - On errors, a parselet reports and continues: `parser.expect` reports a missing token and returns an empty token,
   `parser.parseExpression()` returns an `ErrorNode` for a missing expression. Never throw. The parser picks the
   leftmost error later. `parser.expect` and `parser.reportUnexpected(token, description)` record what was expected;
@@ -246,6 +248,24 @@ resolver.completionProvider(HierarchyNameNode.class, (node, request) -> ...);
 
 The `CompletionRequest` gives the qualifier passed by the handler, the expectation, the text to complete and the
 insertion range. The custom hierarchy passes the parent hierarchy node as qualifier and completes its children.
+
+To complete a `NameNode` in a syntax of your own, create a name context, pass it to the variant of
+`completeIfTarget` that takes one, and register a provider for `NameNode` that only answers for it. All providers
+of a node class are asked; Java's provider adds nothing for a context it does not know. Name contexts are compared
+by identity, so two extensions never share one by accident. `NameContextExtensionTest` shows this for a statement
+`unit meter;`:
+
+```java
+static final CompletionRequest.NameContext UNIT = new CompletionRequest.NameContext("unit");
+
+// in the handler of the statement
+ctx.completeIfTarget(node.getName(), null, Expectation.NONE, UNIT);
+
+// the provider registered for NameNode.class
+if (request.getNameContext() != UNIT) {
+	return Collections.emptyList();
+}
+```
 
 ## Syntax with raw characters: the custom hierarchy
 

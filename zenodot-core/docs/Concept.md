@@ -74,7 +74,8 @@ No external parser framework is used: none found is maintained, runs on Java 8 a
 ### Statements
 
 Recursive descent: statement parselets are registered by their leading token (`if`, `while`, `{`, ...). An expression
-statement is the fallback.
+statement is the fallback. Header statements (e.g. `import`) are only valid at the start of a text, before all other
+statements; their parselet asks the parser whether it is still in the header and reports a misplaced statement.
 
 ### Errors and partial trees *(for now)*
 
@@ -122,6 +123,42 @@ Decided on 2026-12-22.
 - Scripts are JShell-like: `import` and `import static` at the start, statements, and top-level method
   declarations. Class declarations are postponed; a script that declares a class gets an error that says to write
   statements and methods directly.
+
+### Imports
+
+Decided and implemented on 2026-12-22. The Java rules are in Findings, [Imports](Findings.md#imports).
+Implementation notes are in Findings, [Implementation](Findings.md#implementation-2026-12).
+
+- **Place**: `import` and `import static` are allowed only at the start of code (`execute`, `compile` of code). An
+  import after a statement is a `SyntaxException` ("Imports must be at the start of the script"). In an expression,
+  `import` stays a syntax error.
+- **Settings imports count as if written at the start of the script**, and Java's rules apply to both together. Two
+  single-type imports of different classes with the same simple name are an error, also if one comes from the
+  settings; the agent can write the qualified name instead. A class found in two packages imported on demand (the
+  settings' packages, the script's, `java.lang` and the package of `this`) is ambiguous on use, as in Java and
+  JShell. This changes the earlier behaviour, where the first imported package won. Lookup order of a simple class
+  name: primitive types, single-type imports (including the class of `this`), classes in the package of `this`,
+  imports on demand. Two single-type imports of the settings with the same simple name are reported on use as
+  ambiguous, because there is no import in the script to report.
+- **Messages name the source** of each import, because an agent does not see the settings: "Reference to 'List' is
+  ambiguous: java.util.List (imported by the settings) and java.awt.List (imported by the script at position 0)".
+- **Static imports** follow Java: a simple name is a local variable, a field of `this`, a single static import, a
+  static import on demand, then a class or package. An unqualified call searches the class of `this` if it has a
+  method with that name, otherwise all statically imported methods with that name as overload candidates. A single
+  static import of a member type works like a single-type import. Looking up a static import does not initialize the
+  class (see [Accesses and tags](#accesses-and-tags)).
+- **Settings**: `ParserSettingsBuilder.importStaticMembers(Iterable<Class<?>>)` imports the static members of whole
+  classes on demand. Single members can only be imported by scripts.
+- **Errors**: an unknown class, package or static member is a `SemanticException` at the range of the name, and the
+  analysis continues with the next import. Importing the same class twice is allowed. A static import on demand of a
+  class without static members is no error.
+- **Construct uses**: an import reports its name like a qualified name in code: every package part and the class
+  (`import java.util.List;` reports the packages `java` and `java.util` and the class `List`). A static import
+  reports no member; a statically imported member is reported where it is used, as the resolved overload. Imports
+  cause no access at runtime, so access listeners are not called.
+- **Completion**: packages and classes after `import`, static members after `import static a.b.C.`, and `*` after
+  a package or, in a static import, a class.
+- **Lifetime**: the imports of a script belong to the run, like the `ClassDataProvider` of `RunState`.
 
 ### Names and lambdas
 
