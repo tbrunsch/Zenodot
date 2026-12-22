@@ -60,11 +60,6 @@ final class RunState
 
 	final List<Diagnostic>			diagnostics				= new ArrayList<>();
 
-	/**
-	 * The diagnostics that describe failed executions (in completion runs under dynamic typing), with the thrown
-	 * exceptions. They are reported as {@link dd.kms.zenodot.v2.java.api.EvaluationException}.
-	 */
-	final Map<Diagnostic, Throwable>	evaluationFailures	= new HashMap<>();
 	final Map<String, ConstructUse>	constructUses		= new LinkedHashMap<>();
 
 	/**

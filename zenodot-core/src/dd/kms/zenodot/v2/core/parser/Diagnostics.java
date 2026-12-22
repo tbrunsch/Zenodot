@@ -11,11 +11,11 @@ import java.util.Comparator;
 public final class Diagnostics
 {
 	/**
-	 * Order of reporting: the error that starts furthest left comes first. At the same position, a semantic
-	 * error wins over a syntax error, because it usually explains why the parser failed.
+	 * Order of reporting: the error that starts furthest left comes first. At the same position, a semantic or
+	 * evaluation error wins over a syntax error, because it usually explains why the parser failed.
 	 */
 	public static final Comparator<Diagnostic>	REPORTING_ORDER	= Comparator.comparingInt(Diagnostic::getStart)
-		.thenComparing(diagnostic -> diagnostic.getKind() == Diagnostic.Kind.SEMANTIC ? 0 : 1);
+		.thenComparing(diagnostic -> diagnostic.getKind() == Diagnostic.Kind.SYNTAX ? 1 : 0);
 
 	/**
 	 * Returns the error to report, or {@code null} if there are no errors.<br>

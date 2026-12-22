@@ -1,5 +1,7 @@
 package dd.kms.zenodot.tests.v2;
 
+import dd.kms.zenodot.v2.core.parser.Diagnostic;
+import dd.kms.zenodot.v2.java.api.EvaluationException;
 import dd.kms.zenodot.v2.java.api.ExpressionParser;
 import dd.kms.zenodot.v2.java.api.ParseException;
 import dd.kms.zenodot.v2.java.api.Parsers;
@@ -9,14 +11,15 @@ import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.stream.Collectors;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The parser continues after errors. The reported error is the leftmost one.
+ * The parser continues after errors. The reported error is the leftmost one; the exception lists all errors.
  */
 public class ErrorReportingTest
 {
@@ -54,6 +57,62 @@ public class ErrorReportingTest
 		SemanticException e = assertThrows(SemanticException.class, () -> parser.getCodeCompletions("unknown.foo(\"abc\".len", 21, null));
 		assertEquals(0, e.getPosition(), e.getMessage());
 		assertTrue(e.getMessage().contains("unknown"), e.getMessage());
+	}
+
+	@Test
+	public void testAllErrorsAreListed() {
+		String code = "unknown = 1; int n = ; \"abc\".foo();";
+		SemanticException e = assertThrows(SemanticException.class, () -> parser.execute(code, null));
+		List<Diagnostic> errors = e.getErrors();
+		assertEquals(Arrays.asList(Diagnostic.Kind.SEMANTIC, Diagnostic.Kind.SYNTAX, Diagnostic.Kind.SEMANTIC), getKinds(errors), errors::toString);
+		assertEquals(Arrays.asList(0, code.indexOf(" ;") + 1, code.indexOf("foo")), getStarts(errors), errors::toString);
+	}
+
+	/**
+	 * A variable whose initializer has an error is declared anyway, with its declared type ({@code length()} only
+	 * exists for {@code String}), so that its uses cause no further errors
+	 */
+	@Test
+	public void testNoFollowUpErrorAfterFailedInitializer() {
+		String code = "String s = unknown(); int n = s.length();";
+		SemanticException e = assertThrows(SemanticException.class, () -> parser.execute(code, null));
+		assertEquals(Collections.singletonList(code.indexOf("unknown")), getStarts(e.getErrors()), e.getErrors()::toString);
+	}
+
+	/**
+	 * The variables declared after the failed one in the same statement are declared as well
+	 */
+	@Test
+	public void testNoFollowUpErrorForLaterDeclarators() {
+		String code = "String s = unknown(), t = \"abc\"; int n = t.length();";
+		SemanticException e = assertThrows(SemanticException.class, () -> parser.execute(code, null));
+		assertEquals(Collections.singletonList(code.indexOf("unknown")), getStarts(e.getErrors()), e.getErrors()::toString);
+	}
+
+	@Test
+	public void testExecutionErrorIsListed() {
+		EvaluationException e = assertThrows(EvaluationException.class, () -> parser.execute("Object o = null; o.hashCode();", null));
+		Diagnostic error = e.getErrors().get(0);
+		assertEquals(1, e.getErrors().size(), e.getErrors()::toString);
+		assertEquals(Diagnostic.Kind.EVALUATION, error.getKind());
+		assertEquals(e.getPosition(), error.getStart());
+		assertTrue(error.getEnd() > error.getStart(), error::toString);
+		assertInstanceOf(NullPointerException.class, error.getCause());
+		assertSame(e.getCause(), error.getCause());
+	}
+
+	@Test
+	public void testCompletionListsOnlyErrorsBeforeCaret() {
+		SemanticException e = assertThrows(SemanticException.class, () -> parser.getCodeCompletions("unknown.foo(\"abc\".len); other = 1;", 21, null));
+		assertEquals(Collections.singletonList(0), getStarts(e.getErrors()), e.getErrors()::toString);
+	}
+
+	private static List<Diagnostic.Kind> getKinds(List<Diagnostic> errors) {
+		return errors.stream().map(Diagnostic::getKind).collect(Collectors.toList());
+	}
+
+	private static List<Integer> getStarts(List<Diagnostic> errors) {
+		return errors.stream().map(Diagnostic::getStart).collect(Collectors.toList());
 	}
 
 	private String getFirstCompletion(String code, int caretPosition) throws ParseException {

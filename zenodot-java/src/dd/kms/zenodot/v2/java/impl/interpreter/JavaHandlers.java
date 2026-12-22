@@ -673,14 +673,23 @@ final class JavaHandlers
 		if (type == void.class) {
 			throw ctx.error(node.getType(), "Variables cannot be of type void");
 		}
-		for (VariableDeclaratorNode declarator : node.getDeclarators()) {
+		List<VariableDeclaratorNode> declarators = node.getDeclarators();
+		for (int i = 0; i < declarators.size(); i++) {
+			VariableDeclaratorNode declarator = declarators.get(i);
 			Class<?> variableClass = Types.getArrayClass(type, declarator.getAdditionalDimensions());
 			JavaType variableType = JavaTypes.of(variableClass);
 			Node initializer = declarator.getInitializer();
 			Value value;
 			if (initializer != null) {
-				Value initialValue = ctx.evaluateObject(initializer, Expectation.of(variableClass));
-				value = Operators.convertForAssignment(ctx, initializer, initialValue, variableType);
+				try {
+					Value initialValue = ctx.evaluateObject(initializer, Expectation.of(variableClass));
+					value = Operators.convertForAssignment(ctx, initializer, initialValue, variableType);
+				} catch (NodeException | Signals.UnresolvableUntilRuntime e) {
+					if (ctx.run.tolerant) {
+						declareAfterFailedInitializer(ctx, node, type, declarators.subList(i, declarators.size()));
+					}
+					throw e;
+				}
 			} else {
 				// Java requires an assignment before the first read, so the default value is never read
 				value = Value.of(variableClass.isPrimitive() ? Array.get(Array.newInstance(variableClass, 1), 0) : null, variableType);
@@ -688,6 +697,21 @@ final class JavaHandlers
 			ctx.declareVariable(declarator.getName(), declarator.getName().getName(), value, node.isFinal());
 		}
 		return Value.VOID;
+	}
+
+	/**
+	 * In analysis runs, the statement is skipped after the error. Declaring its remaining variables with their
+	 * declared types (like javac does) avoids follow-up errors at their uses.
+	 */
+	private static void declareAfterFailedInitializer(Context ctx, LocalVariableDeclarationNode node, Class<?> type, List<VariableDeclaratorNode> declarators) {
+		for (VariableDeclaratorNode declarator : declarators) {
+			JavaType variableType = JavaTypes.of(Types.getArrayClass(type, declarator.getAdditionalDimensions()));
+			try {
+				ctx.declareVariable(declarator.getName(), declarator.getName().getName(), Value.indeterminate(variableType), node.isFinal());
+			} catch (NodeException e) {
+				// the variable is already defined; that error is not reported because the statement is skipped
+			}
+		}
 	}
 
 	private static Value ifStatement(IfNode node, Context ctx) {

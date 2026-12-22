@@ -265,7 +265,7 @@ public final class Interpreter
 		List<Diagnostic> diagnostics = new ArrayList<>(parseResult.getSyntaxErrors());
 		diagnostics.addAll(run.diagnostics);
 		diagnostics.removeIf(diagnostic -> diagnostic.getStart() >= caretPosition || diagnostic.isIncomplete());
-		throwIfErrors(source.text, diagnostics, run.evaluationFailures);
+		throwIfErrors(source.text, diagnostics);
 		return null;
 	}
 
@@ -296,9 +296,7 @@ public final class Interpreter
 			record(run, e);
 		} catch (Signals.ScriptException e) {
 			abortIfInterrupted(run, e);
-			Diagnostic diagnostic = Diagnostic.semanticError(e.node.getStart(), e.node.getEnd(), describe(e.getThrown()));
-			run.addDiagnostic(diagnostic);
-			run.evaluationFailures.put(diagnostic, e.getThrown());
+			run.addDiagnostic(Diagnostic.evaluationError(e.node.getStart(), e.node.getEnd(), describe(e.getThrown()), e.getThrown()));
 		} catch (Signals.ReturnSignal | Signals.BreakSignal | Signals.ContinueSignal e) {
 			// only in execution runs for code completion: the run ends before the target has been reached
 		} catch (ExecutionAbortedError e) {
@@ -324,7 +322,8 @@ public final class Interpreter
 		} catch (Signals.ScriptException e) {
 			abortIfInterrupted(run, e);
 			Throwable thrown = e.getThrown();
-			throw new EvaluationException(source.text, e.node.getStart(), describe(thrown), thrown);
+			Diagnostic error = Diagnostic.evaluationError(e.node.getStart(), e.node.getEnd(), describe(thrown), thrown);
+			throw new EvaluationException(source.text, error.getStart(), error.getMessage(), thrown, ImmutableList.of(error));
 		} catch (NodeException e) {
 			throw toParseException(source.text, e);
 		} catch (ExecutionAbortedError e) {
@@ -375,47 +374,57 @@ public final class Interpreter
 		if (e instanceof Signals.SyntaxErrorReached) {
 			return;
 		}
-		Node node = e.getNode();
-		Diagnostic diagnostic = Diagnostic.semanticError(node.getStart(), node.getEnd(), e.getMessage());
-		run.addDiagnostic(diagnostic);
-		if (e instanceof Signals.AccessDenied) {
-			run.evaluationFailures.put(diagnostic, e.getCause());
-		}
+		run.addDiagnostic(toDiagnostic(e));
 	}
 
 	/**
-	 * Converts an error raised by a node handler. An access blocked by an access listener is an evaluation failure,
-	 * everything else a semantic error.
+	 * An access blocked by an access listener is an evaluation error, everything else a semantic error.
+	 */
+	private static Diagnostic toDiagnostic(NodeException e) {
+		Node node = e.getNode();
+		return e instanceof Signals.AccessDenied
+			? Diagnostic.evaluationError(node.getStart(), node.getEnd(), e.getMessage(), e.getCause())
+			: Diagnostic.semanticError(node.getStart(), node.getEnd(), e.getMessage());
+	}
+
+	/**
+	 * Converts an error raised by a node handler
 	 */
 	private static ParseException toParseException(String text, NodeException e) {
-		int position = e.getNode().getStart();
-		return e instanceof Signals.AccessDenied
-			? new EvaluationException(text, position, e.getMessage(), e.getCause())
-			: new SemanticException(text, position, e.getMessage(), e.getCause());
+		Diagnostic error = toDiagnostic(e);
+		List<Diagnostic> errors = ImmutableList.of(error);
+		return error.getKind() == Diagnostic.Kind.EVALUATION
+			? new EvaluationException(text, error.getStart(), error.getMessage(), e.getCause(), errors)
+			: new SemanticException(text, error.getStart(), error.getMessage(), e.getCause(), errors);
 	}
 
 	private static void throwIfErrors(ParseResult parseResult, RunState run) throws ParseException {
 		List<Diagnostic> diagnostics = new ArrayList<>(parseResult.getSyntaxErrors());
 		diagnostics.addAll(run.diagnostics);
-		throwIfErrors(parseResult.getText(), diagnostics, run.evaluationFailures);
+		throwIfErrors(parseResult.getText(), diagnostics);
 	}
 
 	/**
-	 * Throws the exception for the reported diagnostic (the one that starts furthest left) if there is any
+	 * Throws the exception for the reported diagnostic (the one that starts furthest left) if there is any. The
+	 * exception lists all diagnostics.
 	 */
-	private static void throwIfErrors(String text, List<Diagnostic> diagnostics, Map<Diagnostic, Throwable> evaluationFailures) throws ParseException {
+	private static void throwIfErrors(String text, List<Diagnostic> diagnostics) throws ParseException {
 		if (diagnostics.isEmpty()) {
 			return;
 		}
-		Diagnostic reported = Diagnostics.selectReported(diagnostics);
+		List<Diagnostic> errors = new ArrayList<>(diagnostics);
+		errors.sort(Diagnostics.REPORTING_ORDER);
+		Diagnostic reported = errors.get(0);
 		int position = reported.getStart();
 		String message = reported.getMessage();
-		if (evaluationFailures.containsKey(reported)) {
-			throw new EvaluationException(text, position, message, evaluationFailures.get(reported));
+		switch (reported.getKind()) {
+			case SYNTAX:
+				throw new SyntaxException(text, position, message, null, errors);
+			case SEMANTIC:
+				throw new SemanticException(text, position, message, null, errors);
+			default:
+				throw new EvaluationException(text, position, message, reported.getCause(), errors);
 		}
-		throw reported.getKind() == Diagnostic.Kind.SYNTAX
-			? new SyntaxException(text, position, message, null)
-			: new SemanticException(text, position, message, null);
 	}
 
 	/*
@@ -428,7 +437,7 @@ public final class Interpreter
 	 */
 	public Object resolveName(String text, boolean packagesOnly) throws ParseException {
 		ParseResult parseResult = parse(new Source(text, false));
-		throwIfErrors(parseResult.getText(), parseResult.getSyntaxErrors(), Collections.emptyMap());
+		throwIfErrors(parseResult.getText(), parseResult.getSyntaxErrors());
 		TypeNode typeNode = toQualifiedName(parseResult, text, packagesOnly);
 		RunState run = new RunState(config, settings, text, new ResolutionCache(), null, false, false, parseResult.getRoot(), null, -1);
 		Context ctx = createRootContext(run, Policy.TYPES_ONLY, thisType(Object.class));
@@ -463,7 +472,7 @@ public final class Interpreter
 		List<Diagnostic> diagnostics = new ArrayList<>(parseResult.getSyntaxErrors());
 		diagnostics.addAll(run.diagnostics);
 		diagnostics.removeIf(diagnostic -> diagnostic.getStart() >= caretPosition || diagnostic.isIncomplete());
-		throwIfErrors(text, diagnostics, run.evaluationFailures);
+		throwIfErrors(text, diagnostics);
 		return ImmutableList.of();
 	}
 

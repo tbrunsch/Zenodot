@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableSet;
 import dd.kms.zenodot.v2.core.access.AccessListener;
 import dd.kms.zenodot.v2.core.access.ConstructUse;
 import dd.kms.zenodot.v2.core.nodes.Node;
+import dd.kms.zenodot.v2.core.parser.Diagnostic;
 import dd.kms.zenodot.v2.java.api.EvaluationException;
 import dd.kms.zenodot.v2.java.api.ExpressionParser;
 import dd.kms.zenodot.v2.java.api.Parsers;
@@ -65,6 +66,27 @@ public class AccessListenerTest
 		EvaluationException e = assertThrows(EvaluationException.class, () -> parser.execute("int n = count(); deleteAll(); return n;", testInstance));
 		assertInstanceOf(SecurityException.class, e.getCause());
 		assertEquals(3, testInstance.count());
+	}
+
+	/**
+	 * Access listeners are called during the execution, so a denied access is the only error in the list
+	 */
+	@Test
+	public void testDeniedAccessIsListed() {
+		ExpressionParser parser = createParser(access -> {
+			if (access.getConstruct() instanceof Method && ((Method) access.getConstruct()).getName().equals("deleteAll")) {
+				throw new SecurityException("deleteAll is not allowed");
+			}
+		});
+		String code = "int n = count(); deleteAll();";
+		EvaluationException e = assertThrows(EvaluationException.class, () -> parser.execute(code, new TestClass()));
+		List<Diagnostic> errors = e.getErrors();
+		assertEquals(1, errors.size(), errors::toString);
+		Diagnostic error = errors.get(0);
+		assertEquals(Diagnostic.Kind.EVALUATION, error.getKind());
+		assertEquals(code.indexOf("deleteAll"), error.getStart());
+		assertInstanceOf(SecurityException.class, error.getCause());
+		assertSame(e.getCause(), error.getCause());
 	}
 
 	/**
