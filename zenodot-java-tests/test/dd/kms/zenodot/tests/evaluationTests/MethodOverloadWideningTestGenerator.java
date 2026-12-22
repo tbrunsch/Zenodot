@@ -67,7 +67,7 @@ public class MethodOverloadWideningTestGenerator
 
 		String testCode = createTestCode(successfulTests, testsWithError, overloads);
 
-		System.out.println(testCode);
+		System.out.print(testCode);
 	}
 
 	private static String startWithUpperCaseLetter(String s) {

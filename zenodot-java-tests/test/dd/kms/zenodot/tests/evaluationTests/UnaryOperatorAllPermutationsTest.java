@@ -9,7 +9,6 @@ import dd.kms.zenodot.v2.java.api.SemanticException;
 import java.util.ArrayList;
 import java.util.Collection;
 
-
 /* Auto generated unit test */
 
 public class UnaryOperatorAllPermutationsTest extends EvaluationTest

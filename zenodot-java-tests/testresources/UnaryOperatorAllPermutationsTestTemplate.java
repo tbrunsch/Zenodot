@@ -5,24 +5,14 @@ import $TEST_PACKAGE$.framework.EvaluationTest;
 import $TEST_PACKAGE$.framework.EvaluationTestBuilder;
 import $TEST_PACKAGE$.framework.TestData;
 import dd.kms.zenodot.v2.java.api.SemanticException;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
 
 import java.util.ArrayList;
 import java.util.Collection;
 
-import static org.junit.runners.Parameterized.Parameters;
-
 /* Auto generated unit test */
 
-@RunWith(Parameterized.class)
 public class $CLASS_NAME$ extends EvaluationTest
 {
-	public $CLASS_NAME$(TestData testData) {
-		super(testData);
-	}
-
-	@Parameters(name = "{0}")
 	public static Collection<Object> getTestData() {
 		$TEST_INSTANCE_CLASS$ $TEST_INSTANCE_NAME$ = new $TEST_INSTANCE_CLASS$();
 		EvaluationTestBuilder $TEST_BUILDER_NAME$ = new EvaluationTestBuilder().testInstance($TEST_INSTANCE_NAME$);

@@ -45,7 +45,7 @@ public class BinaryOperatorAllPermutationsTestGenerator
 
 		String testCode = createTestCode(successfulTests, testsWithError);
 
-		System.out.println(testCode);
+		System.out.print(testCode);
 	}
 
 	private static void addOperator12Tests(List<String> testCollectionMethodCallLines, List<String> testCollectionMethodLines) {
@@ -228,8 +228,8 @@ public class BinaryOperatorAllPermutationsTestGenerator
 				}
 			}
 		}
-		successfulTestLines.add(";\n");
-		testWithErrorLines.add(";\n");
+		successfulTestLines.add("\t\t;\n");
+		testWithErrorLines.add("\t\t;\n");
 	}
 
 	private static void addStringConcatenationTests(List<String> successfulTestLines) {
@@ -256,7 +256,7 @@ public class BinaryOperatorAllPermutationsTestGenerator
 				}
 			}
 		}
-		successfulTestLines.add(";\n");
+		successfulTestLines.add("\t\t;\n");
 	}
 
 	private static void addShiftOperatorTests(String operator, List<String> successfulTestLines, List<String> testWithErrorLines) {
@@ -289,8 +289,8 @@ public class BinaryOperatorAllPermutationsTestGenerator
 				}
 			}
 		}
-		successfulTestLines.add(";\n");
-		testWithErrorLines.add(";\n");
+		successfulTestLines.add("\t\t;\n");
+		testWithErrorLines.add("\t\t;\n");
 	}
 
 	private static void addIdentityComparisonOperatorTests(String operator, List<String> successfulTestLines, List<String> testWithErrorLines) {
@@ -350,8 +350,8 @@ public class BinaryOperatorAllPermutationsTestGenerator
 				}
 			}
 		}
-		successfulTestLines.add(";\n");
-		testWithErrorLines.add(";\n");
+		successfulTestLines.add("\t\t;\n");
+		testWithErrorLines.add("\t\t;\n");
 	}
 
 	private static void addBitOperatorTests(String operator, List<String> successfulTestLines, List<String> testWithErrorLines) {
@@ -385,8 +385,8 @@ public class BinaryOperatorAllPermutationsTestGenerator
 				}
 			}
 		}
-		successfulTestLines.add(";\n");
-		testWithErrorLines.add(";\n");
+		successfulTestLines.add("\t\t;\n");
+		testWithErrorLines.add("\t\t;\n");
 	}
 
 	private static void addLogicOperatorTests(String operator, List<String> successfulTestLines, List<String> testWithErrorLines) {
@@ -420,8 +420,8 @@ public class BinaryOperatorAllPermutationsTestGenerator
 				}
 			}
 		}
-		successfulTestLines.add(";\n");
-		testWithErrorLines.add(";\n");
+		successfulTestLines.add("\t\t;\n");
+		testWithErrorLines.add("\t\t;\n");
 	}
 
 	private static void addAssignmentOperatorTests(List<String> successfulTestLines, List<String> testWithErrorLines) {
@@ -454,8 +454,8 @@ public class BinaryOperatorAllPermutationsTestGenerator
 				}
 			}
 		}
-		successfulTestLines.add(";\n");
-		testWithErrorLines.add(";\n");
+		successfulTestLines.add("\t\t;\n");
+		testWithErrorLines.add("\t\t;\n");
 	}
 
 	private static void addNumericOperatorWithAssignmentTests(String operator, List<String> successfulTestLines, List<String> testWithErrorLines) {
@@ -490,8 +490,8 @@ public class BinaryOperatorAllPermutationsTestGenerator
 				}
 			}
 		}
-		successfulTestLines.add(";\n");
-		testWithErrorLines.add(";\n");
+		successfulTestLines.add("\t\t;\n");
+		testWithErrorLines.add("\t\t;\n");
 	}
 
 	private static void addStringConcatenationWithAssignmentTests(List<String> successfulTestLines) {
@@ -507,7 +507,7 @@ public class BinaryOperatorAllPermutationsTestGenerator
 				addSuccessfulTest("+=", varNameForAssignment, boxedVarName2, successfulTestLines);
 			}
 		}
-		successfulTestLines.add(";\n");
+		successfulTestLines.add("\t\t;\n");
 	}
 
 	private static void addBitOperatorWithAssignmentTests(String operator, List<String> successfulTestLines, List<String> testWithErrorLines) {
@@ -547,8 +547,8 @@ public class BinaryOperatorAllPermutationsTestGenerator
 				}
 			}
 		}
-		successfulTestLines.add(";\n");
-		testWithErrorLines.add(";\n");
+		successfulTestLines.add("\t\t;\n");
+		testWithErrorLines.add("\t\t;\n");
 	}
 
 	private static void addShiftOperatorWithAssignmentTests(String operator, List<String> successfulTestLines, List<String> testWithErrorLines) {
@@ -586,8 +586,8 @@ public class BinaryOperatorAllPermutationsTestGenerator
 				}
 			}
 		}
-		successfulTestLines.add(";\n");
-		testWithErrorLines.add(";\n");
+		successfulTestLines.add("\t\t;\n");
+		testWithErrorLines.add("\t\t;\n");
 	}
 
 	private static String createTestCollectionCallLine(String methodName) {

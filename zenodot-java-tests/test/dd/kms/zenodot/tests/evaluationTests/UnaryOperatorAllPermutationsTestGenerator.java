@@ -36,7 +36,7 @@ public class UnaryOperatorAllPermutationsTestGenerator
 
 		String testCode = createTestCode(successfulTests, testsWithError);
 
-		System.out.println(testCode);
+		System.out.print(testCode);
 	}
 
 	private static void addPrefixOperatorsWithAssignmentTests(List<String> testCollectionMethodCallLines, List<String> testCollectionMethodLines) {
@@ -102,8 +102,8 @@ public class UnaryOperatorAllPermutationsTestGenerator
 				addSuccessfulTestOrTestWithError(operator, boxedVarName, successfulTestLines, testWithErrorLines, success);
 			}
 		}
-		successfulTestLines.add(";\n");
-		testWithErrorLines.add(";\n");
+		successfulTestLines.add("\t\t;\n");
+		testWithErrorLines.add("\t\t;\n");
 	}
 
 	private static void addSignOperatorTests(String operator, List<String> successfulTestLines, List<String> testWithErrorLines) {
@@ -120,8 +120,8 @@ public class UnaryOperatorAllPermutationsTestGenerator
 				addSuccessfulTestOrTestWithError(operator, boxedVarName, successfulTestLines, testWithErrorLines, success);
 			}
 		}
-		successfulTestLines.add(";\n");
-		testWithErrorLines.add(";\n");
+		successfulTestLines.add("\t\t;\n");
+		testWithErrorLines.add("\t\t;\n");
 	}
 
 	private static void addNegationOperatorTests(String operator, List<String> successfulTestLines, List<String> testWithErrorLines, Predicate<Type> successPredicate) {
@@ -138,8 +138,8 @@ public class UnaryOperatorAllPermutationsTestGenerator
 				addSuccessfulTestOrTestWithError(operator, boxedVarName, successfulTestLines, testWithErrorLines, success);
 			}
 		}
-		successfulTestLines.add(";\n");
-		testWithErrorLines.add(";\n");
+		successfulTestLines.add("\t\t;\n");
+		testWithErrorLines.add("\t\t;\n");
 	}
 
 	private static String createTestCollectionCallLine(String methodName) {
