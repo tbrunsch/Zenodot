@@ -1,14 +1,24 @@
 package dd.kms.zenodot.v2.core.eval;
 
-import dd.kms.zenodot.v2.core.nodes.ErrorNode;
+import dd.kms.zenodot.v2.core.access.AccessListener;
+import dd.kms.zenodot.v2.core.access.Tags;
 import dd.kms.zenodot.v2.core.nodes.Node;
+import dd.kms.zenodot.v2.core.parser.ParseResult;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
  * A simple tree-walking evaluator for DSLs. It dispatches each node to the {@link NodeEvaluator} registered
- * for the node's class. {@code C} is the evaluation context, e.g. a {@link Scope} of variables.
+ * for the node's class. {@code C} is the evaluation context, e.g. a {@link Scope} of variables.<br>
+ * <br>
+ * Each call of {@link #evaluate(ParseResult, Object)} is one {@link EvaluationRun} with its own
+ * {@link ExecutionBudget}. Node evaluators evaluate child nodes with {@link EvaluationRun#evaluate(Node, Object)},
+ * which takes a step of the budget, and report accesses with
+ * {@link EvaluationRun#beforeAccess(Node, Object, Object, Object[])}.
  */
 public final class Evaluator<C>
 {
@@ -17,40 +27,89 @@ public final class Evaluator<C>
 	}
 
 	private final Map<Class<? extends Node>, NodeEvaluator<?, C>>	nodeEvaluators;
+	private final ExecutionLimits									limits;
+	private final List<AccessListener>								accessListeners;
+	private final Tags												tags;
 
-	private Evaluator(Map<Class<? extends Node>, NodeEvaluator<?, C>> nodeEvaluators) {
-		this.nodeEvaluators = new HashMap<>(nodeEvaluators);
+	private Evaluator(Builder<C> builder) {
+		this.nodeEvaluators = new HashMap<>(builder.nodeEvaluators);
+		this.limits = builder.limits;
+		this.accessListeners = Collections.unmodifiableList(new ArrayList<>(builder.accessListeners));
+		this.tags = builder.tags;
 	}
 
-	@SuppressWarnings("unchecked")
-	public Object evaluate(Node node, C context) throws EvaluationException {
-		if (node instanceof ErrorNode) {
-			throw new EvaluationException(node, ((ErrorNode) node).getMessage());
+	/**
+	 * Evaluates the syntax tree of {@code parseResult} in one run. A syntax error is reported as
+	 * {@link EvaluationException} when its error node is evaluated.
+	 *
+	 * @throws ExecutionAbortedError if a limit has been reached or the thread has been interrupted
+	 */
+	public Object evaluate(ParseResult parseResult, C context) throws EvaluationException {
+		ExecutionBudget budget = ExecutionBudget.start(limits);
+		try {
+			return new EvaluationRun<>(this, parseResult.getText(), budget).evaluate(parseResult.getRoot(), context);
+		} finally {
+			budget.finish();
 		}
-		NodeEvaluator<Node, C> nodeEvaluator = (NodeEvaluator<Node, C>) nodeEvaluators.get(node.getClass());
-		if (nodeEvaluator == null) {
-			throw new EvaluationException(node, "Cannot evaluate " + node.getClass().getSimpleName());
-		}
-		return nodeEvaluator.evaluate(node, context, this);
+	}
+
+	NodeEvaluator<?, C> getNodeEvaluator(Class<? extends Node> nodeClass) {
+		return nodeEvaluators.get(nodeClass);
+	}
+
+	List<AccessListener> getAccessListeners() {
+		return accessListeners;
+	}
+
+	Tags getTags() {
+		return tags;
 	}
 
 	@FunctionalInterface
 	public interface NodeEvaluator<N extends Node, C>
 	{
-		Object evaluate(N node, C context, Evaluator<C> evaluator) throws EvaluationException;
+		Object evaluate(N node, C context, EvaluationRun<C> run) throws EvaluationException;
 	}
 
 	public static final class Builder<C>
 	{
 		private final Map<Class<? extends Node>, NodeEvaluator<?, C>>	nodeEvaluators	= new HashMap<>();
+		private ExecutionLimits											limits			= ExecutionLimits.NONE;
+		private final List<AccessListener>								accessListeners	= new ArrayList<>();
+		private Tags													tags			= Tags.NONE;
 
 		public <N extends Node> Builder<C> on(Class<N> nodeClass, NodeEvaluator<N, C> nodeEvaluator) {
 			nodeEvaluators.put(nodeClass, nodeEvaluator);
 			return this;
 		}
 
+		/**
+		 * Sets the limits of every run. By default, runs are not limited (but aborted when their thread is
+		 * interrupted).
+		 */
+		public Builder<C> limits(ExecutionLimits limits) {
+			this.limits = limits;
+			return this;
+		}
+
+		/**
+		 * Adds a listener that node evaluators inform with {@link EvaluationRun#beforeAccess}
+		 */
+		public Builder<C> accessListener(AccessListener listener) {
+			accessListeners.add(listener);
+			return this;
+		}
+
+		/**
+		 * Sets the tags the access listeners get with each access
+		 */
+		public Builder<C> tags(Tags tags) {
+			this.tags = tags;
+			return this;
+		}
+
 		public Evaluator<C> build() {
-			return new Evaluator<>(nodeEvaluators);
+			return new Evaluator<>(this);
 		}
 	}
 }

@@ -1,7 +1,12 @@
 package dd.kms.zenodot.v2.core;
 
+import dd.kms.zenodot.v2.core.access.Tags;
+import dd.kms.zenodot.v2.core.eval.AbortReason;
 import dd.kms.zenodot.v2.core.eval.EvaluationException;
+import dd.kms.zenodot.v2.core.eval.EvaluationRun;
 import dd.kms.zenodot.v2.core.eval.Evaluator;
+import dd.kms.zenodot.v2.core.eval.ExecutionAbortedError;
+import dd.kms.zenodot.v2.core.eval.ExecutionLimits;
 import dd.kms.zenodot.v2.core.eval.Scope;
 import dd.kms.zenodot.v2.core.grammar.Grammar;
 import dd.kms.zenodot.v2.core.nodes.Node;
@@ -16,11 +21,19 @@ import dd.kms.zenodot.v2.core.parser.Parser;
 import dd.kms.zenodot.v2.core.tokens.StandardTokens;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalLong;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * A small DSL built from the generic parts of the core: variables, {@code + - * /}, {@code <}, assignments
- * and {@code if(c;e1;e2)}. It shows that a DSL needs no Java-specific code.
+ * A small DSL built from the generic parts of the core: variables, {@code + - * /}, {@code <}, assignments,
+ * {@code if(c;e1;e2)} and the function {@code sqrt(x)}. It shows that a DSL needs no Java-specific code, and how it
+ * uses execution limits and access listeners.
  */
 class CalculatorDslTest
 {
@@ -32,6 +45,7 @@ class CalculatorDslTest
 		.prefix("(", Parselets.parentheses(")"))
 		.prefix("-", OperatorParselets.prefix(30))
 		.prefix("if", Parselets.call("(", ";", ")"))
+		.infix("(", 50, Parselets.callInfix(",", ")"))
 		.infix("=", 1, OperatorParselets.binaryRightAssociative())
 		.infix("<", 5, OperatorParselets.binary())
 		.infix("+", 10, OperatorParselets.binary())
@@ -41,37 +55,40 @@ class CalculatorDslTest
 		.defaultStatement(Parselets.expressionStatement(";"))
 		.build();
 
-	private static final Evaluator<Scope<Object>>	EVALUATOR	= Evaluator.<Scope<Object>>builder()
-		.on(LiteralNode.class, (node, scope, evaluator) -> node.getValue())
-		.on(NameNode.class, (node, scope, evaluator) -> {
-			Object value = scope.lookup(node.getName());
-			if (value == null) {
-				throw new EvaluationException(node, "Unknown variable '" + node.getName() + "'");
-			}
-			return value;
-		})
-		.on(ParenthesizedNode.class, (node, scope, evaluator) -> evaluator.evaluate(node.getExpression(), scope))
-		.on(UnaryOperationNode.class, (node, scope, evaluator) -> NumericOperations.unary(node.getOperator(), evaluator.evaluate(node.getOperand(), scope)))
-		.on(BinaryOperationNode.class, CalculatorDslTest::evaluateBinaryOperation)
-		.on(CallNode.class, CalculatorDslTest::evaluateIf)
-		.on(ExpressionStatementNode.class, (node, scope, evaluator) -> evaluator.evaluate(node.getExpression(), scope))
-		.on(SequenceNode.class, (node, scope, evaluator) -> {
-			Object result = null;
-			for (Node statement : node.getStatements()) {
-				result = evaluator.evaluate(statement, scope);
-			}
-			return result;
-		})
-		.build();
+	private static final Evaluator<Scope<Object>>	EVALUATOR	= evaluatorBuilder().build();
 
-	private static Object evaluateBinaryOperation(BinaryOperationNode node, Scope<Object> scope, Evaluator<Scope<Object>> evaluator) throws EvaluationException {
+	private static Evaluator.Builder<Scope<Object>> evaluatorBuilder() {
+		return Evaluator.<Scope<Object>>builder()
+			.on(LiteralNode.class, (node, scope, run) -> node.getValue())
+			.on(NameNode.class, (node, scope, run) -> {
+				Object value = scope.lookup(node.getName());
+				if (value == null) {
+					throw new EvaluationException(node, "Unknown variable '" + node.getName() + "'");
+				}
+				return value;
+			})
+			.on(ParenthesizedNode.class, (node, scope, run) -> run.evaluate(node.getExpression(), scope))
+			.on(UnaryOperationNode.class, (node, scope, run) -> NumericOperations.unary(node.getOperator(), run.evaluate(node.getOperand(), scope)))
+			.on(BinaryOperationNode.class, CalculatorDslTest::evaluateBinaryOperation)
+			.on(CallNode.class, CalculatorDslTest::evaluateCall)
+			.on(ExpressionStatementNode.class, (node, scope, run) -> run.evaluate(node.getExpression(), scope))
+			.on(SequenceNode.class, (node, scope, run) -> {
+				Object result = null;
+				for (Node statement : node.getStatements()) {
+					result = run.evaluate(statement, scope);
+				}
+				return result;
+			});
+	}
+
+	private static Object evaluateBinaryOperation(BinaryOperationNode node, Scope<Object> scope, EvaluationRun<Scope<Object>> run) throws EvaluationException {
 		String operator = node.getOperator();
 		if (operator.equals("=")) {
 			if (!(node.getLeft() instanceof NameNode)) {
 				throw new EvaluationException(node.getLeft(), "Variable expected");
 			}
 			String name = ((NameNode) node.getLeft()).getName();
-			Object value = evaluator.evaluate(node.getRight(), scope);
+			Object value = run.evaluate(node.getRight(), scope);
 			if (scope.lookup(name) == null) {
 				scope.declare(name, value);
 			} else {
@@ -79,23 +96,43 @@ class CalculatorDslTest
 			}
 			return value;
 		}
-		Object left = evaluator.evaluate(node.getLeft(), scope);
-		Object right = evaluator.evaluate(node.getRight(), scope);
+		Object left = run.evaluate(node.getLeft(), scope);
+		Object right = run.evaluate(node.getRight(), scope);
 		return operator.equals("<")
 			? NumericOperations.compare(operator, left, right)
 			: NumericOperations.arithmetic(operator, left, right);
 	}
 
-	private static Object evaluateIf(CallNode node, Scope<Object> scope, Evaluator<Scope<Object>> evaluator) throws EvaluationException {
+	/**
+	 * {@code if(c;e1;e2)} or a function call. The function is an access the host may block.
+	 */
+	private static Object evaluateCall(CallNode node, Scope<Object> scope, EvaluationRun<Scope<Object>> run) throws EvaluationException {
+		Node callee = node.getCallee();
+		String name = callee instanceof NameNode ? ((NameNode) callee).getName() : null;
+		if ("if".equals(name)) {
+			return evaluateIf(node, scope, run);
+		}
+		if (!"sqrt".equals(name)) {
+			throw new EvaluationException(callee, "Unknown function");
+		}
+		if (node.getArguments().size() != 1) {
+			throw new EvaluationException(node, "sqrt requires 1 argument");
+		}
+		Object argument = run.evaluate(node.getArguments().get(0), scope);
+		run.beforeAccess(callee, name, null, new Object[]{ argument });
+		return Math.sqrt(((Number) argument).doubleValue());
+	}
+
+	private static Object evaluateIf(CallNode node, Scope<Object> scope, EvaluationRun<Scope<Object>> run) throws EvaluationException {
 		if (node.getArguments().size() != 3) {
 			throw new EvaluationException(node, "if requires 3 arguments");
 		}
-		Object condition = evaluator.evaluate(node.getArguments().get(0), scope);
+		Object condition = run.evaluate(node.getArguments().get(0), scope);
 		if (!(condition instanceof Boolean)) {
 			throw new EvaluationException(node.getArguments().get(0), "Condition expected");
 		}
 		Node branch = node.getArguments().get((Boolean) condition ? 1 : 2);
-		return evaluator.evaluate(branch, scope);
+		return run.evaluate(branch, scope);
 	}
 
 	@Test
@@ -128,6 +165,56 @@ class CalculatorDslTest
 	}
 
 	@Test
+	void testFunctionCall() throws EvaluationException {
+		assertEquals(5.0, evaluateExpression("sqrt(16) + 1"));
+		assertEquals(3.0, evaluateExpression("if(sqrt(4) < 3; 3; 4)"));
+	}
+
+	@Test
+	void testAccessListener() throws EvaluationException {
+		List<Object> arguments = new ArrayList<>();
+		Evaluator<Scope<Object>> evaluator = evaluatorBuilder()
+			.tags(Tags.builder().tag("sqrt", "math").build())
+			.accessListener(access -> {
+				assertEquals(Collections.singleton("math"), access.getTags());
+				arguments.addAll(access.getArguments());
+			})
+			.build();
+		assertEquals(4.0, evaluator.evaluate(Parser.parseExpression(GRAMMAR, "sqrt(16)"), new Scope<>()));
+		assertEquals(Arrays.asList(16.0), arguments);
+	}
+
+	@Test
+	void testAccessListenerCanBlockFunction() {
+		Evaluator<Scope<Object>> evaluator = evaluatorBuilder()
+			.accessListener(access -> {
+				if ("sqrt".equals(access.getConstruct())) {
+					throw new SecurityException("sqrt is not allowed");
+				}
+			})
+			.build();
+		ParseResult parseResult = Parser.parseExpression(GRAMMAR, "1 + sqrt(16)");
+		EvaluationException e = assertThrows(EvaluationException.class, () -> evaluator.evaluate(parseResult, new Scope<>()));
+		assertInstanceOf(SecurityException.class, e.getCause());
+		assertEquals(4, e.getNode().getStart());
+	}
+
+	@Test
+	void testStepLimit() throws EvaluationException {
+		Evaluator<Scope<Object>> evaluator = evaluatorBuilder()
+			.limits(new ExecutionLimits(Optional.empty(), OptionalLong.of(100)))
+			.build();
+		// each "+ 1" takes two steps: the operation and the literal
+		String shortSum = "1" + String.join("", Collections.nCopies(40, " + 1"));
+		assertEquals(41.0, evaluator.evaluate(Parser.parseExpression(GRAMMAR, shortSum), new Scope<>()));
+		String longSum = "1" + String.join("", Collections.nCopies(60, " + 1"));
+		ExecutionAbortedError e = assertThrows(ExecutionAbortedError.class, () -> evaluator.evaluate(Parser.parseExpression(GRAMMAR, longSum), new Scope<>()));
+		assertEquals(AbortReason.STEP_LIMIT, e.getReason());
+		// each run gets the full limits
+		assertEquals(41.0, evaluator.evaluate(Parser.parseExpression(GRAMMAR, shortSum), new Scope<>()));
+	}
+
+	@Test
 	void testEvaluationError() {
 		ParseResult parseResult = Parser.parseExpression(GRAMMAR, "1 + unknown");
 		EvaluationException e = assertThrows(EvaluationException.class, () -> evaluate(parseResult, new Scope<>()));
@@ -141,6 +228,6 @@ class CalculatorDslTest
 	}
 
 	private static Object evaluate(ParseResult parseResult, Scope<Object> scope) throws EvaluationException {
-		return EVALUATOR.evaluate(parseResult.getRoot(), scope);
+		return EVALUATOR.evaluate(parseResult, scope);
 	}
 }
