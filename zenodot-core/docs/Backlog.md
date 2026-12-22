@@ -11,7 +11,6 @@ In the order of implementation.
 
 | Item | Theme | Note |
 |---|---|---|
-| `switch` | Script, Java > 8 | Classic statement, arrow form and switch expression. |
 | Clear error for class declarations | Script | An agent that writes `class Main {…}` gets an error that says to write the statements directly. It does not mention methods while top-level method declarations are missing. |
 
 ## P2: fuller scripts and tag management
@@ -25,6 +24,7 @@ In the order of implementation.
 | try-with-resources | Script | Extension of the `try` parselet. |
 | Text blocks | Java > 8 | Java 15 syntax. |
 | `instanceof` patterns | Java > 8 | `x instanceof Foo f`, Java 16 syntax. |
+| Patterns in `switch` | Java > 8 | Java 21: type patterns (`case String s ->`), `case null`, guards (`when`) and record patterns. Needs `instanceof` patterns and exhaustiveness over types. |
 | `?.` module | Extras | An example exists in `SafeNavigationExtensionTest`. Ranked above the other extras because it is often useful. |
 | Configurable class loader | Security | Class lookups use the class loader of Zenodot (`ClassUtils.loadClass`). A host could restrict which classes a script can name. Static initialization on lookup is solved. |
 
@@ -50,6 +50,7 @@ In the order of implementation.
 | Extension methods | Extras | The host registers static methods, e.g. `ChannelUtils.mean(Channel)`, so that `channel.mean()` works. Lets a host offer a small, curated API. |
 | `??`, string interpolation, named arguments | Extras | Optional modules. |
 | Variables of an unknown type | Agents | `Foo s = …;` with an unknown `Foo` declares no variable, so every later use of `s` adds a follow-up error to `ParseException.getErrors()`. Avoiding them needs an "unknown" type that suppresses errors in all expressions using it. A failed initializer of a known type is already handled; one of a `var` declaration declares no variable. |
+| `var` in compiled code under dynamic typing | Java > 8 | `compileCode("var x = source.m(); return x;", …)` fails with "Cannot resolve symbol 'x'" if `m` exists only in the runtime class of `source`; `Object x = source.m();` works, and so does `execute`, which skips the analysis (verified on 2026-12-22). The lenient analysis of `compile` cannot type the initializer and declares no variable. It could declare `x` with a type that is resolved at runtime. |
 | Suggestions in errors | Agents | Expected tokens and "did you mean …"; could reuse the completion providers. |
 | Completion without side effects | Security | Under dynamic typing, completion executes the code up to the caret. |
 | `instanceof` completion after a name in code | Java 8 | In code, `names inst` is parsed as the declaration `names inst;`, so `instanceof` is not suggested. In expressions it is. |

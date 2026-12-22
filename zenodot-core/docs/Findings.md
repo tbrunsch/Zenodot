@@ -53,6 +53,30 @@ Main sources: <https://repo1.maven.org/maven2/org/antlr/antlr4-runtime/maven-met
   declaration, and as `var a[]` or `var[] a` ("not allowed as an element type of an array"). Lambda parameters that
   mix `var` with typed or untyped parameters are "invalid lambda parameter declaration". `int var = 1;`,
   `var var = 3;`, `final var`, `var` in classic and enhanced `for`, and `(final var a, final var b) ->` compile.
+- **`switch` and `yield`** (verified, javac 17):
+  - A statement that starts with `yield` is a yield statement if the next token can start an expression:
+    `yield (1);`, `yield -1;`, `yield ++x;` and `yield(1);` (an error "yield outside of switch expression", not a
+    call). `yield = 2;`, `yield++;`, `yield--;`, `yield += 2;`, `yield[0] = 2;`, `yield.length();`, `yield * 2;` and
+    `yield instanceof String;` are expressions.
+  - Jumps: "break outside switch or loop", "continue outside of loop" (also inside a switch statement without loop),
+    "attempt to break/continue/return out of a switch expression". `yield` is allowed in a loop and in a switch
+    statement inside a switch expression, but not in a lambda inside it.
+  - A switch expression must be exhaustive ("does not cover all possible input values") and have a result ("does not
+    have any result expressions"). With `:` it may fall through, but not off its end ("completes without providing a
+    value"). `byte b = switch (k) { case 1 -> 1; default -> 2; };` compiles (poly expression). `Object o = switch (1)
+    { case 1 -> 1; default -> 2L; }` is an `Integer`; with `var` it is a `Long`.
+  - Type by context, with `sw` = `switch (1) { case 1 -> 1; default -> 2L; }`: `Integer` for `Object o = (sw);`, an
+    `Object` argument, a lambda returning `Object`, an element of `new Object[] { sw }`, a nested switch expression
+    and `true ? sw : ""`; `Long` for `(Object) sw`, `(Object) (sw)`, `-sw` (`Long -1`) and `true ? sw : 3` (numeric
+    conditional). `!switch (1) { case 1 -> true; default -> false; }` is valid in an assignment to `Object`.
+  - Labels ending with a name before `->` are valid: `case 1 + B -> 10;` and `case T ? 3 : B -> 20;` (constants `B`
+    and `T`). javac parses labels with its parser mode `NOLAMBDA` (`JavacParser.parseCaseLabel`, line 3082 in the
+    sources of JDK 17.0.21), which its sub-expressions inherit.
+  - `case C.R:` for an enum is rejected by Java 17 ("must be the unqualified name of an enumeration constant"); Java
+    21 accepts it (from memory, no Java 21 here). A `long` selector is rejected. `case A:` needs a constant variable
+    `A`. Duplicate labels and mixed `:` and `->` are errors.
+  - `case 1: int x = 1; break; case 2: x = 2; print(x);` compiles; `case 1: int x = 1; case 2: x += 2;` does not
+    ("might not have been initialized").
 - **`>>` in generics** (from memory): in `List<List<String>>` the `>>` must be read as two `>`; this needs the
   tokenizer to know the context.
 
@@ -200,8 +224,9 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     `ErrorReportingTest.testNoSemanticErrorForMissingType` fails without the change. Read from the code, not tested:
     when such a name is at the end of the text, code completion now returns no suggestions instead of throwing the
     semantic error.
-  - Exceptions created with the four-argument constructors (`break` outside of a loop, a name that is no class name,
-    `LambdaExpressionParser`, `ExecutionAbortedException`) list one error with an empty range at the position.
+  - Exceptions created with the four-argument constructors (a name that is no class name, `LambdaExpressionParser`,
+    `ExecutionAbortedException`) list one error with an empty range at the position. `break` outside of a loop was one
+    of them until `switch` added the analysis of jump statements.
 - Imports (2026-12-22), see Concept, [Imports](Concept.md#imports):
   - The core got header statements (`GrammarBuilder.headerStatement`, `Grammar.isHeaderStatement`,
     `Parser.isInHeader`), because a statement parselet could not tell whether earlier statements exist and
@@ -239,5 +264,65 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     analysis does not call methods and therefore knows only the declared type. Only dynamic typing finds the method.
   - `VarTest` covers all places, the errors, `var` as a name and completion; the check of `null` is proven by a
     test that fails without it.
-- Test counts of the last full run: `zenodot-core` 20, `zenodot-java` 4, `zenodot-java-tests` 22,881 (4 skipped as in
+- `switch` (2026-12-22), see Concept, [`switch`](Concept.md#switch):
+  - Deviation from the decision "access listeners are not called for labels": this holds only for enum constants. A
+    static field as label is read like in an expression, and reading it may initialize its class, which must not run
+    code that no listener has seen (see `Members.readField`). Java would inline the constant instead.
+    `SwitchTest.testLabelsAreConstructUses` checks both.
+  - `Context` has `JumpTargets` instead of the return expectation: whether `break`, `continue` and `return` are
+    allowed, the results of the enclosing switch expression for `yield`, and the return expectation. Loops, switches
+    and lambda bodies derive them. The check of jump statements runs in analysis and execution, so it also works under
+    dynamic typing, which skips the analysis. The signals for `break` and `continue` can no longer reach the
+    `Interpreter`, so its runtime check is gone.
+  - Case labels before `->`: without further means, `case 1 + B ->` is parsed as `1 + (B -> …)`, because a name
+    before `->` starts a lambda. A first version handled a label that is a name or in parentheses and reported the
+    others with a hint to add parentheses. The parser of the core now has restrictions (`ParseRestriction`): a
+    parselet parses an expression with `Parser.parseExpression(restriction)`, and the parselets of the restricted
+    construct ask `Parser.isRestricted`. The restriction holds for operands, which parselets parse with
+    `parseExpression(bindingPower)`, and is lifted by `parseExpression()`, which parselets use for nested expressions,
+    and by statements. So the core can apply the scope rule without help from the parselets. `JavaGrammar` defines
+    `NO_LAMBDA`, which `parseIdentifier` and `parseParenthesis` respect. `ParseRestrictionTest` (core, with a small
+    DSL) fails without the restriction and without its lifting; `SwitchTest.testConstantLabels` checks the Java
+    labels.
+  - The analysis analyses all case bodies types-only, like loop bodies, so completion in a case uses declared types
+    also under mixed typing.
+  - The execution knows only the value of the executed case. To get the type of a switch expression, it determines
+    it types-only from all results (`Switches.getResultTypeForExecution`). If that fails, e.g. under dynamic typing
+    for a method that only the runtime class has, the switch expression has the type of its value. The type is cached
+    in the `ResolutionCache`, where the analysis also stores the type it has determined. A first version cached it per
+    run in a map of its own, so the executions of a compiled text determined it each time, and a switch expression in
+    a loop kept the type of the first iteration, also when the declared types of its variables changed under dynamic
+    typing. The cache key now contains the expectation, the declared type of `this` and the declared types of all
+    names in the cases that are variables when the switch expression starts. Verified with a temporary counter: the
+    type is determined 0 times under static and mixed typing (the analysis has stored it) and once under dynamic
+    typing, for `execute` with a loop of 3 iterations and for a compiled text executed twice.
+    `SwitchTest.testResultTypeDependsOnVariableTypes` fails without the variable types in the key.
+  - `evaluate` now shares the resolution cache of its analysis with the execution, like `compile` did already. The
+    keys of the other entries contain all inputs (classes, argument types, functional interface), so an entry stored
+    by the analysis is valid for the execution. All fast tests pass with it.
+  - The target type of a switch expression: a first version took it from every expectation with one type. But
+    expectations were also set where Java has no target type, so valid Java was rejected under static and mixed
+    typing (`Object o = -switch (1) { case 1 -> 1; default -> 2L; };`: "Operator '-' cannot be applied to
+    'java.lang.Object'"), and the result differed under dynamic typing (`Integer -1`) and for a cast (`Integer 1`).
+    `Expectation` now has a `Kind`, after the contexts of JLS chapter 5: `ASSIGNMENT_OR_INVOCATION` (`Expectation.of`
+    and the public constructor, unchanged for existing callers), `CAST` (`Expectation.castTo`) and `HINT`
+    (`Expectation.hint`, `asHint()`). Hints are the array index and dimension (`int`), conditions and the operands of
+    `&&` and `||` (`boolean`), `throw` (`Throwable`), case labels, completions of enum constants, and the operand of a
+    unary operator, which passes on the expectation of the operation as hint. Lambdas and method references use the
+    types of `ASSIGNMENT_OR_INVOCATION` and `CAST`, switch expressions only those of `ASSIGNMENT_OR_INVOCATION`.
+    Completion ratings use all kinds. Parentheses, the operands of a conditional and the results of a switch
+    expression pass on the expectation unchanged. Exception: a numeric conditional (JLS 15.25) gives its operands no
+    target type. Whether it is numeric depends on the types of its operands, so they are first determined types-only,
+    but only if one of them is a switch expression. `SwitchTest.testResultTypeByContext` checks all contexts above
+    with the values of javac and fails without the check of the kind in `Switches` and without the hint in the unary
+    operators.
+  - Under dynamic typing, duplicate labels and missing cases of a switch expression are not found before the
+    execution, because the analysis is skipped; a switch expression without matching case throws at runtime.
+  - The core's `Parser.parseStatementsUntil` takes several closing symbols (varargs), so the statements of a case end
+    at `case`, `default` or `}`.
+  - `SwitchTest` covers all forms, selector types, labels, result types, exhaustiveness, jump statements, `yield` as
+    a name, syntax errors, skipped declarations, completion and construct uses. The expected values were checked
+    with javac 17 where they are not obvious. The test of skipped declarations fails without the fix ("Cannot resolve
+    symbol 'x'").
+- Test counts of the last full run: `zenodot-core` 24, `zenodot-java` 4, `zenodot-java-tests` 22,927 (4 skipped as in
   the old suite), `custom-hierarchy-v2-tests` 67, `directory-completions-v2-tests` 196.

@@ -78,6 +78,12 @@ flowchart TD
     times --> c["NameNode c"]
 ```
 
+A parselet can parse an expression with a `ParseRestriction`, a construct that is not allowed there:
+`parseExpression(restriction)` sets it, and the parselets of the construct ask `isRestricted(restriction)`. Parselets
+parse operands with `parseExpression(bindingPower)`, which keeps the restriction, and nested expressions (in
+parentheses, arguments, lambda bodies) with `parseExpression()`, which lifts it, as does `parseStatement`. Java parses
+the label of a `case` with `NO_LAMBDA`, so that in `case 1 + B -> 10;` the `->` ends the label.
+
 ### Errors in the parser
 
 - A missing expression becomes an empty `ErrorNode`; a missing token is reported and not consumed.
@@ -141,6 +147,10 @@ initialize its class (see [Constructs, tags and access listeners](#constructs-ta
 error at the end of the text prevents the side effects at its beginning. Under dynamic typing, a text without syntax
 errors is executed directly, as in Zenodot 1.
 
+The `ResolutionCache` keeps results per node and key, e.g. the overloads that match the classes of the arguments. The
+key contains everything the result depends on, so that the analysis and the execution of an evaluated text share one
+cache, and so do the analysis and all executions of a compiled text.
+
 ```mermaid
 sequenceDiagram
     participant API as ExpressionParser
@@ -191,6 +201,16 @@ The parser accepts `import` only in the header of the text (`GrammarBuilder.head
 `Parser.isInHeader`): a top-level statement preceded only by header statements. A misplaced import is reported and
 parsed anyway.
 
+### Statements and jumps
+
+The handlers of statements are in `JavaHandlers`; those of `switch` and `yield` are in `Switches`. `break`,
+`continue`, `return` and `yield` throw signals (`Signals`) that the enclosing loop, switch, lambda or the
+`Interpreter` catches in execution runs. Before that, the handler checks the `JumpTargets` of the context: loops,
+switch statements, switch expressions and lambda bodies derive them, so a jump that has no target is an error at the
+statement. In analysis runs, `yield` adds its value to the results of the switch expression, which determine its type.
+The analysis stores the type in the `ResolutionCache` for the execution, which only knows the value of the executed
+case.
+
 ### Values
 
 `Value` has a kind: an object (with declared type and maybe a setter for assignments), a type, a package or void.
@@ -200,8 +220,11 @@ the package `java`, the package `java.util`, the type `List` and a static method
 A `var` declaration (recognized by `Types.isVar`) evaluates its initializer without an expectation and declares the
 variable with the declared type of the resulting value.
 
-An `Expectation` carries what the parent expects: expected types (for ratings and lambdas), the `CallerContext` of
-an argument (for string literal completions) and the parameter types of a lambda.
+An `Expectation` carries what the parent expects: expected types (for ratings, lambdas and switch expressions), the
+`CallerContext` of an argument (for string literal completions) and the parameter types of a lambda. Its `Kind` says
+whether the expected types are a target type in the sense of Java: `ASSIGNMENT_OR_INVOCATION` (`Expectation.of`),
+`CAST` (`Expectation.castTo`, for lambdas but not for switch expressions) or `HINT` (`Expectation.hint`, only for
+ratings, e.g. an array index or the operand of a unary operator).
 
 ### Code completion
 

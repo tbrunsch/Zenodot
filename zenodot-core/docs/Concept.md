@@ -69,6 +69,12 @@ No external parser framework is used: none found is maintained, runs on Java 8 a
   operators, `.`, `?.`, `(` for calls, `[` for array access, postfix `++`, `? :`.
 - Binding power is the only expression concept in the core. Associativity follows from the binding power a parselet
   passes when parsing its right-hand side.
+- **Restrictions** (decided on 2026-12-22): a parselet can parse an expression in which a construct is not allowed,
+  although the grammar allows it elsewhere. Java needs this for the label of a `case` before `->`: in
+  `case 1 + B -> 10;`, the name `B` followed by `->` would otherwise start the lambda `B -> 10`. javac uses its parser
+  mode `NOLAMBDA` for this. A restriction holds for the expression and its operands, and is lifted in nested
+  expressions (in parentheses, arguments, lambda bodies) and statements, so `case f(x -> x) ->` contains a lambda. A
+  DSL can use it the same way, e.g. for a condition that ends with `:` in a language with named values `name: value`.
 - Operators (unary and binary parselets, evaluation with Java's numeric promotion) are an optional package on top.
 
 ### Statements
@@ -179,6 +185,66 @@ Decided and implemented on 2026-12-22. The Java rules are in Findings, [Java syn
   give follow-up errors (see Backlog, "Variables of an unknown type").
 - **Completion**: `var` is not suggested, like other statement keywords.
 
+### `switch`
+
+Decided and implemented on 2026-12-22. The Java rules are in Findings, [Java syntax](Findings.md#java-syntax).
+
+- **Forms**: the classic form with `:` and fall-through, the arrow form (`case 1, 2 -> …` with an expression, a
+  block or `throw`), and switch expressions with `yield`. Several labels per case. Mixing `:` and `->` in one switch
+  is an error. Patterns (Java 21: type patterns, `case null`, guards, record patterns) are not supported (see
+  Backlog).
+- **Selector**: `char`, `byte`, `short`, `int`, their wrappers, `String` and enums; under dynamic typing the runtime
+  class counts. A `null` selector throws a `NullPointerException`.
+- **Labels**: any expression whose type fits the selector, evaluated when the switch runs, in text order until one
+  matches. In valid Java, labels are constants, so the result is the same; invalid scripts such as `case foo():` are
+  accepted. Enum constants are written unqualified or, as in Java 21, qualified. Duplicate labels are reported when
+  both values are known during the analysis (literals, enum constants).
+- **Labels before `->`** are parsed without lambdas, like in javac (see [Restrictions](#expressions-pratt-parsing)):
+  `case 1 + B -> 10;` and `case T ? 3 : B -> 20;` work as in Java.
+- **Accesses**: an enum constant as label is a construct use (its field), but no access: Java compares enum constants
+  without reading the fields, so access listeners are not called. Other labels are evaluated like expressions, so a
+  static field as label (`case KeyEvent.VK_A:`) calls the access listeners when it is read.
+- **Type of a switch expression**: as in Java (JLS 15.28.1), the context decides (decided on 2026-12-22):
+  - In an assignment or invocation context (initializer, assignment, argument, lambda result, array element, `yield`
+    of an enclosing switch expression), the type is the target type if every result can be assigned to it, and each
+    result is converted to it: `byte b = switch (k) { case 1 -> 1; default -> 2; };` is valid, and
+    `Object o = switch (1) { case 1 -> 1; default -> 2L; };` is the `Integer 1`.
+  - Elsewhere, the result types are combined like the operands of `? :`. This holds for a cast, the operand of a
+    unary operator and the operands of a numeric conditional: `(Object) switch (1) { case 1 -> 1; default -> 2L; }`
+    is the `Long 1`, `Object o = -switch …` the `Long -1`, and `Object o = b ? switch … : 3;` the `Long 1`.
+  - So an expectation states the kind of its context: a target type of an assignment or invocation, the target of a
+    cast (which types lambdas, but not switch expressions), or only a hint that rates completions (e.g. `int` for an
+    array index, or the expected type of a unary operation for its operand). See Findings.
+  - The execution knows only the value of the executed case, so it needs the type determined from all results. The
+    analysis stores it in the resolution cache, which an execution after the analysis and all executions of a compiled
+    text share. The key contains everything the type depends on, including the declared types of the variables the
+    cases read: under dynamic typing, `var x = s.m();` in a loop may be an `int` in one and a `long` in the next
+    iteration.
+- **Exhaustiveness**: a switch expression without `default` must cover all constants of its enum; otherwise the
+  analysis reports a `SemanticException` that names the missing constants. At runtime, a switch expression where no
+  case matches throws an `IncompatibleClassChangeError`, as in Java 14 to 20.
+- **Jump statements**: the analysis reports, with the range of the statement, `yield` outside of a switch expression,
+  `break`, `continue` or `return` that would leave a switch expression, `break` outside of a loop or switch, and
+  `continue` outside of a loop. A lambda body starts afresh. This replaces the earlier runtime error at position 0.
+- **`yield`** is a contextual keyword, following javac: a statement that starts with `yield` is a yield statement if
+  the next token can start an expression, except for `yield++;` and `yield--;`. Elsewhere `yield` is an ordinary
+  identifier.
+- **Scope**: with `:`, the whole switch block is one scope, as in Java. A case may use a variable whose declaration in
+  an earlier case has been skipped:
+
+  ```java
+  switch (k) {
+      case 1: int x = 1; break;
+      case 2: x = 2; print(x);
+  }
+  ```
+
+  When the execution starts at a case, the variables declared in the skipped cases are declared with their default
+  values, which are never read, because Java requires an assignment first. A skipped `var` gets the type of its
+  initializer, which is analysed types-only and not executed.
+- **Completion**: after `case `, the constants of the selector's enum. Cases that have not run are analysed when they
+  contain the caret. `case`, `default` and `yield` are not suggested, like other statement keywords.
+
 ### Names and lambdas
 
 - A dotted name (`X.Y.Z`) is an ambiguous name in the syntax tree. The resolver classifies it from left to right by
@@ -223,7 +289,8 @@ Decided on 2026-12-22.
 - Completion inside a body that has not run yet (loop or lambda body) uses declared types. Elsewhere mixed typing works
   as today: side-effect-free prefixes are evaluated, except static fields (see
   [Accesses and tags](#accesses-and-tags)).
-- A compiled expression or code block is the syntax tree plus its resolution caches.
+- A compiled expression or code block is the syntax tree plus its resolution caches. The analysis of an evaluated text
+  shares its resolution cache with the execution that follows, like a compiled text (decided on 2026-12-22).
 
 ### Type model
 
