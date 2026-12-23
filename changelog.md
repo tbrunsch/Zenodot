@@ -37,7 +37,7 @@ API changes:
   - `ParserSettingsBuilder.logger()`, `unaryOperatorRegistry()` and `binaryOperatorRegistry()` have been removed.
   - `ParseException` is abstract. The API throws `SyntaxException`, `SemanticException` or `EvaluationException` (with the subclass `ExecutionAbortedException`).
   - `ParseException.getExpression()` has been renamed to `getText()`.
-  - New: `CodeParser` with the same methods as `ExpressionParser`, created via `Parsers.createCodeParser()` or `ExpressionParserBuilder.createCodeParser()`.
+  - New: `CodeParser` with the same methods as `ExpressionParser`, created via `Parsers.createCodeParser()` or `ParserBuilder.createCodeParser()`.
   - New: `getConstructs()` with the result class `ConstructReport`, `getTags()`, `ParseException.getErrors()`, `ParserSettingsBuilder.timeout()`, `stepLimit()`, `importStaticMembers()`, `accessListener()`, `tag()` and `tagRelation()`.
   - The methods of the parsers can be called without a value for `this`. `importClasses()`, `importPackages()` and `importStaticMembers()` also accept varargs.
   - The methods that take the class of `this` instead of its value have been renamed: `compileForType()`, `getCompletionsForType()` and `getExecutableArgumentInfoForType()`. **Attention**: existing calls like `compile(text, MyClass.class)` still compile, but `this` is the `Class` object now.
