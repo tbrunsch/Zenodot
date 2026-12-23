@@ -19,6 +19,7 @@ Zenodot 1.0 is a rework of the parser. It consists of new modules with the root 
   - Access listeners are called before every access of a script and can deny it, e.g. to allow only the constructs on a list. Classes, fields, methods and constructors can be tagged, and Zenodot reports every construct a text uses with its tags.
   - Extensions can add syntax, node handlers, code completions and tags via `ZenodotExtension`. See `zenodot-core/docs/ExtensionGuide.md`.
   - Code always has static typing. The evaluation mode of the settings (`ParserSettingsBuilder.evaluationMode()`) only applies to expressions.
+  - Expressions that have no effect are no statements, as in Java: `x == 5;` is a syntax error.
   - Execution limits: a timeout and a step limit (`ParserSettingsBuilder.timeout()`, `stepLimit()`) apply to every run, and an interrupted thread aborts the run. An abort is reported as `ExecutionAbortedException`; scripts cannot catch it.
   - Naming a class does not initialize it anymore. A class is initialized at the first access to a static member or constructor during execution, after the access listeners.
   - Errors: the reported error is the one that starts furthest left. At the same position a semantic error is preferred over a syntax error. `ParseException.getErrors()` lists all errors found by the analysis. Several expectations at the same token are merged into one syntax error.
@@ -42,7 +43,7 @@ API changes:
   - The methods of the parsers can be called without a value for `this`. `importClasses()`, `importPackages()` and `importStaticMembers()` also accept varargs.
   - The methods that take the class of `this` instead of its value have been renamed: `compileForType()`, `getCompletionsForType()` and `getExecutableArgumentInfoForType()`. **Attention**: existing calls like `compile(text, MyClass.class)` still compile, but `this` is the `Class` object now.
   - The methods `…ForType()` and `Variables.createVariable()` also accept a `JavaType`, e.g. `JavaTypes.parameterized(List.class, Channel.class)`. New: `Variables.getJavaType()`.
-  - `Variables.setValue()` throws an `IllegalArgumentException` if the value does not match the type of the variable.
+  - `Variables.createVariable()` and `setValue()` convert numbers to the declared type of the variable, e.g. `7` to `7.0` for a `double`. They throw an `IllegalArgumentException` if the value does not match the type, also for `null` and a primitive type.
   - New: `GeneralizedExecutable`, which describes a method or constructor of a class or a method declared in the code.
   - `CodeCompletionMethod.getMethod()` returns a `GeneralizedExecutable` instead of a `Method`, `ExecutableArgumentInfo.getApplicableExecutableOverloads()` a `Map<GeneralizedExecutable, Boolean>`, and `CallerContext.getExecutables()` a `Set<GeneralizedExecutable>`. `GeneralizedExecutable.getWrappedExecutable()` returns the `Method` or `Constructor`.
   - The constructor of `Imports` has a third parameter for the classes whose static members are imported.
