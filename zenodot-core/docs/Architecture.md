@@ -109,8 +109,8 @@ the label of a `case` with `NO_LAMBDA`, so that in `case 1 + B -> 10;` the `->` 
 |---|---|
 | `api` | Public API: `Parsers`, `ExpressionParser` and `CodeParser` with their common base class `JavaParser`, `CompiledExpression`, settings, results, and the extension API (`ZenodotExtension`, `ResolverBuilder`, `NodeHandler`, `EvaluationContext`, `CompletionProvider`), and `PackageRef` and `JavaConstructs` for the constructs of Java scripts. |
 | `syntax` | `JavaGrammar` (binding powers, all parselets), `Declarations` (methods, modifiers, unsupported declarations), `JavaTokens`, `JavaLiterals`, and the Java node classes in `syntax.nodes`. |
-| `impl.interpreter` | The run step: `Interpreter`, `Context`, `Policy`, `JavaHandlers`, `Completions`, `Members`, `Executables`, `Operators`, `Types`, `Lambdas`, `MethodReferences`, `ScriptMethods`, `ImportDeclarations`, `ResolverConfiguration`. |
-| `impl.*`, `common` | Ported from Zenodot 1: class lookup, overload resolution, match ratings, reflection utilities, code completion classes. |
+| `impl.interpreter` | The run step: `Interpreter`, `Context`, `Policy`, `JavaHandlers`, `Completions`, `Members`, `Executables`, `Operators`, `Types`, `Lambdas`, `LambdaBodies`, `MethodReferences`, `ScriptMethods`, `ImportDeclarations`, `Constants`, `ResolverConfiguration`. |
+| `impl.*`, `common` | `impl.common.Conversions`: which types can be converted, and the conversion of values. Ported from Zenodot 1: class lookup, overload resolution, match ratings, reflection utilities, code completion classes. |
 
 ### Configuration
 
@@ -150,6 +150,11 @@ Code always has static typing: the `Interpreter` of a `CodeParser` uses a copy o
 is cached per settings object and still belongs to the original settings, so the copy does not configure the extensions
 again. The rows for mixed and dynamic typing only apply to expressions, including the statements in their lambda and
 switch blocks.
+
+Assignments change local variables in all runs, so that an analysis knows them, too. Two cases differ: in parts that may
+not run, a variable gets an unknown value, and code that is known not to run (`Context.skipped()`, or types that an
+execution determines) changes nothing. Constants are the exception to "evaluate values": Java's rules need them even where
+only types are determined, e.g. for `byte b = -1;` (`Constants`).
 
 Completion computes values in all modes, because completion providers get the values of the previous arguments.
 

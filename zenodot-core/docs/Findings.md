@@ -144,7 +144,7 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   types), as Zenodot 1 did. Without it, string literal completions do not know earlier arguments
   (`new File(parent, "...")`), and 67 directory completion tests failed.
 - Narrowing of an `int` constant to `byte`, `short` or `char` is applied only to constant expressions made of literals
-  and operators. Constant variables are not considered (verified: `final int x = 5; byte b = x;` is rejected; see
+  and operators, and casts to primitive types and `String`. Constant variables are not considered (verified: `final int x = 5; byte b = x;` is rejected; see
   Backlog).
 - Kept from Zenodot 1 although Java rejects it: `(int) doubleObject`, `instanceof` with inconvertible reference
   types, `IllegalStateException` for a caret outside the text.
@@ -456,5 +456,25 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   - Three mutations were tried in copies (mode from the settings, additional check of `isUseRuntimeTypes`, dynamic typing for
     code); `MethodReferenceTest` or `CodeExecutionTest` failed each time. `EvaluationModeExtensionTest` fails if the
     settings are not copied or if the configuration is looked up with the copy.
+- Review of the whole implementation, step 1: results as in Java (2026-12-23). 490 valid scripts were executed with
+  Zenodot and with Java 17. Before, 395 gave the same result, now 476. Checked by `JavaSemanticsTest`, which fails without
+  the changes:
+  - Code that was only analysed changed variables: `true ? i++ : j++` set `j` to "unknown", which could be the result of
+    a script. A part that is not executed has a policy without `setVariables` now.
+  - The conversions of types and values were spread over five methods with different rules. They are in `Conversions` now.
+    A number in an `Object` is not narrowed anymore: `Object o = 5000000000L; int i = o;` throws a `ClassCastException`.
+  - Since code has static typing, the analysis did not know the values of constants, so `byte b = -1;` was rejected.
+    `Constants` evaluates them independently of the policy. They also matter for the type of `b ? 'x' : 0` (`char`),
+    for case labels and for the identity of strings.
+  - Whether a single variadic argument is the array depends on its type, not its value: `Arrays.asList(o)` has one
+    element for an `Object o` that holds a `String[]`.
+  - The left side of `=` is not read anymore, so access listeners see one access for `r.f = 5` instead of two.
+  - The body of a lambda decides between overloads such as `submit(Runnable)` and `submit(Callable)`
+    (`LambdaBodies`).
+  - User variables are read and written directly in executions. Before, a script did not see changes by the Java code it
+    called.
+  - Differences that remain: the identity of boxed numbers (`Integer a = x, b = x; a == b` is true), constant variables and
+    constant conditionals (`byte b = true ? 1 : 2;`), `ClassCastException` instead of a compile error for a cast that cannot
+    succeed, and the constructs in the Backlog.
 - Test counts of the last full run: `zenodot-core` 24, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
   22,958 (4 skipped as in the old suite), `custom-hierarchy-v2-tests` 67, `directory-completions-v2-tests` 196.
