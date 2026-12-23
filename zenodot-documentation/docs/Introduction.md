@@ -92,48 +92,79 @@ once, but executed many times or never.
 | `Parser` | creates the syntax tree, reports errors |
 | `Node` | a node of the syntax tree, with one class per kind, e.g. `BinaryOperationNode` |
 | `Diagnostic` | an error with its position |
-| `Evaluator` | evaluates the tree of a small language. The Java layer has its own `Interpreter` instead. |
+| `Evaluator` | evaluates the tree of a small language ([not used by the Java layer](#why-the-java-layer-has-its-own-interpreter)) |
+| `Scope` | the variables of a script |
 | `ExecutionLimits`, `ExecutionBudget` | the limits for a run, and what is left of them |
 | `AccessListener`, `Tags` | let the application see and deny what a script accesses |
 
-### A language in 15 lines
+### A small language
 
-A grammar for `+` and `*`, and an evaluator for it:
+This section builds a calculator for texts such as `1 + 2 * x` with the core alone. First, the grammar:
 
 ```java
 Grammar grammar = Grammar.builder()
     .trivia(StandardTokens.whitespace())
-    .tokens(StandardTokens.decimalNumbers())
+    .tokens(StandardTokens.decimalNumbers(), StandardTokens.identifiers())
     .prefix(StandardTokens.DECIMAL_NUMBER, Parselets.literal(Double::parseDouble))
+    .prefix(StandardTokens.IDENTIFIER, Parselets.name())
     .infix("+", 10, OperatorParselets.binary())
     .infix("*", 20, OperatorParselets.binary())
     .build();
+```
 
+The first two calls tell the `Tokenizer` how to split the text:
+
+- `trivia` defines what is skipped between two tokens, here whitespace. Comments would be registered here, too.
+- `tokens` defines the tokens without a fixed text: numbers and names (*identifiers*). Symbols such as `+` need no such rule,
+  because `infix("+", …)` registers them.
+
+The other calls tell the `Parser` what to do with a token. The functions they register are called *parselets*, i.e. small parsers:
+
+- `prefix` registers a parselet for a token that starts an expression. `Parselets.literal` creates a `LiteralNode` and converts
+  the text of the token to its value, here with `Double.parseDouble`. `Parselets.name` creates a `NameNode`.
+- `infix` registers a parselet for a token that continues an expression. `OperatorParselets.binary` parses the operand on the
+  right and creates a `BinaryOperationNode` with both operands. The number is the *binding power*: `*` (20) binds stronger than
+  `+` (10), so in `1 + 2 * x`, it gets the `2`.
+
+`Parser.parseExpression(grammar, "1 + 2 * x")` creates this tree:
+
+```
+BinaryOperationNode '1 + 2 * x'
+  LiteralNode '1'
+  BinaryOperationNode '2 * x'
+    LiteralNode '2'
+    NameNode 'x'
+```
+
+The tree has no meaning yet. The `Evaluator` adds it, with one function per node class:
+
+```java
 Evaluator<Scope<Object>> evaluator = Evaluator.<Scope<Object>>builder()
     .on(LiteralNode.class, (node, scope, run) -> node.getValue())
+    .on(NameNode.class, (node, scope, run) -> scope.lookup(node.getName()))
     .on(BinaryOperationNode.class, (node, scope, run) -> NumericOperations.arithmetic(node.getOperator(),
         run.evaluate(node.getLeft(), scope), run.evaluate(node.getRight(), scope)))
     .build();
 
-Object result = evaluator.evaluate(Parser.parseExpression(grammar, "1 + 2 * 3"), new Scope<>());    // 7.0
+Scope<Object> variables = new Scope<>();
+variables.declare("x", 3.0);
+Object result = evaluator.evaluate(Parser.parseExpression(grammar, "1 + 2 * x"), variables);    // 7.0
 ```
 
-The parser creates this tree:
+Each function gets three arguments:
 
-```
-BinaryOperationNode '1 + 2 * 3'
-  LiteralNode '1'
-  BinaryOperationNode '2 * 3'
-    LiteralNode '2'
-    LiteralNode '3'
-```
+- `node`: the node to evaluate.
+- `scope`: the variables. A `Scope` maps names to values and can have a parent scope, e.g. for the variables outside of a block.
+  The `Evaluator` only passes this object on, so a language can use a class of its own instead.
+- `run`: the current evaluation. A function evaluates child nodes with `run.evaluate`, which also checks the
+  [limits](#limits-and-access-listeners).
+
+`NumericOperations.arithmetic` calculates with numbers of different types as Java does.
 
 ### Syntax is registered per token
 
-**A `Grammar` is a table: for each token, it contains a function that parses what the token starts or continues.** These
-functions are called *parselets* (small parsers). The name is not an official term, but common for this technique; it is used
-e.g. in the article [Pratt Parsers: Expression Parsing Made
-Easy](https://www.journal.stuffwithstuff.com/2011/03/19/pratt-parsers-expression-parsing-made-easy). There are three kinds:
+**A `Grammar` is a table: for each token, it contains the parselet that parses what the token starts or continues.** There are
+three kinds:
 
 | Interface | Called for a token that … | Examples in Java |
 |---|---|---|
@@ -146,12 +177,61 @@ text (`parseExpression()`, `parseStatement()`), and it returns a `Node`. For `1 
 the number, which returns a `LiteralNode`. Then it calls the infix parselet of `+` with that node. This parselet parses the `2`
 and returns a `BinaryOperationNode`.
 
-Each infix parselet is registered with a number, its *binding power*. In `1 + 2 * 3`, the `*` (20) binds stronger than the `+`
-(10), so it gets the `2`. The levels of Java are constants in `JavaGrammar`. They are 10 apart, so there is room for new
-operators in between.
+The binding powers of Java's operators are constants in `JavaGrammar`. They are 10 apart, so there is room for new operators in
+between.
 
-The alternative is a tool such as ANTLR, which generates the parser from a grammar file. An extension cannot add syntax to a
-generated parser at runtime, but it can add a parselet to a table.
+The alternative would be a tool such as ANTLR, which generates the parser from a grammar file. But the syntax of a generated
+parser is fixed when Zenodot is built, whereas extensions are only known when the application runs. For each combination of
+extensions, somebody would have to merge the grammar files and generate a parser. With a table, an extension just adds its
+parselets.
+
+### Languages that do not look like Java
+
+**The core only contains parselets that many languages need: literals, names, parentheses, calls, operators, and expressions as
+statements.** It has none for loops, blocks or declarations. Those of Java are in the Java layer, and each other language brings
+its own. This is no disadvantage compared to built-in ones, because a parselet is just a function that uses the public methods of
+`Parser`. For example, this one parses `select name from channels where rate > 100`:
+
+```java
+builder.symbol("from");
+builder.symbol("where");
+builder.statement("select", parser -> {
+    Token select = parser.next();
+    List<Node> parts = new ArrayList<>();
+    parts.add(parser.parseExpression());
+    parser.expect("from");
+    parts.add(parser.parseExpression());
+    if (parser.accept("where")) {
+        parts.add(parser.parseExpression());
+    }
+    return new SequenceNode(select.getStart(), parser.getPosition(), parts);
+});
+```
+
+The two calls of `symbol` make `from` and `where` keywords. The parselet of a statement reads the first token itself, in contrast
+to the other two kinds. A real language would have its own node class instead of `SequenceNode`.
+
+A statement is simply a part of the text that is not an operand. A language without statements does not register any and is parsed
+with `Parser.parseExpression`.
+
+### Whitespace
+
+**Whitespace is skipped before each token, but it is not lost: each token knows its position in the text.** If new syntax
+depends on whitespace, there are several ways:
+
+- **To separate words**: nothing to do. In `unit meter`, the tokenizer finds two names, in `unitmeter` one. Keywords behave the
+  same way: `iffy` is a name, not an `if`.
+- **Whitespace must or must not be there**: the parselet compares positions. An extension that accepts `5km`, but not `5 km`,
+  checks `left.getEnd() == unit.getStart()` and otherwise declines (see
+  [below](#several-parselets-for-one-token)).
+- **Whitespace is part of the content**: the parselet reads the characters itself, with `getText()` and `setPosition()` of the
+  parser. The extension `custom-hierarchy-v2` does this for names with spaces, as in `[Excel Importer#Activity]`.
+- **Whitespace has a meaning in the whole language**, e.g. a line break ends a statement: the grammar of this language only
+  declares spaces and tabs as trivia. Then `"\n"` is a symbol like `";"`. An extension of Java cannot do this, because it can add
+  trivia, but not remove any.
+
+There is no ready-made support for blocks that are defined by their indentation, as in Python. Parselets would have to compare
+the positions of the lines themselves.
 
 ### Several parselets for one token
 
@@ -195,6 +275,19 @@ Both are part of the core, because every language that runs foreign scripts need
 An application rarely wants to decide about single methods. Therefore, it can assign **`Tags`** such as "measurement" or "file
 access" to them, and the listener only asks for the tags. A fixed list of forbidden classes would have been simpler, but each
 application has other things to protect.
+
+### Why the Java layer has its own interpreter
+
+**The `Evaluator` can only execute a tree. Java also needs a check before the execution, and completion.** The `Evaluator` is meant
+for small languages like the calculator: there is only one kind of run, and the result of a node is any object. If the text contains
+an unknown name, this shows up when the evaluation gets there.
+
+The `Interpreter` of the Java layer needs more for each node: the type of the result even if its value is unknown, the type
+that is expected at this place, whether methods may be called, and whether the node is the one to complete. A small language
+would have to deal with all of this without needing it. Conversely, the `Evaluator` would save the Java layer little: it is
+essentially a map from node classes to functions.
+
+The parts that are worth sharing are separate classes, and both use them: `ExecutionBudget`, `AccessListener`, `Tags` and `Scope`.
 
 ## 3. The Java layer (`zenodot-java`)
 
@@ -310,8 +403,9 @@ This is what happens with `channel.getName()` in the example:
 
    ```
    MethodCallNode 'channel.getName()'
-     NameNode 'channel'
-     NameNode 'getName'
+     target:     NameNode 'channel'
+     name:       NameNode 'getName'
+     arguments:  (none)
    ```
 3. **Analysis**: the `Interpreter` starts a run. `Context.evaluate` takes a step from the budget and calls the handler for
    `MethodCallNode`, which lets the context evaluate the target. The handler for names finds the variable `channel` and returns an
