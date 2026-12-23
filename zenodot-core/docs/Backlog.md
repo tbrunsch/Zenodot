@@ -11,8 +11,9 @@ All items are implemented.
 
 ## Next: documentation of the core
 
-The [Introduction](../../zenodot-documentation/docs/Introduction.md) is written. The next parts are `IntroductionCore.md`, `IntroductionJava.md` and
-`IntroductionSecurity.md`, each after a review of its area. The review for the core includes the error handling of the
+The [Introduction](../../zenodot-documentation/docs/Introduction.md) is written. It explains the main classes of
+both layers. The next parts are `IntroductionCore.md`, `IntroductionJava.md` and `IntroductionSecurity.md`, each after a review of
+its area. They only cover what needs more depth than the introduction. The review for the core includes the error handling of the
 minimal `Evaluator`, which also executes texts with syntax errors.
 
 ## P2: documentation and samples
