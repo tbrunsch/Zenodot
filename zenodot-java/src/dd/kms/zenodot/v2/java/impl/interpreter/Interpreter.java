@@ -188,8 +188,12 @@ public final class Interpreter
 		int argumentIndex = -1;
 		for (Node node : Nodes.getPathAt(parseResult.getRoot(), caretPosition)) {
 			List<Node> arguments = getArguments(node);
+			if (arguments == null) {
+				// no call
+				continue;
+			}
 			int openingParenthesis = getOpeningParenthesis(node, source.text);
-			if (arguments != null && openingParenthesis >= 0 && openingParenthesis < caretPosition && (caretPosition < node.getEnd() || !source.text.substring(node.getStart(), node.getEnd()).endsWith(")"))) {
+			if (openingParenthesis >= 0 && openingParenthesis < caretPosition && (caretPosition < node.getEnd() || !source.text.substring(node.getStart(), node.getEnd()).endsWith(")"))) {
 				call = node;
 				argumentIndex = getArgumentIndex(arguments, source.text, caretPosition);
 			}
