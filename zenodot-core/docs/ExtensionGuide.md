@@ -275,8 +275,11 @@ yet:
 - `parser.parseExpression()` creates an `ErrorNode` for it, which Zenodot completes like a Java name.
 - A parselet that expects a name creates an empty `NameNode` at the start of the token, as for any other unexpected token.
   A parselet that declines must not decline a caret token there.
-- After a name that a symbol may follow, call `parser.skipCaret()` before `parser.accept(symbol)` or `parser.isAt(symbol)`.
-  After an expression and in `parser.expect(symbol)`, the parser does this itself.
+- After a name, a literal or an expression, and in `parser.expect(symbol)`, the parser skips the caret itself.
+- If a symbol may follow a reserved keyword of the extension, call `parser.skipCaret()` before `parser.accept(symbol)` or
+  `parser.isAt(symbol)`. Java does this after `int`, because of `int[]`.
+- If a contextual keyword is used as a normal name, e.g. for a variable `unit`, completion may give an error or no
+  suggestions if the caret is between the name and the next symbol.
 
 For a node class of your own, register a provider:
 

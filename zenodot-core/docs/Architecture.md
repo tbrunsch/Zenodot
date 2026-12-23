@@ -337,7 +337,8 @@ ratings, e.g. an array index or the operand of a unary operator).
 
 1. The text is parsed with the caret position. If nothing has been typed at the caret yet, e.g. in `f(|)`, the parser
    returns an empty token of type `TokenType.CARET` there. The grammar handles it like any other unexpected token, so it
-   creates an empty name or an `ErrorNode` at the caret. Where no operand or name can follow, the caret is skipped.
+   creates an empty name or an `ErrorNode` at the caret. After names, literals and expressions, the caret is skipped,
+   because no operand can follow.
 2. The interpreter looks for the completion target: the innermost node at the caret that has a completion provider
    (`NameNode`, `LiteralNode`, `ThisNode`, `ErrorNode`, `IncompleteOperatorNode` and nodes of extensions).
 3. A completion run evaluates the tree as an analysis. When a handler reaches the target, it calls

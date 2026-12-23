@@ -509,6 +509,7 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   e.g. `child(|)`, `return |;`, `{ | }` and `next.|` with another line below. The parser did not know the caret, so there was
   no node to complete, or the next line was taken as the name. `1 + (value)` at the end of a text was parsed as a cast,
   because completion after `(String) |` needs that. Now only the caret makes it a cast. In `(value)|`, completion still
-  reports the unknown class `value`.
+  reports the unknown class `value`. At first, the Java grammar had to skip the caret at 7 places, e.g. for `next |(1)`. Now
+  the parser does so after names and literals, and only primitive types need a call, because `int` is a keyword.
 - Test counts of the last full run: `zenodot-core` 32, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
-  23,092 (4 skipped as in the old suite), `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.
+  23,098 (4 skipped as in the old suite), `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.
