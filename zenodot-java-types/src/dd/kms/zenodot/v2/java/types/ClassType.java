@@ -54,6 +54,14 @@ final class ClassType implements JavaType
 		return componentType != null ? componentType : JavaType.super.getComponentType();
 	}
 
+	/**
+	 * Returns {@code null} if the class describes the type of the elements completely
+	 */
+	@Nullable
+	JavaType getGenericComponentType() {
+		return componentType;
+	}
+
 	Map<TypeVariable<?>, JavaType> getOuterBindings() {
 		return outerBindings;
 	}

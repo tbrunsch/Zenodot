@@ -7,7 +7,6 @@ import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
 import dd.kms.zenodot.v2.java.types.JavaType;
 import dd.kms.zenodot.v2.java.types.JavaTypes;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -205,16 +204,6 @@ public class GenericsTest
 		assertFirstCompletion(mode, "getMean()",	"getChannels().get(0).getMe");
 		assertFirstCompletion(mode, "getMean()",	"for (var c : getChannels()) { c.getMe");
 		assertFirstCompletion(mode, "getMean()",	"getChannels().forEach(c -> c.getMe");
-	}
-
-	/**
-	 * Type variables of methods are not inferred: their values are Objects
-	 */
-	@Test
-	public void testMethodTypeVariablesAreNotInferred() throws ParseException {
-		assertError(EvaluationMode.STATIC_TYPING, "return getChannels().stream().map(c -> c.getName()).findFirst().get().length();",	"length");
-		assertError(EvaluationMode.STATIC_TYPING, "return Arrays.asList(\"a\").get(0).length();",	"length");
-		assertResult(EvaluationMode.STATIC_TYPING, 1, "String s = Arrays.asList(\"a\").get(0); return s.length();");
 	}
 
 	private static String catchClassCastException(String code) {

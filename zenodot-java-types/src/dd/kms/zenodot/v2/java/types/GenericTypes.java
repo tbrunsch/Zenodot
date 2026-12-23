@@ -9,9 +9,9 @@ import java.util.*;
  * <b>Example:</b> The method {@code get} of {@code List<E>} returns {@code E}. For the target
  * {@code List<Channel>}, {@link #getMemberType} replaces {@code E} by {@code Channel}.<br>
  * <br>
- * Types are never rejected here. A type that is not known, e.g. the type variable of a method like {@code R} in
- * {@code <R> Stream<R> map(…)}, is replaced by its bound, or by a wildcard if it is a type argument. If a type variable
- * has several bounds, only the first one is considered.
+ * Types are never rejected here. A type variable that is not known is replaced by its bound, or by a wildcard if it is a
+ * type argument. If a type variable has several bounds, only the first one is considered. The type variables of a method
+ * like {@code R} in {@code <R> Stream<R> map(…)} are inferred by {@link TypeInference}.
  */
 public final class GenericTypes
 {
@@ -115,6 +115,10 @@ public final class GenericTypes
 			unknownBindings.put(typeVariable, new Unknown());
 		}
 		JavaType declaredView = asSuper(new ClassType(runtimeClass, unknownArguments, null, unknownBindings), declaredClass);
+		if (isRaw(declaredView)) {
+			// e.g. the class of a lambda, which implements Comparator without type arguments
+			return new ClassType(runtimeClass, unknownArguments.isEmpty() ? unknownArguments : JavaTypes.withUnknownArguments(runtimeClass).getTypeArguments(), null, getBindings(declaredType));
+		}
 		Map<JavaType, JavaType> solution = new IdentityHashMap<>();
 		solve(declaredView, declaredType, solution);
 		List<JavaType> typeArguments = new ArrayList<>();
@@ -200,12 +204,29 @@ public final class GenericTypes
 			Class<?> directSuperClass = getErasure(superType);
 			if (superClass.isAssignableFrom(directSuperClass)) {
 				// the super types of a raw type are raw as well (JLS 4.8)
-				JavaType directSuperType = isRaw(type) ? JavaTypes.of(directSuperClass) : substitute(superType, getBindings(type));
+				JavaType directSuperType = isRaw(type) ? JavaTypes.of(directSuperClass)
+					: superType instanceof Class ? getRawSuperType(directSuperClass, getOuterBindings(type))
+					: substitute(superType, getBindings(type));
 				return asSuper(directSuperType, superClass);
 			}
 		}
 		// Object as super type of an interface, or the super type of an array
 		return JavaTypes.of(superClass);
+	}
+
+	/**
+	 * Returns the type of a super class that is declared without type arguments. {@link #getRuntimeType} may know them.
+	 */
+	private static JavaType getRawSuperType(Class<?> clazz, Map<TypeVariable<?>, JavaType> bindings) {
+		List<TypeVariable<?>> typeParameters = Arrays.asList(clazz.getTypeParameters());
+		if (typeParameters.isEmpty() || !bindings.keySet().containsAll(typeParameters)) {
+			return JavaTypes.of(clazz);
+		}
+		List<JavaType> typeArguments = new ArrayList<>();
+		for (TypeVariable<?> typeParameter : typeParameters) {
+			typeArguments.add(bindings.get(typeParameter));
+		}
+		return new ClassType(clazz, typeArguments, null, Collections.emptyMap());
 	}
 
 	/**
@@ -216,12 +237,12 @@ public final class GenericTypes
 		return type instanceof Wildcard ? ((Wildcard) type).getUpperBound() : type;
 	}
 
-	private static boolean isRaw(JavaType type) {
+	static boolean isRaw(JavaType type) {
 		Class<?> clazz = type.toClass();
 		return clazz != null && clazz.getTypeParameters().length > 0 && type.getTypeArguments().isEmpty();
 	}
 
-	private static Map<TypeVariable<?>, JavaType> getOuterBindings(JavaType type) {
+	static Map<TypeVariable<?>, JavaType> getOuterBindings(JavaType type) {
 		return type instanceof ClassType ? ((ClassType) type).getOuterBindings() : Collections.emptyMap();
 	}
 
@@ -232,7 +253,7 @@ public final class GenericTypes
 	/**
 	 * Maps the type parameters of the class and of the enclosing classes to the type arguments
 	 */
-	private static Map<TypeVariable<?>, JavaType> getBindings(JavaType type) {
+	static Map<TypeVariable<?>, JavaType> getBindings(JavaType type) {
 		Class<?> clazz = type.toClass();
 		List<JavaType> typeArguments = type.getTypeArguments();
 		Map<TypeVariable<?>, JavaType> outerBindings = getOuterBindings(type);
@@ -259,6 +280,10 @@ public final class GenericTypes
 			return typeArgument;
 		}
 		Wildcard wildcard = (Wildcard) typeArgument;
+		if (TypeInference.isOpen(wildcard)) {
+			// the open type variable must not get lost
+			return typeArgument;
+		}
 		Class<?> upperClass = wildcard.getUpperBound().toClass();
 		boolean isDeclaredBoundMoreSpecific = upperClass != null && upperClass != getErasure(typeParameter) && upperClass.isAssignableFrom(getErasure(typeParameter));
 		return isDeclaredBoundMoreSpecific
@@ -279,7 +304,7 @@ public final class GenericTypes
 	 * @param visitedVariables	the type variables whose bounds are being resolved. A bound can refer to its own variable,
 	 *							e.g. {@code E extends Enum<E>}.
 	 */
-	private static JavaType substitute(Type type, Map<TypeVariable<?>, JavaType> bindings, Set<TypeVariable<?>> visitedVariables) {
+	static JavaType substitute(Type type, Map<TypeVariable<?>, JavaType> bindings, Set<TypeVariable<?>> visitedVariables) {
 		if (type instanceof Class) {
 			return JavaTypes.of((Class<?>) type);
 		}
@@ -326,7 +351,7 @@ public final class GenericTypes
 		return toValueType(substitute(typeVariable.getBounds()[0], bindings, newVisitedVariables));
 	}
 
-	private static Class<?> getErasure(Type type) {
+	static Class<?> getErasure(Type type) {
 		if (type instanceof Class) {
 			return (Class<?>) type;
 		}

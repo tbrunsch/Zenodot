@@ -6,9 +6,11 @@ import dd.kms.zenodot.v2.java.common.GeneralizedExecutable;
 import dd.kms.zenodot.v2.java.common.ReflectionUtils;
 import dd.kms.zenodot.v2.java.impl.matching.MatchRatings;
 import dd.kms.zenodot.v2.java.impl.overloadresolution.OverloadResolver;
+import dd.kms.zenodot.v2.java.types.CallTypes;
 import dd.kms.zenodot.v2.java.types.GenericTypes;
 import dd.kms.zenodot.v2.java.types.JavaType;
 import dd.kms.zenodot.v2.java.types.JavaTypes;
+import dd.kms.zenodot.v2.java.types.TypeInference;
 
 import java.lang.reflect.*;
 import java.util.*;
@@ -35,11 +37,40 @@ final class Executables
 
 	/**
 	 * Like {@link #getExpectedArgumentTypes(GeneralizedExecutable, int)}, but with type arguments
-	 *
-	 * @param targetType	see {@link #getParameterTypes}
 	 */
-	static List<JavaType> getExpectedArgumentTypes(GeneralizedExecutable executable, int argIndex, @Nullable JavaType targetType) {
-		return getExpectedArgumentTypes(executable, argIndex, getParameterTypes(executable, targetType), JavaType::getComponentType);
+	static List<JavaType> getExpectedArgumentTypes(GeneralizedExecutable executable, int argIndex, CallTypes types) {
+		return getExpectedArgumentTypes(executable, argIndex, types.getParameterTypes(), JavaType::getComponentType);
+	}
+
+	/**
+	 * Returns the type of the parameter that an argument of type {@code argumentType} is passed to: the array type or its
+	 * component type for a variadic parameter
+	 */
+	static JavaType getParameterType(GeneralizedExecutable executable, int argIndex, CallTypes types, JavaType argumentType) {
+		List<JavaType> parameterTypes = getExpectedArgumentTypes(executable, argIndex, types);
+		return parameterTypes.stream()
+			.filter(parameterType -> MatchRatings.isConvertibleTo(argumentType.toClass(), parameterType.toClass()))
+			.findFirst()
+			.orElse(parameterTypes.get(parameterTypes.size() - 1));
+	}
+
+	/**
+	 * Returns the types of the parameters and of the result with their type arguments. If the executable has type
+	 * parameters or if the type arguments of {@code targetType} are open (diamond operator), then the types are open.
+	 *
+	 * @param targetType	the type an instance method is called on or a constructor creates. It is ignored for static methods
+	 *						and methods of the script.
+	 */
+	static CallTypes getCallTypes(GeneralizedExecutable executable, @Nullable JavaType targetType) {
+		Executable wrappedExecutable = executable.getWrappedExecutable();
+		return wrappedExecutable != null && isGeneric(wrappedExecutable, targetType)
+			? TypeInference.openCall(wrappedExecutable, getDeclaredParameterTypes(executable), dependsOnTarget(executable) ? targetType : null)
+			: new CallTypes(getParameterTypes(executable, targetType), getReturnType(executable, targetType));
+	}
+
+	static boolean isGeneric(@Nullable Executable executable, @Nullable JavaType targetType) {
+		return executable != null
+			&& (executable.getTypeParameters().length > 0 || executable instanceof Constructor && targetType != null && TypeInference.isOpen(targetType));
 	}
 
 	private static <T> List<T> getExpectedArgumentTypes(GeneralizedExecutable executable, int argIndex, List<T> parameterTypes, Function<T, T> componentTypeGetter) {
@@ -67,12 +98,15 @@ final class Executables
 		if (executable instanceof ScriptMethod) {
 			return ((ScriptMethod) executable).getGenericParameterTypes();
 		}
+		return Arrays.stream(getDeclaredParameterTypes(executable)).map(type -> getMemberType(executable, type, targetType)).collect(Collectors.toList());
+	}
+
+	private static Type[] getDeclaredParameterTypes(GeneralizedExecutable executable) {
 		Executable wrappedExecutable = executable.getWrappedExecutable();
 		Class<?>[] parameterClasses = executable.getParameterTypes();
 		Type[] genericTypes = wrappedExecutable == null ? parameterClasses : wrappedExecutable.getGenericParameterTypes();
 		// the generic types of some constructors lack the parameters that the compiler has added
-		Type[] types = genericTypes.length == parameterClasses.length ? genericTypes : parameterClasses;
-		return Arrays.stream(types).map(type -> getMemberType(executable, type, targetType)).collect(Collectors.toList());
+		return genericTypes.length == parameterClasses.length ? genericTypes : parameterClasses;
 	}
 
 	/**
@@ -92,11 +126,13 @@ final class Executables
 	}
 
 	private static JavaType getMemberType(GeneralizedExecutable executable, Type type, @Nullable JavaType targetType) {
-		Executable wrappedExecutable = executable.getWrappedExecutable();
-		boolean dependsOnTarget = executable.isInstanceMethod() || wrappedExecutable instanceof Constructor;
-		return dependsOnTarget && targetType != null
-			? GenericTypes.getMemberType(targetType, wrappedExecutable.getDeclaringClass(), type)
+		return dependsOnTarget(executable) && targetType != null
+			? GenericTypes.getMemberType(targetType, executable.getWrappedExecutable().getDeclaringClass(), type)
 			: JavaTypes.of(type);
+	}
+
+	private static boolean dependsOnTarget(GeneralizedExecutable executable) {
+		return executable.isInstanceMethod() || executable.getWrappedExecutable() instanceof Constructor;
 	}
 
 	/**

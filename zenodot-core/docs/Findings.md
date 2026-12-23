@@ -417,5 +417,28 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   - Each check for wrong elements and the other central places were removed in a copy; `GenericsTest` failed each time.
 - Exceptions in extensions (2026-12-23), see Concept, [Public API](Concept.md#public-api): before, a `ClassCastException` in
   a handler reached the host in all modes, and the script could not catch it.
-- Test counts of the last full run: `zenodot-core` 24, `zenodot-java-types` 15, `zenodot-java` 4, `zenodot-java-tests`
-  23,090 (4 skipped as in the old suite), `custom-hierarchy-v2-tests` 67, `directory-completions-v2-tests` 196.
+- Generics, stage 2 (2026-12-23), see Concept, [Type variables of methods](Concept.md#type-variables-of-methods):
+  - A prototype was compared with `javac` 17 for 69 scripts before the design was fixed: 63 had the same types in all
+    calls, as had 456 of the 467 calls. Most differences are types with several common interfaces (`Arrays.asList(1, 2.5)`).
+    The implemented class gives the same results.
+  - The variant with closed nested calls gave 61 of 69, the variant without results of lambdas 38 of 69.
+  - 143 scripts were executed with Zenodot and with Java. Static typing gives the same results for 139. The
+    others: explicit type arguments, a default method of a lambda (both in the Backlog), differing type arguments that
+    become `?`, and an exception of the script itself, which Zenodot wraps.
+  - The 25 scripts of the API review and of stage 1, including the 9 candidates for stage 2: static typing runs all of
+    them, dynamic typing all but the one with another overload.
+  - An error found this way: the type of the first argument was passed on as expected type of the second one, so
+    `new ArrayList<>(Arrays.asList(2.5))` became an `ArrayList<Integer>` and reading an element failed.
+  - The class of a JDK lambda implements `Comparator` without type arguments, so dynamic typing lost those of the
+    declared type. `getRuntimeType` now keeps them.
+  - At first, `?:`, `switch` and `return` added the types of their results to the expected type themselves. With the two
+    expected types of a variadic parameter this did not work: static typing rejected
+    `Arrays.asList(b ? Arrays.asList(1) : Arrays.asList(2)).get(0).get(0).intValue()`. They now return an open type
+    (`TypeInference.join`). The assertion against open types in cache keys found one in `Switches` at once.
+  - Speed (Java 17, three pairs of runs). Static typing: a stream with `map` takes 41 to 44 instead of 32 to 37 µs. The
+    other calls take up to 12% longer in a pair, about as much as runs of the same version differ. Dynamic typing takes 9%
+    to 50% longer for generic calls, e.g. 61 to 63 instead of 45 to 49 µs for the stream, because it infers the types on
+    each execution.
+  - 21 mutations of central places were tried in copies; `GenericMethodsTest` or `ExtensionExceptionTest` failed each time.
+- Test counts of the last full run: `zenodot-core` 24, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
+  23,128 (4 skipped as in the old suite), `custom-hierarchy-v2-tests` 67, `directory-completions-v2-tests` 196.

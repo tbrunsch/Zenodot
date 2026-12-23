@@ -203,7 +203,7 @@ final class ScriptMethods
 	 * @param method	{@code null} if the signature has an error
 	 */
 	private static void analyseBody(Context ctx, MethodDeclarationNode node, @Nullable ScriptMethod method) {
-		JumpTargets jumpTargets = method == null ? JumpTargets.lambdaBody(Expectation.NONE) : JumpTargets.methodBody(method);
+		JumpTargets jumpTargets = method == null ? JumpTargets.lambdaBody(Expectation.NONE, null) : JumpTargets.methodBody(method);
 		Context bodyCtx = ctx.run.scriptMethods.createBodyContext(ctx, node, Collections.emptySet()).withJumpTargets(jumpTargets);
 		List<MethodParameterNode> parameters = node.getParameters();
 		for (int i = 0; i < parameters.size(); i++) {

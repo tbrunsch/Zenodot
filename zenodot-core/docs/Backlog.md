@@ -12,13 +12,31 @@ All items are implemented.
 ## Next: typing of code
 
 Decided on 2026-12-23: generics come before the documentation, because static typing rejects much valid Java without
-them. Stage 1 is implemented, see Concept, [Generics](Concept.md#generics). Order: stage 2,
-then the decision about dynamic typing for code, then the introduction.
+them. Both stages are implemented, see Concept, [Generics](Concept.md#generics). Next: drop dynamic typing for code,
+then the introduction.
 
 | Item | Theme | Note |
 |---|---|---|
-| Generics, stage 2 | Java 8 | Decided on 2026-12-23, see Concept, [Generics](Concept.md#generics): infer the type variables of methods from the expected type, the arguments and the results of lambdas. Until then, static typing needs a typed variable, a declared lambda parameter type or a cast. Design the details first. 9 candidate scripts are in Findings. `RunState.lambdaResultTypes` contains only classes and needs the type arguments. |
-| Drop dynamic typing for code | Script | Only if static typing with generics handles typical agent scripts. Expressions keep all modes. |
+| Drop dynamic typing for code | Script | Decided on 2026-12-23, see below. Expressions keep all modes. |
+
+**Drop dynamic typing for code**
+
+- **Reasons**: static typing with generics runs all 25 scripts that were collected for this decision, and dynamic typing
+  gives a wrong result for one of them (`String.valueOf((Object) chars)`). Scripts are written as Java, which has static
+  typing. With static typing only, a script is always checked before it runs, completion never executes code, and the
+  uses reported by `getConstructs` do not miss members that are only known at runtime. Tests and documentation need
+  fewer cases.
+- **What is lost**: members of the runtime class need a cast: `((String) o).length()` for an `Object o`.
+- **To decide**: what a `CodeParser` does if the settings select dynamic typing. Proposal: static typing, like for mixed
+  typing today, so that a host can use the same settings for expressions and code. The alternative is an exception.
+- **Code**: `Interpreter.getEvaluationMode` returns static typing for code. `MethodReferences.create` reads the mode from
+  the settings and must not do so for code; no test covers this yet. The lenient analysis stays, because expressions
+  need it.
+- **Tried in a copy** (2026-12-23): 8 tests of `zenodot-java-tests` fail, all of which use dynamic typing for code on
+  purpose. Those that test the behaviour of dynamic typing should use expressions instead, where possible.
+- **Documentation**: Concept ([Typing](Concept.md#typing) and the sections about `switch` and execution limits), Architecture
+  (runs and policies), Extension Guide, Javadocs of `CodeParser` and `EvaluationMode`, README and changelog. The item about
+  `var` in compiled code below becomes obsolete.
 
 ## P2: documentation and samples
 
@@ -52,7 +70,7 @@ then the decision about dynamic typing for code, then the introduction.
 | Watchdog for blocking calls | Security | The execution limits are only checked between steps, so the timeout does not stop a Java method that blocks or runs long. A watchdog thread could interrupt the thread at the deadline. Only if a host needs it; until then the host interrupts the thread itself. |
 | `synchronized` | Java 8 | Small: run the body in a Java `synchronized` block. |
 | `assert` | Java 8 | Small, plus a setting (Java's default is off). |
-| Explicit type arguments of calls | Java 8 | `Collections.<String>emptyList()`; parse and drop. |
+| Explicit type arguments of calls | Java 8 | `Collections.<String>emptyList()`; parse them and add them as conditions ("exactly") to the type variables. |
 | `-2147483648` and `-9223372036854775808L` | Java 8 | Probably rejected as out of range because the literal is parsed before the minus is applied (inferred from code; write a test first). |
 | Hex floating-point literals | Java 8 | `0x1.8p1`; the token rule has no `p` exponent. |
 | Several bounds | Java 8 | For `T extends Number & Comparable<T>` only the first bound is considered, so an unknown `T` has no `compareTo`. |
@@ -62,7 +80,7 @@ then the decision about dynamic typing for code, then the introduction.
 | Labels for `break`/`continue` | Script | Additional statement parselet. |
 | Local and anonymous classes | Script | Needs types declared in the script (type model) and, for classes that are not interfaces, bytecode generation. |
 | Full compilation units (class declarations) | Script | Same as above. |
-| Generic methods in scripts | Java 8 | `<T> T first(List<T> list)` is an error that says to use concrete types or `Object`. Type parameters could be erased to their bounds; without stage 2 of generics, the result would then be an `Object`. |
+| Generic methods in scripts | Java 8 | `<T> T first(List<T> list)` is an error that says to use concrete types or `Object`. Type parameters could be erased to their bounds, but `TypeInference` needs a `java.lang.reflect.Executable`, so the result would be an `Object`. |
 | Constant variables | Java 8 | `final int x = 5; byte b = x;` is rejected; Java accepts it because `x` is a constant variable (JLS 4.12.4). Narrowing currently considers only literals and operators on them. |
 | Default methods of lambdas | Java 8 | A lambda implements only the functional method (plus `toString`, `hashCode`, `equals`). |
 | Extension methods | Extras | The host registers static methods, e.g. `ChannelUtils.mean(Channel)`, so that `channel.mean()` works. Lets a host offer a small, curated API. Fits `GeneralizedExecutable`; what is left to do is in Findings, [Implementation](Findings.md#implementation-2026-12), "Generalized executables". To decide: lookup rules (does a method of the class hide it?) and which parameter index string literal completions use. |

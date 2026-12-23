@@ -15,9 +15,11 @@ import dd.kms.zenodot.v2.java.impl.matching.MatchRatings;
 import dd.kms.zenodot.v2.java.syntax.nodes.MethodReferenceNode;
 import dd.kms.zenodot.v2.java.syntax.nodes.ThisNode;
 import dd.kms.zenodot.v2.java.syntax.nodes.TypeNode;
+import dd.kms.zenodot.v2.java.types.CallTypes;
 import dd.kms.zenodot.v2.java.types.GenericTypes;
 import dd.kms.zenodot.v2.java.types.JavaType;
 import dd.kms.zenodot.v2.java.types.JavaTypes;
+import dd.kms.zenodot.v2.java.types.TypeInference;
 
 import java.lang.reflect.*;
 import java.util.*;
@@ -227,6 +229,7 @@ final class MethodReferences
 		if (functionalInterfaces.isEmpty()) {
 			throw ctx.error(node, "A method reference requires a functional interface as target type");
 		}
+		functionalInterfaces.forEach(MethodReferences::closeParameterTypes);
 		JavaType functionalInterface = null;
 		Method functionalMethod = null;
 		Class<?>[] parameterTypes = null;
@@ -260,12 +263,15 @@ final class MethodReferences
 		}
 		Class<?> returnType = functionalMethod.getReturnType();
 		ctx.run.lambdaResultTypes.put(node, returnType == void.class ? void.class : selected != null ? selected.getReturnType(target) : returnType);
+		if (selected != null && TypeInference.isOpen(functionalInterface)) {
+			addConditions(ctx, target, selected, functionalInterface, functionalMethod);
+		}
 		if (!ctx.isExecution()) {
 			return Value.indeterminate(functionalInterface);
 		}
 		Object receiver = target.bound ? target.qualifier.getObject() : null;
 		Context captureCtx = ctx;
-		JavaType finalFunctionalInterface = functionalInterface;
+		JavaType finalFunctionalInterface = TypeInference.getType(functionalInterface);
 		Class<?>[] finalParameterTypes = parameterTypes;
 		String description = "Method reference (" + functionalInterface.getName() + ": " + target.describe() + ")";
 		Object proxy = Lambdas.createProxy(functionalInterface.toClass(), functionalMethod, description, arguments -> {
@@ -273,6 +279,69 @@ final class MethodReferences
 			return invoke(captureCtx, target, match, receiver, returnType, arguments);
 		});
 		return Value.of(proxy, functionalInterface);
+	}
+
+	private static void closeParameterTypes(JavaType functionalInterface) {
+		GenericTypes.getFunctionParameterTypes(functionalInterface, Lambdas.getFunctionalMethod(functionalInterface.toClass())).forEach(TypeInference::closeIfKnown);
+	}
+
+	/**
+	 * If the name refers to a single method, then its class and its parameters can determine type variables of the call the
+	 * reference is passed to: {@code T} is a {@code Channel} in {@code comparing(Channel::getName)}. Java calls such a
+	 * method reference exact (JLS 15.13.1).
+	 */
+	static void addParameterConditions(Target target, JavaType functionalInterface) {
+		Method method = Lambdas.getFunctionalMethod(functionalInterface.toClass());
+		if (method == null || target.executables.size() != 1 || target.constructorReference) {
+			return;
+		}
+		GeneralizedExecutable executable = target.executables.get(0);
+		List<JavaType> parameterTypes = GenericTypes.getFunctionParameterTypes(functionalInterface, method);
+		boolean unbound = executable.isInstanceMethod() && !target.bound;
+		if (executable.isVarArgs() || parameterTypes.size() != executable.getParameterTypes().length + (unbound ? 1 : 0)) {
+			return;
+		}
+		JavaType targetType = target.qualifier.getDeclaredType();
+		if (unbound && (target.clazz.getTypeParameters().length == 0 || !targetType.getTypeArguments().isEmpty())) {
+			TypeInference.addAssignment(parameterTypes.get(0), targetType);
+		}
+		if (!unbound && !Executables.isGeneric(executable.getWrappedExecutable(), null)) {
+			addAssignments(parameterTypes, executable, Executables.getCallTypes(executable, targetType));
+		}
+	}
+
+	/**
+	 * Adds the conditions for the parameters and the result of the selected method
+	 */
+	private static void addConditions(Context ctx, Target target, Match match, JavaType functionalInterface, Method functionalMethod) {
+		JavaType returnType = GenericTypes.getFunctionReturnType(functionalInterface, functionalMethod);
+		JavaType targetType = target.bound ? ctx.getEffectiveType(target.qualifier) : target.qualifier.getDeclaredType();
+		if (match.executable == null) {
+			TypeInference.addAssignment(targetType, returnType);
+			return;
+		}
+		List<JavaType> parameterTypes = GenericTypes.getFunctionParameterTypes(functionalInterface, functionalMethod);
+		if (match.unbound) {
+			JavaType receiverType = parameterTypes.remove(0);
+			if (target.clazz.isAssignableFrom(receiverType.toClass())) {
+				// the type arguments of "Map.Entry" in "Map.Entry::getKey" are those of the parameter
+				targetType = receiverType;
+			}
+		}
+		if (targetType.getTypeArguments().isEmpty()) {
+			targetType = target.constructorReference ? TypeInference.openTypeArguments(target.clazz) : JavaTypes.withUnknownArguments(targetType.toClass());
+		}
+		CallTypes types = Executables.getCallTypes(match.executable, targetType);
+		addAssignments(parameterTypes, match.executable, types);
+		if (returnType.toClass() != void.class) {
+			TypeInference.addAssignment(types.getReturnType(), returnType);
+		}
+	}
+
+	private static void addAssignments(List<JavaType> argumentTypes, GeneralizedExecutable executable, CallTypes types) {
+		for (int i = 0; i < argumentTypes.size(); i++) {
+			TypeInference.addAssignment(argumentTypes.get(i), Executables.getParameterType(executable, i, types, argumentTypes.get(i)));
+		}
 	}
 
 	private static List<JavaType> getFunctionalInterfaces(Expectation expectation) {
@@ -295,7 +364,9 @@ final class MethodReferences
 	}
 
 	private static Class<?> getReturnType(JavaType functionalInterface, Method functionalMethod) {
-		return GenericTypes.getFunctionReturnType(functionalInterface, functionalMethod).toClass();
+		JavaType returnType = GenericTypes.getFunctionReturnType(functionalInterface, functionalMethod);
+		// the reference can determine an open type variable, so that is no restriction
+		return TypeInference.isOpenVariable(returnType) ? functionalMethod.getReturnType() : returnType.toClass();
 	}
 
 	/**

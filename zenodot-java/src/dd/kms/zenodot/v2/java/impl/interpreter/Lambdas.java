@@ -13,12 +13,14 @@ import dd.kms.zenodot.v2.java.syntax.nodes.TypeNode;
 import dd.kms.zenodot.v2.java.types.GenericTypes;
 import dd.kms.zenodot.v2.java.types.JavaType;
 import dd.kms.zenodot.v2.java.types.JavaTypes;
+import dd.kms.zenodot.v2.java.types.TypeInference;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * Lambdas: typing by the expected functional interface and creation of a proxy that evaluates the body
@@ -49,20 +51,24 @@ final class Lambdas
 			throw ctx.error(node, "A lambda requires a functional interface with " + parameters.size() + " parameters as target type");
 		}
 		Method method = getFunctionalMethod(functionalInterface.toClass());
-		List<JavaType> parameterTypes = getParameterTypes(ctx, node, getParameterTypes(functionalInterface, method, expectation));
+		List<JavaType> functionParameterTypes = getParameterTypes(functionalInterface, method, expectation).stream()
+			.map(TypeInference::closeIfKnown)
+			.collect(Collectors.toList());
+		List<JavaType> parameterTypes = getParameterTypes(ctx, node, functionParameterTypes);
 		JavaType returnType = GenericTypes.getFunctionReturnType(functionalInterface, method);
 
-		if (!ctx.isExecution() || !ctx.run.cache.contains(node, functionalInterface)) {
+		boolean isOpen = TypeInference.isOpen(functionalInterface);
+		if (!ctx.isExecution() || isOpen || !ctx.run.cache.contains(node, TypeInference.getType(functionalInterface))) {
 			analyseBody(ctx, node, parameterTypes, returnType);
-			if (ctx.isExecution()) {
+			if (ctx.isExecution() && !isOpen) {
 				// the analysis succeeded, so it need not be repeated for the next lambda created at this node
-				ctx.run.cache.put(node, functionalInterface, Boolean.TRUE);
+				ctx.run.cache.put(node, TypeInference.getType(functionalInterface), Boolean.TRUE);
 			}
 		}
 		if (!ctx.isExecution()) {
 			return Value.indeterminate(functionalInterface);
 		}
-		Object proxy = createProxy(ctx, node, functionalInterface.toClass(), method, parameterTypes, returnType);
+		Object proxy = createProxy(ctx, node, functionalInterface.toClass(), method, parameterTypes, TypeInference.getType(returnType));
 		return Value.of(proxy, functionalInterface);
 	}
 
@@ -95,6 +101,24 @@ final class Lambdas
 			parameterTypes.add(JavaTypes.withUnknownArguments(parameterType));
 		}
 		return parameterTypes;
+	}
+
+	/**
+	 * The declared types of the parameters can determine type variables of the call the lambda is passed to
+	 */
+	static void addParameterConditions(Context ctx, LambdaNode node, JavaType functionalInterface) {
+		Method method = getFunctionalMethod(functionalInterface.toClass());
+		List<LambdaParameterNode> parameters = node.getParameters();
+		if (method == null || method.getParameterCount() != parameters.size()) {
+			return;
+		}
+		List<JavaType> parameterTypes = GenericTypes.getFunctionParameterTypes(functionalInterface, method);
+		for (int i = 0; i < parameters.size(); i++) {
+			TypeNode type = parameters.get(i).getType();
+			if (type != null && !Types.isVar(ctx, type)) {
+				TypeInference.addEqual(parameterTypes.get(i), Types.resolve(ctx, type));
+			}
+		}
 	}
 
 	/**
@@ -144,9 +168,11 @@ final class Lambdas
 		}
 		boolean isVoid = returnType.toClass() == void.class;
 		Node body = node.getBody();
-		bodyCtx = bodyCtx.withJumpTargets(JumpTargets.lambdaBody(getReturnExpectation(returnType)));
+		List<JavaType> returnTypes = new ArrayList<>();
+		bodyCtx = bodyCtx.withJumpTargets(JumpTargets.lambdaBody(getReturnExpectation(returnType), returnTypes));
 		if (body instanceof BlockNode) {
 			bodyCtx.evaluate(body);
+			returnTypes.forEach(type -> TypeInference.addAssignment(type, returnType));
 			return;
 		}
 		Value result = bodyCtx.evaluate(body, getReturnExpectation(returnType));
@@ -157,7 +183,10 @@ final class Lambdas
 		if (result.getKind() != Value.Kind.OBJECT) {
 			throw ctx.error(body, "The lambda must return a value of type '" + returnType.getName() + "'");
 		}
-		Operators.convertForAssignment(bodyCtx, body, result, returnType);
+		if (!TypeInference.isOpenVariable(returnType)) {
+			Operators.convertForAssignment(bodyCtx, body, result, returnType);
+		}
+		TypeInference.addAssignment(result.getDeclaredType(), returnType);
 	}
 
 	private static Expectation getReturnExpectation(JavaType returnType) {
@@ -165,6 +194,8 @@ final class Lambdas
 	}
 
 	private static Object createProxy(Context ctx, LambdaNode node, Class<?> functionalInterface, Method functionalMethod, List<JavaType> parameterTypes, JavaType returnType) {
+		// the body can run in several threads
+		assert ResolutionCache.isClosed(parameterTypes) && ResolutionCache.isClosed(returnType) : "Open type in a lambda";
 		Context captureCtx = ctx;
 		return createProxy(functionalInterface, functionalMethod, "Lambda (" + functionalInterface.getName() + ")",
 			arguments -> invokeBody(captureCtx, node, parameterTypes, returnType, arguments));
@@ -253,7 +284,7 @@ final class Lambdas
 		try {
 			// the expectation types lambdas and method references returned by the body
 			Expectation returnExpectation = getReturnExpectation(returnType);
-			bodyCtx = bodyCtx.withJumpTargets(JumpTargets.lambdaBody(returnExpectation));
+			bodyCtx = bodyCtx.withJumpTargets(JumpTargets.lambdaBody(returnExpectation, null));
 			if (body instanceof BlockNode) {
 				bodyCtx.evaluate(body);
 				result = null;

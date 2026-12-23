@@ -168,7 +168,7 @@ class GenericTypesTest
 	}
 
 	/**
-	 * Type variables of methods are not inferred
+	 * Type variables of methods are unknown here, see {@link TypeInference}
 	 */
 	@Test
 	void testTypeVariablesOfMethods() {

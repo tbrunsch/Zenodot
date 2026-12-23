@@ -20,10 +20,12 @@ import dd.kms.zenodot.v2.java.syntax.nodes.*;
 import dd.kms.zenodot.v2.java.types.GenericTypes;
 import dd.kms.zenodot.v2.java.types.JavaType;
 import dd.kms.zenodot.v2.java.types.JavaTypes;
+import dd.kms.zenodot.v2.java.types.TypeInference;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.function.BiFunction;
@@ -384,8 +386,9 @@ final class JavaHandlers
 	 */
 	private static Value newObject(NewObjectNode node, Context ctx) {
 		JavaType type = Types.resolve(ctx, node.getType());
-		if (type.getTypeArguments().isEmpty()) {
-			// the type arguments of the diamond operator are not inferred
+		if (node.getType().isDiamond()) {
+			type = TypeInference.openTypeArguments(type.toClass());
+		} else if (type.getTypeArguments().isEmpty()) {
 			type = JavaTypes.withUnknownArguments(type.toClass());
 		}
 		return Members.callConstructor(ctx, node, node.getType(), type, node.getArguments());
@@ -560,6 +563,9 @@ final class JavaHandlers
 			elseValue = ctx.evaluateObject(node.getElseExpression(), expectation);
 		}
 		JavaType resultType = getConditionalType(ctx.getEffectiveType(thenValue), ctx.getEffectiveType(elseValue));
+		if (TypeInference.isOpen(thenValue.getDeclaredType()) || TypeInference.isOpen(elseValue.getDeclaredType())) {
+			resultType = TypeInference.join(Arrays.asList(thenValue.getDeclaredType(), elseValue.getDeclaredType()));
+		}
 		Class<?> resultClass = resultType.toClass();
 		if (knownCondition == null) {
 			return Value.indeterminate(resultType);
@@ -1129,6 +1135,9 @@ final class JavaHandlers
 		}
 		if (ctx.isExecution()) {
 			throw new Signals.ReturnSignal(value);
+		}
+		if (value.getKind() == Value.Kind.OBJECT && jumpTargets.returnTypes != null) {
+			jumpTargets.returnTypes.add(value.getDeclaredType());
 		}
 		return Value.VOID;
 	}

@@ -527,6 +527,7 @@ public final class JavaGrammar
 		int start = first.getStart();
 		List<NameNode> nameParts = new ArrayList<>();
 		List<Node> typeArguments = new ArrayList<>();
+		boolean diamond = false;
 		if (PRIMITIVE_TYPES.contains(first.getText()) && !first.is(JavaTokens.IDENTIFIER)) {
 			parser.next();
 			nameParts.add(new NameNode(first.getStart(), first.getEnd(), first.getText()));
@@ -540,6 +541,7 @@ public final class JavaGrammar
 						return null;
 					}
 					typeArguments = arguments;
+					diamond = arguments.isEmpty();
 				}
 				if (!parser.isAt(".")) {
 					break;
@@ -568,7 +570,7 @@ public final class JavaGrammar
 			return new TypeNode(start, start, nameParts, typeArguments, 0);
 		}
 		int dimensions = allowDimensions ? parseDimensions(parser) : 0;
-		return new TypeNode(start, parser.getPosition(), nameParts, typeArguments, dimensions);
+		return new TypeNode(start, parser.getPosition(), nameParts, typeArguments, dimensions, diamond);
 	}
 
 	@Nullable

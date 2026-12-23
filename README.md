@@ -46,7 +46,7 @@ The modules of version 0.5 are still part of the project. The rest of this docum
 
   - Code blocks with local variables, loops, `if`, `switch`, `try`/`catch` and `return` can be executed and completed with a `CodeParser`. They can start with `import` and `import static` declarations. Local variables can be declared with `var`.
   - Code can declare methods, but no classes.
-  - Generic types that follow from the receiver are known, so `channels.get(0).getMean()` and `channels.sort((a, b) -> …)` need no casts for a `List<Channel>`. Type variables of methods are not inferred, e.g. the element type of `Arrays.asList(1, 2)`.
+  - Generic types that follow from the receiver are known, so `channels.get(0).getMean()` and `channels.sort((a, b) -> …)` need no casts for a `List<Channel>`. Type variables of methods are inferred, e.g. the element type of `Arrays.asList(1, 2)`.
   - `switch` supports the classic form, the arrow form and switch expressions with `yield`, but no patterns.
   - The postfix operators `++` and `--`, the conditional operator `? :`, lambdas with code blocks and method references are supported.
   - Access listeners are called before every access of a script and can deny it; constructs can be tagged.

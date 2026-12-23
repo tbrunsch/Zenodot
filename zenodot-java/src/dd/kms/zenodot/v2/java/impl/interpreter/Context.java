@@ -17,6 +17,7 @@ import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
 import dd.kms.zenodot.v2.java.types.JavaType;
 import dd.kms.zenodot.v2.java.types.JavaTypes;
+import dd.kms.zenodot.v2.java.types.TypeInference;
 
 import java.util.*;
 
@@ -179,7 +180,7 @@ final class Context implements EvaluationContext
 		if (object == null || object == Value.INDETERMINATE || declaredType.isPrimitive()) {
 			return declaredType;
 		}
-		return run.cache.getRuntimeType(declaredType, object.getClass());
+		return run.cache.getRuntimeType(TypeInference.getType(declaredType), object.getClass());
 	}
 
 	/**

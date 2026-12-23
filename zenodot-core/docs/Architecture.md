@@ -261,7 +261,8 @@ case.
 Names are classified from left to right as variable, field, type or package (JLS 6.5.2), so `java.util.List.of(1)` is
 the package `java`, the package `java.util`, the type `List` and a static method.
 
-Types are `JavaType`s of the module `zenodot-java-types`. All logic about generics is in its class `GenericTypes`:
+Types are `JavaType`s of the module `zenodot-java-types`. All logic about generics is in its classes `GenericTypes` and
+`TypeInference`. `GenericTypes` handles types that follow from the receiver:
 
 - `getMemberType` replaces the type variables in the type of a member: `E` in `List<E>.get` becomes `Channel` for a
   `List<Channel>`. For an inherited member, `asSuper` first determines the super type that declares it.
@@ -274,6 +275,30 @@ The interpreter calls these methods where a member is accessed (`Members`, `Exec
 `MethodReferences`) and caches the results per call site. Overloads are still selected by classes, as Java does after
 erasure. `Context.checkIsInstanceOfDeclaredType` throws the `ClassCastException` for elements that do not match their
 type argument. A handler that uses the object of a value directly must call it before.
+
+`TypeInference` determines the type variables of generic methods and of the diamond operator (see Concept,
+[Type variables of methods](Concept.md#type-variables-of-methods)):
+
+1. `openCall` returns the parameter types and the result type of a call (`CallTypes`) with an `OpenType` for each type
+   variable. An `OpenType` is a `JavaType` that collects conditions.
+2. `addAssignment` ("this type is assigned to that one") and `addEqual` add conditions.
+3. `getType` returns what is known at the moment, `close` determines the type variables for good.
+
+In the interpreter, `CallInference` manages the types of one call. `Members.evaluateArguments` evaluates the ordinary
+arguments and selects the overload, then `Arguments.completeLambdas` adds the conditions and evaluates the lambdas. The
+result of a call stays open if its expected type is open, i.e. if the call is an argument of another generic call.
+
+- An argument gets its expected type from `getExpectedType`, which contains no conditions of the other arguments.
+  Otherwise, the second argument of `Arrays.asList(1, 2.5)` would be expected to be an `Integer`.
+- Open types change, so they must not be cache keys and must not be used in the body of a lambda during the execution,
+  which can run in several threads. `getType` replaces them before. Assertions in `ResolutionCache` and `Lambdas` check
+  this in the tests.
+- Only calls and lambdas add conditions. A construct with several results (conditional, switch expression) does not touch
+  its expected type; it returns `TypeInference.join` of the types of its results, an open type that is at least each of
+  them. `return` statements collect their types for the lambda.
+- Under static typing, `CallInference` caches the inferred types per call together with the argument types. If an argument
+  has another type in a later execution, e.g. because of the handler of an extension, the types are inferred again. With
+  runtime types, they are inferred on each execution: results of lambdas can have other types each time.
 
 A `var` declaration (recognized by `Types.isVar`) evaluates its initializer without an expectation and declares the
 variable with the declared type of the resulting value.

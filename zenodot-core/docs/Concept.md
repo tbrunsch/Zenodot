@@ -354,8 +354,8 @@ Decided on 2026-12-22.
 
 - Static, dynamic and mixed typing remain settings for expressions.
 - Code has static typing, or dynamic typing if it is selected; with mixed typing in the settings, code has static
-  typing. Dynamic typing for code will be dropped if static typing with generics can handle typical scripts (decided on
-  2026-12-23). Reasons: scripts are written as Java, which has static typing. Mixed typing rejected valid code, e.g. an
+  typing. Dynamic typing for code will be dropped (decided on 2026-12-23, see [Backlog](Backlog.md)), because static typing
+  with generics can handle typical scripts. Reasons: scripts are written as Java, which has static typing. Mixed typing rejected valid code, e.g. an
   `x[5]` on a too short array inside a `try`, and with a runtime type another overload than in Java can be selected:
   `String.valueOf((Object) chars)`. Expressions keep all modes, because they are used to inspect objects.
 - Under dynamic and mixed typing, members and overloads are resolved again on each execution and cached per call site
@@ -383,10 +383,8 @@ is `Channel` for this receiver, so `getMean()` is found without a cast.
   loop, `var`, and the parameters of lambdas and method references (`channels.sort((a, b) -> …)`). This applies to all
   evaluation modes. With runtime types, the type arguments still come from the declared type: an `ArrayList` declared
   as `List<Channel>` is an `ArrayList<Channel>`.
-- **What is not known**: type variables of methods are not inferred. In `stream.map(c -> c.getName())`, the `R` of the
-  resulting `Stream<R>` is unknown, and so is the element type of `Arrays.asList(1, 2)`. They will be inferred in
-  stage 2, see below. The type arguments of `new ArrayList<>()`, of `this` and of variables that the host passes
-  with a `Class` are unknown, too.
+- **What is not known**: the type arguments of `this` and of variables that the host passes with a `Class`, and those of
+  raw types like `new ArrayList()`.
 - **Unknown types** are treated like their bound, usually `Object`. As before, such a value can be assigned to a more
   specific type; the type is checked at runtime: `Channel c = unknownList.get(0);`.
 - **Wrong classes are errors, wrong type arguments are not**: `Integer i = names.get(0);` is an error for a
@@ -405,18 +403,35 @@ is `Channel` for this receiver, so `getMean()` is found without a cast.
   declared in scripts would not be possible. It also treats the parameters of lambdas for `? super` types as `Object`. A
   test compares both for the results that should be the same.
 
-**Stage 2** (decided on 2026-12-23, not implemented yet): the type variables of a method are inferred in a fixed order:
+#### Type variables of methods
 
-1. from the expected type: in `l.sort(Comparator.comparing(c -> c.getMean()))`, `sort` expects a comparator for channels,
-   so `c` is a `Channel`;
-2. from the ordinary arguments: `Arrays.asList("a")` is a `List<String>`;
-3. from the results of lambdas and method references, from left to right: `map(c -> c.getName())` gives a
-   `Stream<String>`.
+Decided and implemented on 2026-12-23 (stage 2). Zenodot infers the type variables of generic methods and the type
+arguments of the diamond operator. This replaces an earlier decision to use the sources below in a fixed order.
 
-Java solves all conditions of a call together, which is not planned. If a type variable stays unclear or the conditions
-contradict each other, it is unknown, as in stage 1. An unknown type is better than a wrong one, which would reject valid
-code: `Arrays.asList(1, 2.5)` must not be a `List<Integer>`. The results are to be compared with those of `javac`. The
-details, e.g. arguments of different types, are to be designed first.
+Example: `channels.stream().map(c -> c.getName())` calls `<R> Stream<R> map(Function<? super T, ? extends R>)`. The
+lambda returns a `String`, so `R` is at least a `String`, and the result is a `Stream<String>`.
+
+- **Conditions**: for each call, a type variable is open at first. Everything that is known about the call adds
+  conditions: the variable is *exactly* a type, *at least* a type or *at most* a type. They are considered in this order.
+- **Sources**: the expected type, the arguments, the declared types of lambda parameters, method references that name a
+  single method (`Channel::getName` is about a `Channel`), and the results of lambdas and method references. Lambdas
+  whose parameter types are known are evaluated first.
+- **Nested calls** leave their type variables open until the outer call is resolved. In
+  `groupingBy(Channel::getName, mapping(c -> c.getMean(), toList()))`, the element type of the list only follows from the
+  lambda.
+- **Different types** have their common superclass as type, otherwise the only interface they have in common:
+  `Arrays.asList(1, 2.5)` is a `List<Number>`. If there are several common interfaces, the type is unknown. Type
+  arguments that differ become `?`.
+- **Unknown is no error**: without conditions, or if they contradict each other, the type variable is unknown. An
+  unknown type is better than a wrong one, which would reject valid code.
+- **All modes** infer from declared types, not from runtime types.
+- **Overloads** are selected by classes, as before. If a generic call is an argument of an overloaded method, it uses an
+  expected type only if exactly one overload fits. Overloads with another number of parameters do not matter.
+- **A cast** says nothing about type variables, as in Java.
+- **Result types in the API** are still classes, e.g. `CompiledExpression.getResultType()`.
+
+Differences to Java: Java also keeps all common interfaces of different types and rejects contradictions. Explicit type
+arguments and generic methods in scripts are not supported (see [Backlog](Backlog.md)).
 
 ### Completion
 

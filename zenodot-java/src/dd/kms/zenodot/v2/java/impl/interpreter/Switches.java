@@ -13,6 +13,7 @@ import dd.kms.zenodot.v2.java.common.GeneralizedField;
 import dd.kms.zenodot.v2.java.syntax.nodes.*;
 import dd.kms.zenodot.v2.java.types.JavaType;
 import dd.kms.zenodot.v2.java.types.JavaTypes;
+import dd.kms.zenodot.v2.java.types.TypeInference;
 
 import java.lang.reflect.Field;
 import java.util.*;
@@ -144,9 +145,10 @@ final class Switches
 			checkCoversAllValues(node, ctx, selector, labelKeys);
 		}
 		JavaType resultType = getResultType(node, ctx, results);
-		if (!ctx.isLenient()) {
+		List<Object> resultTypeKey = getResultTypeKey(node, ctx);
+		if (!ctx.isLenient() && ResolutionCache.isClosed(resultTypeKey)) {
 			// for the execution, see getResultTypeForExecution; a lenient analysis may not know all types
-			ctx.run.cache.put(node, getResultTypeKey(node, ctx), Optional.of(resultType));
+			ctx.run.cache.put(node, resultTypeKey, Optional.of(resultType));
 		}
 		return Value.indeterminate(resultType);
 	}
@@ -198,15 +200,25 @@ final class Switches
 	/**
 	 * Returns the type of a switch expression (JLS 15.28.1): in an assignment or invocation context the target type if
 	 * all results can be assigned to it, otherwise the type of the results like for the conditional operator. A cast
-	 * is no target for a switch expression (see {@link Expectation}).
+	 * is no target for a switch expression (see {@link Expectation}).<br>
+	 * There can be several expected types, e.g. an array type and its component type for a variadic parameter. Then the
+	 * target type is the only one that all results can be assigned to.
 	 */
 	private static JavaType getResultType(SwitchNode node, Context ctx, Results results) {
 		if (results.values.isEmpty()) {
 			throw ctx.error(node, "The switch expression does not have any result expressions");
 		}
 		List<JavaType> expectedTypes = results.expectation.getExpectedTypes();
-		if (results.expectation.getKind() == Expectation.Kind.ASSIGNMENT_OR_INVOCATION && expectedTypes != null && expectedTypes.size() == 1 && expectedTypes.get(0).toClass() != void.class && canAssignAll(ctx, results, expectedTypes.get(0))) {
-			return expectedTypes.get(0);
+		if (results.expectation.getKind() == Expectation.Kind.ASSIGNMENT_OR_INVOCATION && expectedTypes != null) {
+			if (expectedTypes.stream().anyMatch(TypeInference::isOpen)) {
+				return TypeInference.join(results.values.stream().map(Value::getDeclaredType).collect(Collectors.toList()));
+			}
+			List<JavaType> targetTypes = expectedTypes.stream()
+				.filter(type -> type.toClass() != void.class && canAssignAll(ctx, results, type))
+				.collect(Collectors.toList());
+			if (targetTypes.size() == 1) {
+				return targetTypes.get(0);
+			}
 		}
 		JavaType resultType = JavaTypes.NULL_TYPE;
 		for (int i = 0; i < results.values.size(); i++) {
@@ -330,7 +342,11 @@ final class Switches
 	 */
 	@Nullable
 	private static JavaType getResultTypeForExecution(SwitchNode node, Context ctx) {
-		Optional<JavaType> resultType = ctx.run.cache.get(node, getResultTypeKey(node, ctx), () -> Optional.ofNullable(determineResultType(node, ctx)));
+		List<Object> resultTypeKey = getResultTypeKey(node, ctx);
+		if (!ResolutionCache.isClosed(resultTypeKey)) {
+			return determineResultType(node, ctx);
+		}
+		Optional<JavaType> resultType = ctx.run.cache.get(node, resultTypeKey, () -> Optional.ofNullable(determineResultType(node, ctx)));
 		return resultType.orElse(null);
 	}
 
