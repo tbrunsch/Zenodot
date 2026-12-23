@@ -103,7 +103,7 @@ the label of a `case` with `NO_LAMBDA`, so that in `case 1 + B -> 10;` the `->` 
 
 | Package | Content |
 |---|---|
-| `api` | Public API: `Parsers`, `ExpressionParser`, `CompiledExpression`, settings, results, and the extension API (`ZenodotExtension`, `ResolverBuilder`, `NodeHandler`, `EvaluationContext`, `CompletionProvider`), and `PackageRef` and `JavaConstructs` for the constructs of Java scripts. |
+| `api` | Public API: `Parsers`, `ExpressionParser` and `CodeParser` with their common base class `JavaParser`, `CompiledExpression`, settings, results, and the extension API (`ZenodotExtension`, `ResolverBuilder`, `NodeHandler`, `EvaluationContext`, `CompletionProvider`), and `PackageRef` and `JavaConstructs` for the constructs of Java scripts. |
 | `syntax` | `JavaGrammar` (binding powers, all parselets), `Declarations` (methods, modifiers, unsupported declarations), `JavaTokens`, `JavaLiterals`, and the Java node classes in `syntax.nodes`. |
 | `impl.interpreter` | The run step: `Interpreter`, `Context`, `Policy`, `JavaHandlers`, `Completions`, `Members`, `Executables`, `Operators`, `Types`, `Lambdas`, `MethodReferences`, `ScriptMethods`, `ImportDeclarations`, `ResolverConfiguration`. |
 | `impl.*`, `common` | Ported from Zenodot 1: class lookup, overload resolution, match ratings, reflection utilities, code completion classes. |
@@ -133,13 +133,16 @@ what the handlers compute:
 |---|---|---|---|
 | Analysis, static typing | yes | no | no |
 | Analysis, mixed typing | yes | no | yes |
-| Analysis for compiling under dynamic typing (lenient) | yes | no | yes |
+| Analysis for `compile` and `getConstructs` under dynamic typing (lenient) | yes | no | yes |
 | Execution, static typing | yes | yes | no |
 | Execution, mixed and dynamic typing | yes | yes | yes |
 | Completion | like analysis; under dynamic typing like execution | | |
 | Analysis of parts that may not run: loop and catch bodies, branches not taken, lambda bodies, methods | no | no | no |
 
-"Evaluate values" means side-effect-free values: literals, variables, instance fields, array elements. Method calls and
+Mixed typing only exists for expressions: for code, `Interpreter.getEvaluationMode` replaces it by static typing.
+
+"Evaluate values" means side-effect-free values: literals, variables, instance fields, array elements. `new int[n]` is
+not evaluated in an analysis, because the script chooses the size. Method calls and
 assignments are side effects. Static fields are only read in runs with side effects, because reading one may
 initialize its class (see [Constructs, tags and access listeners](#constructs-tags-and-access-listeners)). A value that is not computed is `Value.INDETERMINATE`; its declared type is still known.
 
@@ -147,13 +150,16 @@ initialize its class (see [Constructs, tags and access listeners](#constructs-ta
 error at the end of the text prevents the side effects at its beginning. Under dynamic typing, a text without syntax
 errors is executed directly, as in Zenodot 1.
 
+Parser and handlers are recursive. `Interpreter` turns a `StackOverflowError` of a deeply nested text into an error of
+that text.
+
 The `ResolutionCache` keeps results per node and key, e.g. the overloads that match the classes of the arguments. The
 key contains everything the result depends on, so that the analysis and the execution of an evaluated text share one
 cache, and so do the analysis and all executions of a compiled text.
 
 ```mermaid
 sequenceDiagram
-    participant API as ExpressionParser
+    participant API as JavaParser
     participant I as Interpreter
     participant P as Parser
     participant C as Context + handlers
@@ -272,7 +278,9 @@ of the method whose argument is being typed).
 ### Constructs, tags and access listeners
 
 In analysis runs, the `Context` records every use of a construct (packages, classes, fields, methods, constructors,
-node classes of extensions) with its source range and tags; `getConstructs()` returns them. Before each access in a
+node classes of extensions) with its source range and tags; `getConstructs()` returns them in a `ConstructReport`,
+together with the errors that may have hidden further uses. A lenient analysis also notes when it leaves something to
+the runtime (`Context.unresolvableUntilRuntime`), which makes the report incomplete, too. Before each access in a
 run with side effects (field read or write, call of a method or constructor, also through a method reference), it
 calls the access listeners, tagged construct or not; a listener may block the access by throwing an exception. The
 direct tags of a construct are looked up once per run (`RunState.tagsByConstruct`), because the lookup for a method

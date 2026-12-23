@@ -351,11 +351,18 @@ Decided on 2026-12-22.
 
 ### Typing
 
-- Static, dynamic and mixed typing remain settings.
+- Static, dynamic and mixed typing remain settings for expressions.
+- Code has static typing, or dynamic typing if it is selected; with mixed typing in the settings, code has static
+  typing. Dynamic typing for code will be dropped if static typing with generics can handle typical scripts (decided on
+  2026-12-23). Reasons: scripts are written as Java, which has static typing. Mixed typing rejected valid code, e.g. an
+  `x[5]` on a too short array inside a `try`, and with a runtime type another overload than in Java can be selected:
+  `String.valueOf((Object) chars)`. Expressions keep all modes, because they are used to inspect objects.
 - Under dynamic and mixed typing, members and overloads are resolved again on each execution and cached per call site
   and runtime class. A missing member inside a loop is a runtime error of that iteration.
-- Completion inside a body that has not run yet (loop or lambda body) uses declared types. Elsewhere mixed typing works
-  as today: side-effect-free prefixes are evaluated, except static fields (see
+- A cast or an assignment that is possible for the declared type, but fails for the value, is a `ClassCastException`
+  that a script can catch, in every mode. `null` for a primitive type is a `NullPointerException`, as in Java.
+- Completion inside a body that has not run yet (loop or lambda body) uses declared types. In expressions, mixed typing
+  works as today: side-effect-free prefixes are evaluated, except static fields (see
   [Accesses and tags](#accesses-and-tags)).
 - A compiled expression or code block is the syntax tree plus its resolution caches. The analysis of an evaluated text
   shares its resolution cache with the execution that follows, like a compiled text (decided on 2026-12-22).
@@ -406,6 +413,10 @@ of constructs (warn, ask for permission, block). Zenodot only delivers the infor
 - **Constructs**: packages, classes, fields, methods, constructors, and node kinds of extensions.
 - **Report after analysis**: `getConstructs()` lists every use, tagged or not, with its tags, including classes and
   packages, but not primitive types (`int` is nothing an allow list should have to name). A host can check a script against an allow list before it runs.
+  The `ConstructReport` also contains the errors and says whether it is complete (decided on 2026-12-23): without that,
+  a host would accept a script whose uses are missing because of an error or because dynamic typing resolves them later.
+- **Allow list**: a tag, e.g. "allowed", not a set of constructs. Overriding methods inherit the tag, so it also covers
+  the method of the runtime class (decided on 2026-12-23).
 - **Access listeners**: called before every access in a run with side effects, tagged or not: field reads and
   writes, calls of methods and constructors (also through method references), and nodes of extensions. Class and
   package references only appear in the report: naming a class has no effect at runtime. A listener that cares only
@@ -509,9 +520,15 @@ Grammar g = Grammar.builder()
 
 ## Public API
 
-Settings are created with a builder (typing mode, imports, variables, `this`, extensions). The resulting parser object
-offers `evaluate(text)`, `complete(text, caret)`, `compile(text)` and, for code blocks, `execute(text)`. The API may be
+Settings are created with a builder (typing mode, imports, tags, access listeners, extensions). An `ExpressionParser`
+evaluates expressions, a `CodeParser` code blocks. Both have the same methods, inherited from `JavaParser`:
+`evaluate`, `compile`, `getCompletions`, `getExecutableArgumentInfo` and `getConstructs`, each with or without a value
+for `this`. Methods for a text whose `this` is only known by its class end with `ForType`, e.g. `compileForType`; as
+overloads, they would be chosen by mistake if the value is a `Class` or `null` (decided on 2026-12-23). The API may be
 changed wherever this makes it better; compatibility with the old API is not required.
+
+A text that is nested too deeply is a `SyntaxException` if parsing or analysis fails, and an `EvaluationException` if
+only the execution does. A failed array creation, including an `OutOfMemoryError`, is an exception of the script.
 
 Exceptions (decided on 2026-12-22): the API throws one of three checked exceptions with the common parent
 `ParseException` (text, position, message, cause), so that callers and tests can tell the kinds apart:

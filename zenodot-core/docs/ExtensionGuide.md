@@ -53,33 +53,45 @@ extensions), so that a listener can react to groups of constructs.
 A listener that warns about, asks for or blocks certain tags ignores all other accesses:
 
 ```java
-.extension((grammar, resolver) -> resolver
+ParserSettings settings = ParserSettingsBuilder.create()
 	.tag(deleteAllMethod, "write access")
 	.tagRelation("write access", "dangerous")
 	.accessListener(access -> {
 		if (access.getTags(true).contains("dangerous")) {
 			throw new SecurityException("Access to " + access.getConstruct() + " denied");
 		}
-	}))
+	})
+	.build();
 ```
 
-A listener that blocks everything not on a list allows only what the host chose (default-deny):
+Extensions register tags and listeners with the methods of the same names of `ResolverBuilder`.
+
+An allow list is a tag, too. The listener blocks everything that does not have it (default-deny):
 
 ```java
-Set<Object> allowedConstructs = ImmutableSet.of(TestClass.class.getDeclaredMethod("count"));
-...
-.accessListener(access -> {
-	if (!allowedConstructs.contains(access.getConstruct())) {
-		throw new SecurityException(access.getConstruct() + " is not allowed");
-	}
-})
+ParserSettings settings = ParserSettingsBuilder.create()
+	.tag(List.class.getMethod("size"), "allowed")
+	.accessListener(access -> {
+		if (!access.getTags(true).contains("allowed")) {
+			throw new SecurityException(access.getConstruct() + " is not allowed");
+		}
+	})
+	.build();
 ```
 
-- `parser.getConstructs(text, code, thisValue)` and `compiledExpression.getConstructs()` list every use of a construct
-  in a text, tagged or not, with its source range and tags, e.g. to underline tagged ones while the user types or to
-  check a script against an allow list before it runs. Nothing is executed. The list also contains classes and
-  packages (`String` in `String.valueOf(n)`, but not primitive types); the listener only gets members and node classes,
-  because naming a class has no effect at runtime.
+Do not compare `access.getConstruct()` with a set of methods instead: under dynamic typing (and mixed typing in
+expressions), `list.size()` calls the method of the runtime class, e.g. `ArrayList.size()`, which is not equal to
+`List.size()`. Overriding methods inherit the tag.
+
+- `parser.getConstructs(text, thisValue)` and `compiledExpression.getConstructs()` return a `ConstructReport`. Its uses
+  are all constructs in the text, tagged or not, with source range and tags, e.g. to underline tagged ones while the
+  user types or to check a script against an allow list before it runs. Nothing is executed. The report also contains
+  classes and packages (`String` in `String.valueOf(n)`, but not primitive types); the listener only gets members and
+  node classes, because naming a class has no effect at runtime.
+- `report.isComplete()` is false if the text has errors (`getErrors()`) or if dynamic typing resolves a member only at
+  runtime. Uses may be missing then, so a host that checks scripts in advance must reject them. Under mixed and dynamic
+  typing, the execution may also select another overload than the report shows. The listener sees every access as it
+  happens; the report is an additional check, no replacement.
 - A blocked access fails the evaluation with an `EvaluationException` whose cause is the listener's exception. The
   script cannot catch it.
 - Results carry the directly assigned tags. `parser.getTags().getEffectiveTags(tags)` and `access.getTags(true)` add
@@ -353,7 +365,7 @@ listener's exception.
 
 No extension is needed for this:
 
-- Result: `parser.execute(code, thisValue)` returns the value of the `return` statement that ends the script, or
+- Result: `codeParser.evaluate(code, thisValue)` returns the value of the `return` statement that ends the script, or
   `null`.
 - Output: pass an object the script writes to, e.g. a `StringBuilder` or a `PrintWriter`, as a variable
   (`Variables.create().createVariable("out", writer, true)`, passed with
@@ -375,4 +387,4 @@ No extension is needed for this:
   e.g. which hierarchy node is referenced, call `ctx.beforeAccess(...)` with them. Member accesses through
   `ctx.accessMember(...)` are reported anyway.
 - Test an extension in all three evaluation modes (`@EnumSource(EvaluationMode.class)`), for evaluation, errors and
-  completion.
+  completion. Mixed typing only applies to expressions.

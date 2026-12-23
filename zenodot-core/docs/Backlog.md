@@ -9,6 +9,16 @@ Script, Java 8, Java > 8, Extras, Tags, Agents, Docs.
 
 All items are implemented.
 
+## Next: generics
+
+Decided on 2026-12-23: generics come before the documentation, because static typing rejects much valid Java without
+them. Order: generics, then the decision about dynamic typing for code, then the introduction.
+
+| Item | Theme | Note |
+|---|---|---|
+| Generics in the type model | Java 8 | Stage 1: types from the receiver, e.g. the result of `List<Channel>.get` and the lambda parameters of `List<Channel>.sort`. Stage 2, types from lambda results as in `map(c -> c.getName())`, is decided after stage 1. All logic goes into a utility class of its own. |
+| Drop dynamic typing for code | Script | Only if static typing with generics handles typical agent scripts. Expressions keep all modes. |
+
 ## P2: documentation and samples
 
 | Item | Theme | Note |
@@ -35,6 +45,9 @@ All items are implemented.
 
 | Item | Theme | Note |
 |---|---|---|
+| Memory limit | Security | Nothing limits the memory a script allocates, e.g. by a growing list. An `OutOfMemoryError` of an array creation is an exception of the script, but other threads of the host may run out of memory at the same time. |
+| Cache the method lookup | Extras | About half of the time of a method call is spent in `Members.getMethods` (sampled on 2026-12-23, see Findings). |
+| Two classes `EvaluationException` | Docs | `zenodot-core` has an unchecked one for DSLs, `zenodot-java` a checked one. Both layers also have their own code for calling the access listeners. Decide with the introduction to the core. |
 | Watchdog for blocking calls | Security | The execution limits are only checked between steps, so the timeout does not stop a Java method that blocks or runs long. A watchdog thread could interrupt the thread at the deadline. Only if a host needs it; until then the host interrupts the thread itself. |
 | `synchronized` | Java 8 | Small: run the body in a Java `synchronized` block. |
 | `assert` | Java 8 | Small, plus a setting (Java's default is off). |
@@ -48,13 +61,12 @@ All items are implemented.
 | Local and anonymous classes | Script | Needs types declared in the script (type model) and, for classes that are not interfaces, bytecode generation. |
 | Full compilation units (class declarations) | Script | Same as above. |
 | Generic methods in scripts | Java 8 | `<T> T first(List<T> list)` is an error that says to use concrete types or `Object`. Type parameters could be erased to their bounds; without generics in the type model, the result would then be an `Object`. |
-| Generics in the type model | Java 8 | The type interface leaves room for it. |
 | Constant variables | Java 8 | `final int x = 5; byte b = x;` is rejected; Java accepts it because `x` is a constant variable (JLS 4.12.4). Narrowing currently considers only literals and operators on them. |
 | Default methods of lambdas | Java 8 | A lambda implements only the functional method (plus `toString`, `hashCode`, `equals`). |
 | Extension methods | Extras | The host registers static methods, e.g. `ChannelUtils.mean(Channel)`, so that `channel.mean()` works. Lets a host offer a small, curated API. Fits `GeneralizedExecutable`; what is left to do is in Findings, [Implementation](Findings.md#implementation-2026-12), "Generalized executables". To decide: lookup rules (does a method of the class hide it?) and which parameter index string literal completions use. |
 | `??`, string interpolation, named arguments | Extras | Optional modules. |
 | Variables of an unknown type | Agents | `Foo s = …;` with an unknown `Foo` declares no variable, so every later use of `s` adds a follow-up error to `ParseException.getErrors()`. Avoiding them needs an "unknown" type that suppresses errors in all expressions using it. A failed initializer of a known type is already handled; one of a `var` declaration declares no variable. |
-| `var` in compiled code under dynamic typing | Java > 8 | `compileCode("var x = source.m(); return x;", …)` fails with "Cannot resolve symbol 'x'" if `m` exists only in the runtime class of `source`; `Object x = source.m();` works, and so does `execute`, which skips the analysis (verified on 2026-12-22). The lenient analysis of `compile` cannot type the initializer and declares no variable. It could declare `x` with a type that is resolved at runtime. |
+| `var` in compiled code under dynamic typing | Java > 8 | `CodeParser.compile("var x = source.m(); return x;", …)` fails with "Cannot resolve symbol 'x'" if `m` exists only in the runtime class of `source`; `Object x = source.m();` works, and so does `evaluate`, which skips the analysis (verified on 2026-12-22). The lenient analysis of `compile` cannot type the initializer and declares no variable. It could declare `x` with a type that is resolved at runtime. Obsolete if dynamic typing for code is dropped. |
 | Suggestions in errors | Agents | Expected tokens and "did you mean …"; could reuse the completion providers. |
 | Completion without side effects | Security | Under dynamic typing, completion executes the code up to the caret. |
 | `instanceof` completion after a name in code | Java 8 | In code, `names inst` is parsed as the declaration `names inst;`, so `instanceof` is not suggested. In expressions it is. |

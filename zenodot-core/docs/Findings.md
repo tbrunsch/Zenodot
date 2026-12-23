@@ -185,7 +185,7 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     thread share that budget, so nested lambdas cannot multiply the limits.
   - Read from the code, not tested: a lambda from a finished run that a new script calls gets its own budget per
     call, not the budget of the new run. Method references evaluate no nodes, so they take no steps.
-  - `ExpressionParser.getConstructs` cannot throw a checked exception, so it throws `ExecutionAbortedError`.
+  - `JavaParser.getConstructs` cannot throw a checked exception, so it throws `ExecutionAbortedError`.
 - Accesses and tags (2026-12-22), see Concept, [Accesses and tags](Concept.md#accesses-and-tags):
   - Analysis runs read field values (policy evaluate values) but call no access listener, so reading a static field
     there initialized its class without a check. Found when the first version of `ClassInitializationTest` failed for
@@ -372,5 +372,29 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
       before the access listeners are called.
     - The parameter index of string literal completions is shifted: a provider registered for parameter 0 of the static
       method (the receiver) was called for the first argument of the call.
-- Test counts of the last full run: `zenodot-core` 24, `zenodot-java` 4, `zenodot-java-tests` 23,014 (4 skipped as in
+- API review (2026-12-23), see Concept, [Public API](Concept.md#public-api) and [Typing](Concept.md#typing). Found with
+  small programs against the API; the errors are fixed except for the one marked as open:
+  - An allow list that compares constructs with `List.size()` worked under static typing, but denied `names.size()` under
+    mixed and dynamic typing, because the construct was `ArrayList.size()`.
+  - `getConstructs` left out uses silently if the text had errors or a member was only known at runtime.
+  - A failed cast could only be caught by the script under static typing. `int i = none();` with a `null` result gave
+    `null` in all modes.
+  - 2,000 nested parentheses or a sum of 2,000 terms threw a `StackOverflowError` at the host, `new int[2000000000]` an
+    `OutOfMemoryError`, also from an analysis.
+  - The lookahead for lambda parameters read up to the matching parenthesis, so nested parentheses took quadratic
+    time: a test with 100,000 did not finish within ten minutes. It now stops at the next opening parenthesis, which
+    lambda parameters cannot contain, and the same text is rejected within milliseconds.
+  - Positions in error messages were formatted for the locale (`1,290`).
+  - 16 valid Java scripts in the style of agents: static typing ran 7 correctly and rejected 9, all because generics are
+    not supported. Mixed typing ran 5 and rejected 10, dynamic typing ran 12 and rejected 3. Both gave one wrong result
+    (`String.valueOf((Object) chars)`).
+  - Speed (Java 17, one machine): evaluating `1` takes 1.3 µs, a short script 133 µs, compiled 26 µs. A loop iteration
+    takes 0.4 µs, with a call of `Math.abs` 5.5 µs. About half of the samples were in `Members.getMethods`.
+  - Still open: Java throws an `ArrayStoreException` for `Object[] a = new String[1]; a[0] = 1;`. Static typing throws an
+    `IllegalArgumentException`, which a script can catch. Dynamic typing reports a `SemanticException`, which it cannot
+    catch (verified).
+  - Each fix was reverted in a copy; the tests `AccessListenerTest`, `CodeExecutionTest`, `ConstructReportTest`,
+    `ErrorReportingTest` and `VariablesTest` failed each time. The test of the tag-based
+    allow list guards no fix, because tags worked before.
+- Test counts of the last full run: `zenodot-core` 24, `zenodot-java` 4, `zenodot-java-tests` 23,037 (4 skipped as in
   the old suite), `custom-hierarchy-v2-tests` 67, `directory-completions-v2-tests` 196.
