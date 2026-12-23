@@ -125,7 +125,7 @@ final class Members
 		if (!isStatic) {
 			ctx.checkIsInstanceOfDeclaredType(node, target);
 		}
-		Object targetObject = isStatic ? null : target.getObject();
+		Object targetObject = isStatic ? null : target.getObjectOrIndeterminate();
 		Value.Setter setter = Modifier.isFinal(field.getModifiers()) ? null : createFieldSetter(ctx, node, field, targetObject);
 		if (!ctx.isEvaluateValues() || targetObject == Value.INDETERMINATE || ctx.isWriteOnly()) {
 			return Value.of(Value.INDETERMINATE, fieldType, setter);
@@ -222,7 +222,7 @@ final class Members
 			throw ctx.error(nameNode, exists ? "Method '" + name + "' is not visible" : "Unknown method '" + name + "'");
 		}
 		ctx.checkIsInstanceOfDeclaredType(nameNode, target);
-		Object callerObject = staticOnly ? null : target.getObject();
+		Object callerObject = staticOnly ? null : target.getObjectOrIndeterminate();
 		return callMethod(ctx, callNode, nameNode, getTargetType(ctx, target), methods, callerObject, argumentNodes);
 	}
 
@@ -233,10 +233,10 @@ final class Members
 		ctx.recordConstruct(nameNode, ARRAY_CLONE, AccessKind.CALL);
 		ctx.checkIsInstanceOfDeclaredType(nameNode, target);
 		JavaType arrayType = getTargetType(ctx, target);
-		Object array = target.getObject();
-		if (!ctx.isExecuteSideEffects() || array == Value.INDETERMINATE) {
+		if (!ctx.isExecuteSideEffects() || target.isIndeterminate()) {
 			return Value.indeterminate(arrayType);
 		}
+		Object array = target.getObject();
 		if (array == null) {
 			throw nullTarget(ctx, nameNode, "method '" + nameNode.getName() + "'");
 		}
@@ -402,7 +402,7 @@ final class Members
 				throw ctx.unresolvableUntilRuntime();
 			}
 			values.add(value);
-			previousObjects.add(value.getObject());
+			previousObjects.add(value.getObjectOrIndeterminate());
 			argumentTypes[i] = argumentType;
 			addConditionIfUnambiguous(inference, candidates, argIndex, argumentNodes.size(), value);
 		}

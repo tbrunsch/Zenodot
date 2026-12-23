@@ -59,7 +59,7 @@ final class Constants
 			return null;
 		}
 		try {
-			Object value = ctx.withPolicy(Policy.CONSTANTS).evaluateObject(node).getObject();
+			Object value = ctx.withPolicy(Policy.CONSTANTS).evaluateObject(node).getObjectOrIndeterminate();
 			// e.g. 1 / 0 is no constant
 			return value == Value.INDETERMINATE ? null : value;
 		} catch (NodeException e) {

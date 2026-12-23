@@ -181,7 +181,7 @@ final class JavaHandlers
 		if (thisValue.getDeclaredClass() == null) {
 			return null;
 		}
-		return thisValue.getObject() == null ? Value.ofType(thisValue.getDeclaredType()) : thisValue;
+		return thisValue.getObjectOrIndeterminate() == null ? Value.ofType(thisValue.getDeclaredType()) : thisValue;
 	}
 
 	private static Value evaluateQualifier(Context ctx, Node node) {
@@ -291,8 +291,8 @@ final class JavaHandlers
 		ctx.checkIsInstanceOfDeclaredType(node.getArray(), array);
 		Value index = evaluateIntExpression(ctx, node.getIndex());
 		Class<?> componentType = ctx.getEffectiveType(array).toClass().getComponentType();
-		Object arrayObject = array.getObject();
-		Object indexObject = index.getObject();
+		Object arrayObject = array.getObjectOrIndeterminate();
+		Object indexObject = index.getObjectOrIndeterminate();
 		boolean executeSideEffects = ctx.isExecuteSideEffects();
 		Value.Setter setter = value -> {
 			if (executeSideEffects && value != Value.INDETERMINATE && arrayObject != Value.INDETERMINATE && indexObject != Value.INDETERMINATE) {
@@ -367,7 +367,7 @@ final class JavaHandlers
 		}
 		List<Object> dimensionObjects = new ArrayList<>();
 		for (Node dimensionExpression : dimensionExpressions) {
-			dimensionObjects.add(evaluateIntExpression(ctx, dimensionExpression).getObject());
+			dimensionObjects.add(evaluateIntExpression(ctx, dimensionExpression).getObjectOrIndeterminate());
 		}
 		if (dimensionObjects.contains(Value.INDETERMINATE) || !ctx.isExecuteSideEffects()) {
 			// an analysis must not allocate memory of a size the script chooses
@@ -395,7 +395,7 @@ final class JavaHandlers
 			Value element = ctx.evaluateObject(elementNode, Expectation.of(componentType));
 			Value converted = Operators.convertForAssignment(ctx, elementNode, element, componentType);
 			known &= !converted.isIndeterminate();
-			elements.add(converted.getObject());
+			elements.add(converted.getObjectOrIndeterminate());
 		}
 		if (!known) {
 			return Value.indeterminate(arrayType);
@@ -512,7 +512,7 @@ final class JavaHandlers
 		if (!ctx.isEvaluateValues()) {
 			return null;
 		}
-		Object object = condition.getObject();
+		Object object = condition.getObjectOrIndeterminate();
 		if (object == null) {
 			if (ctx.isExecution()) {
 				throw new Signals.ScriptException(node, new NullPointerException("Condition is null"));
@@ -561,10 +561,10 @@ final class JavaHandlers
 	 * {@code null} is an error, e.g. in {@code Integer i = b ? map.get("a") : 0;}, whose type is {@code int}.
 	 */
 	static Value convertResult(Context ctx, Node node, Value result, JavaType type) {
-		Object object = result.getObject();
-		if (object == Value.INDETERMINATE) {
+		if (result.isIndeterminate()) {
 			return Value.indeterminate(type);
 		}
+		Object object = result.getObject();
 		Class<?> clazz = type.toClass();
 		if (clazz == null || !Primitives.unwrap(clazz).isPrimitive()) {
 			return Value.of(object, type);
@@ -712,7 +712,7 @@ final class JavaHandlers
 		Value one = Value.of(1, JavaTypes.of(int.class));
 		Value result = Operators.binary(ctx, node, operator.equals("++") ? "+" : "-", operand, one);
 		Value newValue = Operators.castBack(ctx, node, result, operand.getDeclaredType());
-		assign(ctx, node, setter, newValue.getObject());
+		assign(ctx, node, setter, newValue.getObjectOrIndeterminate());
 		return node.isPostfix() ? operand.withoutSetter() : newValue.withoutSetter();
 	}
 
@@ -778,7 +778,7 @@ final class JavaHandlers
 			Operators.checkCompoundAssignment(ctx, node, operator, left, result);
 			newValue = Operators.castBack(ctx, node, result, left.getDeclaredType());
 		}
-		assign(ctx, node, setter, newValue.getObject());
+		assign(ctx, node, setter, newValue.getObjectOrIndeterminate());
 		return newValue.withoutSetter();
 	}
 

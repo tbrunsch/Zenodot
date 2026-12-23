@@ -392,7 +392,6 @@ public final class Interpreter
 		Node root = parseResult.getRoot();
 		try {
 			Value result = evaluateRoot(ctx, root, source, expectation);
-			assert !result.isIndeterminate() : "Unknown result of an execution";
 			return result.getKind() == Value.Kind.OBJECT ? result.getObject() : null;
 		} catch (Signals.ScriptException e) {
 			abortIfInterrupted(run, e);

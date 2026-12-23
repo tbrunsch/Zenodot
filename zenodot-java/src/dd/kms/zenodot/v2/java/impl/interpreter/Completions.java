@@ -213,7 +213,7 @@ final class Completions
 	private static Class<?> getFieldValueType(Context ctx, GeneralizedField field, Value target) throws IllegalAccessException {
 		Class<?> declaredType = Members.getFieldType(field, Members.getTargetType(ctx, target)).toClass();
 		boolean isStatic = Modifier.isStatic(field.getModifiers());
-		Object targetObject = isStatic ? null : target.getObject();
+		Object targetObject = isStatic ? null : target.getObjectOrIndeterminate();
 		if (isStatic || !ctx.isEvaluateValues() || !ctx.isUseRuntimeTypes() || declaredType.isPrimitive() || targetObject == Value.INDETERMINATE || targetObject == null) {
 			return declaredType;
 		}
@@ -291,7 +291,7 @@ final class Completions
 		}
 		boolean bound = qualifier.getKind() == Value.Kind.OBJECT;
 		Class<?> clazz = Members.getTargetClass(ctx, qualifier);
-		if (clazz == null || bound && ctx.isEvaluateValues() && ctx.isUseRuntimeTypes() && qualifier.getObject() == null) {
+		if (clazz == null || bound && ctx.isEvaluateValues() && ctx.isUseRuntimeTypes() && qualifier.getObjectOrIndeterminate() == null) {
 			throw ctx.error(node, "Cannot access members of null");
 		}
 		if (!clazz.isPrimitive()) {

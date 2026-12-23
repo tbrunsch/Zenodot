@@ -451,7 +451,7 @@ final class Switches
 			Class<?> labelType = ctx.getEffectiveType(value).toClass();
 			throw ctx.error(label, "A case label of type '" + JavaTypes.of(labelType).getName() + "' does not match the selector type '" + JavaTypes.of(selector.labelClass).getName() + "'");
 		}
-		return converted.getObject();
+		return converted.getObjectOrIndeterminate();
 	}
 
 	/**

@@ -28,11 +28,11 @@ final class Operators
 		} catch (NodeException e) {
 			throw ctx.typeError(node, e.getMessage(), left, right);
 		}
-		Object leftObject = left.getObject();
-		Object rightObject = right.getObject();
-		if (leftObject == Value.INDETERMINATE || rightObject == Value.INDETERMINATE || !ctx.isEvaluateValues()) {
+		if (left.isIndeterminate() || right.isIndeterminate() || !ctx.isEvaluateValues()) {
 			return Value.indeterminate(JavaTypes.of(resultType));
 		}
+		Object leftObject = left.getObject();
+		Object rightObject = right.getObject();
 		if (!isEqualityOperator(operator) && resultType != String.class) {
 			ctx.checkIsInstanceOfDeclaredType(node, left);
 			ctx.checkIsInstanceOfDeclaredType(node, right);
@@ -260,10 +260,10 @@ final class Operators
 			default:
 				throw ctx.error(node, "Unsupported operator '" + operator + "'");
 		}
-		Object object = operand.getObject();
-		if (object == Value.INDETERMINATE || !ctx.isEvaluateValues()) {
+		if (operand.isIndeterminate() || !ctx.isEvaluateValues()) {
 			return Value.indeterminate(JavaTypes.of(resultType));
 		}
+		Object object = operand.getObject();
 		ctx.checkIsInstanceOfDeclaredType(node, operand);
 		try {
 			Object result = operator.equals("!")
@@ -283,7 +283,7 @@ final class Operators
 		Class<?> targetClass = targetType.toClass();
 		JavaType sourceType = ctx.getEffectiveType(value);
 		Class<?> sourceClass = sourceType.toClass();
-		Object object = value.getObject();
+		Object object = value.getObjectOrIndeterminate();
 		if (targetClass == null) {
 			// a user variable that has been created with the value null and without a type accepts everything
 			return Value.of(object, targetType);
@@ -337,7 +337,7 @@ final class Operators
 	 */
 	static Value castBack(Context ctx, Node node, Value value, JavaType targetType) {
 		Class<?> targetClass = targetType.toClass();
-		Object object = value.getObject();
+		Object object = value.getObjectOrIndeterminate();
 		if (object == Value.INDETERMINATE) {
 			return Value.indeterminate(targetType);
 		}

@@ -125,7 +125,8 @@ final class Context implements EvaluationContext
 		Class<? extends Node> nodeClass = node.getClass();
 		NodeHandler<Node> handler = run.config.findHandler(nodeClass);
 		if (handler == null) {
-			throw error(node, "Unsupported construct: " + nodeClass.getSimpleName());
+			// a bug of the extension that creates the node, not an error in the text
+			throw new IllegalStateException("No handler is registered for " + nodeClass.getName() + ". The extension that adds this node must call ResolverBuilder.handler() for it.");
 		}
 		if (run.config.isExtensionNodeClass(nodeClass)) {
 			// the handler of an extension need not report its node kind itself
@@ -225,7 +226,7 @@ final class Context implements EvaluationContext
 		if (!policy.useRuntimeTypes) {
 			return declaredType;
 		}
-		Object object = value.getObject();
+		Object object = value.getObjectOrIndeterminate();
 		if (object == null || object == Value.INDETERMINATE || declaredType.isPrimitive()) {
 			return declaredType;
 		}
@@ -240,7 +241,7 @@ final class Context implements EvaluationContext
 	 * If runtime types are used, the declared type does not matter.
 	 */
 	void checkIsInstanceOfDeclaredType(Node node, Value value) {
-		Object object = value.getObject();
+		Object object = value.getObjectOrIndeterminate();
 		Class<?> declaredClass = value.getDeclaredClass();
 		if (!policy.execution || policy.useRuntimeTypes || value.getKind() != Value.Kind.OBJECT || object == null || object == Value.INDETERMINATE
 			|| declaredClass == null || declaredClass.isPrimitive() || declaredClass.isInstance(object)) {
@@ -285,7 +286,7 @@ final class Context implements EvaluationContext
 
 	@Override
 	public void declareVariable(Node node, String name, Value value, boolean isFinal) {
-		Object object = policy.evaluateValues ? value.getObject() : Value.INDETERMINATE;
+		Object object = policy.evaluateValues ? value.getObjectOrIndeterminate() : Value.INDETERMINATE;
 		declareVariable(node, LocalVariable.local(name, value.getDeclaredType(), object, isFinal, node.getStart()));
 	}
 
@@ -293,7 +294,7 @@ final class Context implements EvaluationContext
 	 * Declares a variable without an initializer. If it is final, it can be assigned once.
 	 */
 	void declareUnassignedVariable(Node node, String name, Value defaultValue, boolean isFinal) {
-		Object object = policy.evaluateValues ? defaultValue.getObject() : Value.INDETERMINATE;
+		Object object = policy.evaluateValues ? defaultValue.getObjectOrIndeterminate() : Value.INDETERMINATE;
 		declareVariable(node, isFinal
 			? LocalVariable.blankFinal(name, defaultValue.getDeclaredType(), object, node.getStart(), policy.execution)
 			: LocalVariable.local(name, defaultValue.getDeclaredType(), object, false, node.getStart()));

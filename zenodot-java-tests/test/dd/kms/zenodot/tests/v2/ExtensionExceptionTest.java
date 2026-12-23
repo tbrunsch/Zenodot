@@ -85,6 +85,18 @@ public class ExtensionExceptionTest
 		}
 	}
 
+	static final class NodeWithoutHandler extends AbstractNode
+	{
+		NodeWithoutHandler(int start, int end) {
+			super(start, end);
+		}
+
+		@Override
+		public List<Node> getChildren() {
+			return Collections.emptyList();
+		}
+	}
+
 	static final class TestExtension implements ZenodotExtension
 	{
 		@Override
@@ -94,6 +106,8 @@ public class ExtensionExceptionTest
 			resolver.handler(TwiceNode.class, TestExtension::evaluateTwice);
 			resolver.handler(RunNode.class, TestExtension::evaluateRun);
 			grammar.statement("broken", TestExtension::parseBroken);
+			// nobody has registered a handler for this node
+			grammar.prefix("%%", (parser, token) -> new NodeWithoutHandler(token.getStart(), token.getEnd()));
 			resolver.handler(BrokenNode.class, (node, ctx) -> { throw new UnsupportedOperationException(); });
 		}
 
@@ -154,6 +168,25 @@ public class ExtensionExceptionTest
 		EvaluationException exception = assertThrows(EvaluationException.class, () -> evaluate(code));
 		assertEquals(code.indexOf("throw"), exception.getPosition());
 		assertInstanceOf(IllegalStateException.class, exception.getCause());
+	}
+
+	/**
+	 * A forgotten registration is a bug of the extension, not an error in the text
+	 */
+	@Test
+	public void testMissingHandler() {
+		IllegalStateException exception = assertThrows(IllegalStateException.class, () -> evaluate("int i = 1; try { i = %%; } catch (Throwable t) { }"));
+		assertTrue(exception.getMessage().contains(NodeWithoutHandler.class.getName()), exception.getMessage());
+	}
+
+	/**
+	 * A handler that forgets to check whether a value is known fails at once
+	 */
+	@Test
+	public void testUnknownValue() {
+		Value unknownValue = Value.indeterminate(JavaTypes.of(int.class));
+		assertThrows(IllegalStateException.class, unknownValue::getObject);
+		assertSame(Value.INDETERMINATE, unknownValue.getObjectOrIndeterminate());
 	}
 
 	@Test

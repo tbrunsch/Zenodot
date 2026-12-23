@@ -105,7 +105,7 @@ public class SafeNavigationExtensionTest
 			// the result may be null, so primitive results are boxed
 			JavaType type = member.getDeclaredType();
 			JavaType resultType = type.isPrimitive() ? JavaTypes.of(Primitives.wrap(type.toClass())) : type;
-			return ctx.createValue(targetIsNull ? null : member.getObject(), resultType);
+			return targetIsNull ? ctx.createValue(null, resultType) : member.withoutSetter().withDeclaredType(resultType);
 		}
 	}
 

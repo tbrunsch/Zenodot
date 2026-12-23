@@ -76,10 +76,25 @@ public final class Value
 	}
 
 	/**
-	 * Returns the object, {@link #INDETERMINATE} if it is not known, or {@code null} for non-objects
+	 * Returns the object or {@code null} for non-objects
+	 *
+	 * @throws IllegalStateException if the object is not known. Check {@link #isIndeterminate()} first: an analysis computes
+	 * only the types of many values.
 	 */
 	@Nullable
 	public Object getObject() {
+		if (isIndeterminate()) {
+			throw new IllegalStateException("The value of type " + declaredType + " is not known. Check isIndeterminate() before calling getObject().");
+		}
+		return object;
+	}
+
+	/**
+	 * Like {@link #getObject()}, but returns {@link #INDETERMINATE} if the object is not known. For code that only passes the
+	 * object on, e.g. to a {@link Setter}, or that compares it with {@link #INDETERMINATE} itself.
+	 */
+	@Nullable
+	public Object getObjectOrIndeterminate() {
 		return object;
 	}
 

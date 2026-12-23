@@ -165,7 +165,7 @@ final class MethodReferences
 		if (clazz == null) {
 			throw Members.nullTypeTarget(ctx, name, "method '" + methodName + "'");
 		}
-		if (bound && qualifier.getObject() == null && ctx.isEvaluateValues() && (ctx.isExecution() || ctx.isUseRuntimeTypes())) {
+		if (bound && qualifier.getObjectOrIndeterminate() == null && ctx.isEvaluateValues() && (ctx.isExecution() || ctx.isUseRuntimeTypes())) {
 			// like in Java, the receiver of a bound method reference is checked when the reference is created
 			throw Members.nullTarget(ctx, name, "method '" + methodName + "'");
 		}
