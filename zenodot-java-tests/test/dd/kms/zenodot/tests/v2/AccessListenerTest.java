@@ -7,7 +7,7 @@ import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.parser.Diagnostic;
 import dd.kms.zenodot.v2.java.api.CodeParser;
 import dd.kms.zenodot.v2.java.api.EvaluationException;
-import dd.kms.zenodot.v2.java.api.ExpressionParserBuilder;
+import dd.kms.zenodot.v2.java.api.ParserBuilder;
 import dd.kms.zenodot.v2.java.api.JavaParser;
 import dd.kms.zenodot.v2.java.api.Parsers;
 import dd.kms.zenodot.v2.java.api.Variables;
@@ -94,7 +94,7 @@ public class AccessListenerTest
 			.build();
 		List<String> names = new ArrayList<>(Arrays.asList("a", "b"));
 		Variables variables = Variables.create().createVariable("names", List.class, names, true);
-		ExpressionParserBuilder builder = Parsers.createExpressionParserBuilder(settings).variables(variables);
+		ParserBuilder builder = Parsers.createParserBuilder(settings).variables(variables);
 		for (JavaParser parser : Arrays.asList(builder.createExpressionParser(), builder.createCodeParser())) {
 			String end = parser instanceof CodeParser ? ";" : "";
 			String start = parser instanceof CodeParser ? "return " : "";

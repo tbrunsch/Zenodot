@@ -123,12 +123,12 @@ public class ExecutionLimitsTest
 	@SuppressWarnings("unchecked")
 	public void testLambdaParserLambdaGetsBudgetPerCall() throws ParseException {
 		ParserSettings settings = ParserSettingsBuilder.create().stepLimit(1_000).build();
-		Predicate<String> finite = Parsers.createExpressionParserBuilder(settings).createLambdaParser(Predicate.class)
+		Predicate<String> finite = Parsers.createParserBuilder(settings).createLambdaParser(Predicate.class)
 			.evaluate("s -> { int i = 0; while (i < 10) { i++; } return true; }", null);
 		for (int i = 0; i < 100; i++) {
 			assertTrue(finite.test("x"));
 		}
-		Predicate<String> endless = Parsers.createExpressionParserBuilder(settings).createLambdaParser(Predicate.class)
+		Predicate<String> endless = Parsers.createParserBuilder(settings).createLambdaParser(Predicate.class)
 			.evaluate("s -> { " + ENDLESS_LOOP + " }", null);
 		ExecutionAbortedError e = assertThrows(ExecutionAbortedError.class, () -> endless.test("x"));
 		assertEquals(AbortReason.STEP_LIMIT, e.getReason());

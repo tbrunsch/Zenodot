@@ -44,7 +44,7 @@ public class NoExceptionTest extends AbstractTest
 	private void testNoException(String expression, int caretPosition) {
 		ParserSettings settings = settingsBuilder.build();
 		try {
-			ExpressionParser expressionParser = Parsers.createExpressionParserBuilder(settings)
+			ExpressionParser expressionParser = Parsers.createParserBuilder(settings)
 				.variables(variables)
 				.createExpressionParser();
 			expressionParser.getCompletions(expression, caretPosition, testInstance);

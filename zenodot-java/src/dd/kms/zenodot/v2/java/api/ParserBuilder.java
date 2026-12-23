@@ -5,19 +5,19 @@ import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
 /**
  * Creates expression parsers, code parsers and lambda parsers that share settings and variables
  */
-public final class ExpressionParserBuilder
+public final class ParserBuilder
 {
 	private final ParserSettings	settings;
 	private Variables				variables	= Variables.create();
 
-	ExpressionParserBuilder(ParserSettings settings) {
+	ParserBuilder(ParserSettings settings) {
 		this.settings = settings;
 	}
 
 	/**
 	 * Sets the variables that can be used in expressions. Assignments in expressions change them.
 	 */
-	public ExpressionParserBuilder variables(Variables variables) {
+	public ParserBuilder variables(Variables variables) {
 		this.variables = variables;
 		return this;
 	}

@@ -24,7 +24,7 @@ public class VariablesTest
 	@Test
 	public void testAssignmentRemainsAfterFailure() {
 		Variables variables = Variables.create().createVariable("x", 1, false);
-		CodeParser parser = Parsers.createExpressionParserBuilder(ParserSettingsBuilder.create().build())
+		CodeParser parser = Parsers.createParserBuilder(ParserSettingsBuilder.create().build())
 			.variables(variables)
 			.createCodeParser();
 		assertThrows(EvaluationException.class, () -> parser.evaluate("x = 5; Integer.parseInt(\"a\");"));

@@ -223,8 +223,8 @@ public class GenericMethodsTest
 		assertEquals(expectedCompletion, completion.map(CodeCompletion::toString).orElse(null), code);
 	}
 
-	private static ExpressionParserBuilder createParserBuilder(EvaluationMode mode) {
-		return Parsers.createExpressionParserBuilder(ParserSettingsBuilder.create()
+	private static ParserBuilder createParserBuilder(EvaluationMode mode) {
+		return Parsers.createParserBuilder(ParserSettingsBuilder.create()
 			.evaluationMode(mode)
 			.importPackages(Arrays.asList("java.util", "java.util.function", "java.util.stream"))
 			.importClasses(Arrays.asList(Channel.class, Circle.class, Square.class))

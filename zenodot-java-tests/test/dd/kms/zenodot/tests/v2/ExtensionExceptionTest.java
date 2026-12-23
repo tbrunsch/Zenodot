@@ -211,13 +211,13 @@ public class ExtensionExceptionTest
 		return createParserBuilder(EvaluationMode.STATIC_TYPING).createCodeParser().evaluate(code, null);
 	}
 
-	private static ExpressionParserBuilder createParserBuilder(EvaluationMode mode) {
+	private static ParserBuilder createParserBuilder(EvaluationMode mode) {
 		Box<Object> box = new Box<>();
 		box.value = "no number";
 		Variables variables = Variables.create()
 			.createVariable("numbers", JavaTypes.parameterized(List.class, Integer.class), NUMBERS, true)
 			.createVariable("box", JavaTypes.parameterized(Box.class, Integer.class), box, true);
-		return Parsers.createExpressionParserBuilder(ParserSettingsBuilder.create()
+		return Parsers.createParserBuilder(ParserSettingsBuilder.create()
 				.evaluationMode(mode)
 				.stepLimit(1000)
 				.accessListener(access -> {

@@ -55,7 +55,7 @@ public abstract class CompletionTest extends AbstractTest<CompletionTest>
 
 	private ExpressionParser createParser() {
 		ParserSettings settings = settingsBuilder.build();
-		return Parsers.createExpressionParserBuilder(settings)
+		return Parsers.createParserBuilder(settings)
 			.variables(variables)
 			.createExpressionParser();
 	}

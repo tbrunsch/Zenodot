@@ -187,7 +187,7 @@ public class GenericsTest
 		assertEquals(List.class,	variables.getType("list"));
 		assertThrows(IllegalArgumentException.class, () -> variables.createVariable("other", CHANNEL_LIST, "text", true));
 
-		Function<?, ?> function = Parsers.createExpressionParserBuilder(createSettings(mode)).createLambdaParser(Function.class)
+		Function<?, ?> function = Parsers.createParserBuilder(createSettings(mode)).createLambdaParser(Function.class)
 			.compileForType("i -> get((int) i).getMean()", CHANNEL_LIST).evaluate(channels);
 		assertNotNull(function);
 	}
@@ -227,7 +227,7 @@ public class GenericsTest
 	}
 
 	private static ExpressionParser createExpressionParser(EvaluationMode mode, Variables variables) {
-		return Parsers.createExpressionParserBuilder(createSettings(mode)).variables(variables).createExpressionParser();
+		return Parsers.createParserBuilder(createSettings(mode)).variables(variables).createExpressionParser();
 	}
 
 	private static ParserSettings createSettings(EvaluationMode mode) {

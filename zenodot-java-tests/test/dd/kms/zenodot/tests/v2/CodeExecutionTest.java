@@ -4,7 +4,7 @@ import dd.kms.zenodot.v2.java.api.CodeParser;
 import dd.kms.zenodot.v2.java.api.CompiledExpression;
 import dd.kms.zenodot.v2.java.api.EvaluationException;
 import dd.kms.zenodot.v2.java.api.ExpressionParser;
-import dd.kms.zenodot.v2.java.api.ExpressionParserBuilder;
+import dd.kms.zenodot.v2.java.api.ParserBuilder;
 import dd.kms.zenodot.v2.java.api.ParseException;
 import dd.kms.zenodot.v2.java.api.Parsers;
 import dd.kms.zenodot.v2.java.api.SemanticException;
@@ -111,7 +111,7 @@ public class CodeExecutionTest
 	@EnumSource(EvaluationMode.class)
 	public void testStaticTypingForCode(EvaluationMode mode) throws ParseException {
 		TestClass testInstance = new TestClass();
-		ExpressionParserBuilder builder = Parsers.createExpressionParserBuilder(createSettings(mode));
+		ParserBuilder builder = Parsers.createParserBuilder(createSettings(mode));
 		ExpressionParser expressionParser = builder.createExpressionParser();
 		if (mode == EvaluationMode.STATIC_TYPING) {
 			assertThrows(SemanticException.class, () -> expressionParser.evaluate("object.length()", testInstance));

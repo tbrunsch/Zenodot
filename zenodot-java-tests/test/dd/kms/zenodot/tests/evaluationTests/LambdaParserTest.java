@@ -115,7 +115,7 @@ public class LambdaParserTest
 
 	private <T> T parseLambda(Class<T> functionalInterface, String lambdaExpression, Object thisValue, Class<?>... parameterTypes) throws Exception {
 		ParserSettings parserSettings = ParserSettingsBuilder.create().evaluationMode(evaluationMode).build();
-		LambdaExpressionParser<T> lambdaParser = Parsers.createExpressionParserBuilder(parserSettings).createLambdaParser(functionalInterface, parameterTypes);
+		LambdaExpressionParser<T> lambdaParser = Parsers.createParserBuilder(parserSettings).createLambdaParser(functionalInterface, parameterTypes);
 		CompiledLambdaExpression<T> compiledExpression = lambdaParser.compile(lambdaExpression, thisValue);
 		T result = compiledExpression.evaluate(thisValue);
 		Assertions.assertTrue(functionalInterface.isInstance(result), "parsed result must be of type '" + functionalInterface.getName() + "'");

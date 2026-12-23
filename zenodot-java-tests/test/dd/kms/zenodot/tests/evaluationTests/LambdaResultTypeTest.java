@@ -85,7 +85,7 @@ public class LambdaResultTypeTest
 
 	private Class<?> getLambdaResultType(Class<?> functionalInterface, String lambdaExpression, Object thisValue, Class<?>... parameterTypes) throws Exception {
 		ParserSettings parserSettings = ParserSettingsBuilder.create().evaluationMode(evaluationMode).build();
-		LambdaExpressionParser<?> lambdaParser = Parsers.createExpressionParserBuilder(parserSettings).createLambdaParser(functionalInterface, parameterTypes);
+		LambdaExpressionParser<?> lambdaParser = Parsers.createParserBuilder(parserSettings).createLambdaParser(functionalInterface, parameterTypes);
 		CompiledLambdaExpression<?> compiledExpression = lambdaParser.compile(lambdaExpression, thisValue);
 		return compiledExpression.getLambdaResultType();
 	}

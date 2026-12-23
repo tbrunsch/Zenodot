@@ -112,12 +112,12 @@ public class MethodReferenceTest
 	@EnumSource(EvaluationMode.class)
 	public void testLambdaExpressionParser(EvaluationMode mode) throws ParseException {
 		ParserSettings settings = createSettings(mode).build();
-		Function<String, Integer> length = Parsers.createExpressionParserBuilder(settings).createLambdaParser(Function.class).evaluate("String::length", null);
+		Function<String, Integer> length = Parsers.createParserBuilder(settings).createLambdaParser(Function.class).evaluate("String::length", null);
 		assertEquals(4, length.apply("abcd"));
-		ToIntFunction<String> length2 = Parsers.createExpressionParserBuilder(settings).createLambdaParser(ToIntFunction.class).compileForType("String::length", Object.class).evaluate(null);
+		ToIntFunction<String> length2 = Parsers.createParserBuilder(settings).createLambdaParser(ToIntFunction.class).compileForType("String::length", Object.class).evaluate(null);
 		assertEquals(2, length2.applyAsInt("ab"));
 		// with declared parameter types, String::format matches strictly (varargs)
-		BiFunction<String, Object, String> format = Parsers.createExpressionParserBuilder(settings).createLambdaParser(BiFunction.class, String.class, Object.class).evaluate("String::format", null);
+		BiFunction<String, Object, String> format = Parsers.createParserBuilder(settings).createLambdaParser(BiFunction.class, String.class, Object.class).evaluate("String::format", null);
 		assertEquals("<1>", format.apply("<%s>", 1));
 	}
 
@@ -134,7 +134,7 @@ public class MethodReferenceTest
 		assertThrows(SemanticException.class, () -> expressionParser.evaluate("((Runnable) List::new)", testInstance));
 		// the receiver of a bound method reference is checked when the reference is created; mixed typing knows the value during the analysis
 		Class<? extends ParseException> expectedClass = mode == EvaluationMode.MIXED ? SemanticException.class : EvaluationException.class;
-		ExpressionParser parserWithVariable = Parsers.createExpressionParserBuilder(createSettings(mode).build())
+		ExpressionParser parserWithVariable = Parsers.createParserBuilder(createSettings(mode).build())
 			.variables(Variables.create().createVariable("s", String.class, null, true))
 			.createExpressionParser();
 		assertThrows(expectedClass, () -> parserWithVariable.evaluate("(Supplier) s::length", testInstance));

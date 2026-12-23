@@ -24,15 +24,15 @@ public final class Parsers
 	}
 
 	public static ExpressionParser createExpressionParser(ParserSettings settings) {
-		return createExpressionParserBuilder(settings).createExpressionParser();
+		return createParserBuilder(settings).createExpressionParser();
 	}
 
 	public static CodeParser createCodeParser(ParserSettings settings) {
-		return createExpressionParserBuilder(settings).createCodeParser();
+		return createParserBuilder(settings).createCodeParser();
 	}
 
-	public static ExpressionParserBuilder createExpressionParserBuilder(ParserSettings settings) {
-		return new ExpressionParserBuilder(settings);
+	public static ParserBuilder createParserBuilder(ParserSettings settings) {
+		return new ParserBuilder(settings);
 	}
 
 	public static ClassParser createClassParser(ParserSettings settings) {

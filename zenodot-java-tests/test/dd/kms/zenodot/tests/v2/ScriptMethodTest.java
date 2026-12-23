@@ -421,7 +421,7 @@ public class ScriptMethodTest
 	}
 
 	private static CodeParser createParser(Variables variables) {
-		return Parsers.createExpressionParserBuilder(ParserSettingsBuilder.create().build()).variables(variables).createCodeParser();
+		return Parsers.createParserBuilder(ParserSettingsBuilder.create().build()).variables(variables).createCodeParser();
 	}
 
 	public static class TestClass

@@ -97,7 +97,7 @@ public class LambdaParserTest
 			.importClasses(ImmutableList.of(java.util.Collections.class))
 			.evaluationMode(evaluationMode)
 			.build();
-		ExpressionParser lambdaParser = Parsers.createExpressionParserBuilder(parserSettings).createLambdaParser(functionalInterface, parameterTypes);
+		ExpressionParser lambdaParser = Parsers.createParserBuilder(parserSettings).createLambdaParser(functionalInterface, parameterTypes);
 		List<CodeCompletion> completions = lambdaParser.getCompletions(lambdaExpression, lambdaExpression.length(), thisValue);
 		List<CodeCompletion> sortedCompletions = CompletionTest.getSortedCompletions(completions);
 		CodeCompletion firstCompletion = Iterables.getFirst(sortedCompletions, null);
