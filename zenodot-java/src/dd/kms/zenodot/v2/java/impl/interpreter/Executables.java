@@ -11,23 +11,24 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * Reflection utilities for methods and constructors. Ported from the old {@code ExecutableInfo} classes.
+ * Utilities for the parameters and arguments of everything that can be called ({@link GeneralizedExecutable}), and
+ * reflection utilities for methods and constructors. Ported from the old {@code ExecutableInfo} classes.
  */
 final class Executables
 {
 	static Class<?> getReturnType(Executable executable) {
-		return executable instanceof Method ? ((Method) executable).getReturnType() : executable.getDeclaringClass();
+		return JavaExecutable.of(executable).getReturnType();
 	}
 
-	static boolean isArgumentIndexValid(Executable executable, int argIndex) {
-		return executable.isVarArgs() || argIndex < executable.getParameterCount();
+	static boolean isArgumentIndexValid(GeneralizedExecutable executable, int argIndex) {
+		return executable.isVarArgs() || argIndex < executable.getParameterTypes().length;
 	}
 
 	/**
 	 * Types an argument with index {@code argIndex} may have. For the variadic parameter of a variadic
 	 * executable, these are the array type and its component type.
 	 */
-	static List<Class<?>> getExpectedArgumentTypes(Executable executable, int argIndex) {
+	static List<Class<?>> getExpectedArgumentTypes(GeneralizedExecutable executable, int argIndex) {
 		Class<?>[] parameterTypes = executable.getParameterTypes();
 		int lastIndex = parameterTypes.length - 1;
 		if (!executable.isVarArgs()) {
@@ -43,23 +44,31 @@ final class Executables
 		return argumentTypes;
 	}
 
+	static List<Class<?>> getExpectedArgumentTypes(Executable executable, int argIndex) {
+		return getExpectedArgumentTypes(JavaExecutable.of(executable), argIndex);
+	}
+
 	/**
 	 * Returns whether an argument of type {@code argumentType} (null for the null type) can be passed as
 	 * argument {@code argIndex}
 	 */
-	static boolean acceptsArgument(Executable executable, int argIndex, @Nullable Class<?> argumentType) {
+	static boolean acceptsArgument(GeneralizedExecutable executable, int argIndex, @Nullable Class<?> argumentType) {
 		return getExpectedArgumentTypes(executable, argIndex).stream()
 			.anyMatch(expectedType -> MatchRatings.isConvertibleTo(argumentType, expectedType));
 	}
 
-	static boolean acceptsNumberOfArguments(Executable executable, int numArguments) {
-		int numParameters = executable.getParameterCount();
+	static boolean acceptsNumberOfArguments(GeneralizedExecutable executable, int numArguments) {
+		int numParameters = executable.getParameterTypes().length;
 		return executable.isVarArgs() ? numArguments >= numParameters - 1 : numArguments == numParameters;
 	}
 
-	static <T extends Executable> List<T> getBestMatchingExecutables(List<T> executables, Class<?>[] argumentTypes) {
-		OverloadResolver<T> overloadResolver = new OverloadResolver<>(argumentTypes);
-		for (T executable : executables) {
+	static boolean acceptsNumberOfArguments(Executable executable, int numArguments) {
+		return acceptsNumberOfArguments(JavaExecutable.of(executable), numArguments);
+	}
+
+	static List<GeneralizedExecutable> getBestMatchingExecutables(List<GeneralizedExecutable> executables, Class<?>[] argumentTypes) {
+		OverloadResolver<GeneralizedExecutable> overloadResolver = new OverloadResolver<>(argumentTypes);
+		for (GeneralizedExecutable executable : executables) {
 			Class<?>[] parameterTypes = executable.getParameterTypes();
 			if (executable.isVarArgs()) {
 				overloadResolver.registerVariadicOverload(executable, parameterTypes);
@@ -71,6 +80,10 @@ final class Executables
 	}
 
 	static Object[] createArgumentArray(Executable executable, List<Object> argumentValues) {
+		return createArgumentArray(JavaExecutable.of(executable), argumentValues);
+	}
+
+	static Object[] createArgumentArray(GeneralizedExecutable executable, List<Object> argumentValues) {
 		Class<?>[] parameterTypes = executable.getParameterTypes();
 		int numParameters = parameterTypes.length;
 		int numArguments = argumentValues.size();
@@ -147,6 +160,13 @@ final class Executables
 	}
 
 	static String format(Executable executable) {
+		return format(JavaExecutable.of(executable));
+	}
+
+	/**
+	 * Returns the name and the parameter types, e.g. {@code format(String, Object...)}
+	 */
+	static String format(GeneralizedExecutable executable) {
 		Class<?>[] parameterTypes = executable.getParameterTypes();
 		List<String> parameterTypeNames = new ArrayList<>(parameterTypes.length);
 		for (int i = 0; i < parameterTypes.length; i++) {
@@ -155,11 +175,10 @@ final class Executables
 				? parameterTypes[i].getComponentType().getSimpleName() + "..."
 				: parameterTypes[i].getSimpleName());
 		}
-		String name = executable instanceof Constructor ? executable.getDeclaringClass().getSimpleName() : executable.getName();
-		return name + "(" + String.join(", ", parameterTypeNames) + ")";
+		return executable.getName() + "(" + String.join(", ", parameterTypeNames) + ")";
 	}
 
-	static String formatAll(Collection<? extends Executable> executables) {
+	static String formatAll(Collection<GeneralizedExecutable> executables) {
 		return executables.stream().map(Executables::format).collect(Collectors.joining(", "));
 	}
 }

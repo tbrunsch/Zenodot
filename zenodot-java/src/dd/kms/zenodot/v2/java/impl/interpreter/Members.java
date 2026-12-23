@@ -173,12 +173,11 @@ final class Members
 	 * @param callerObject	the object for instance methods, or {@code null} for static methods
 	 */
 	static Value callMethod(Context ctx, Node callNode, NameNode nameNode, @Nullable Class<?> clazz, List<Method> methods, @Nullable Object callerObject, List<Node> argumentNodes) {
-		String name = nameNode.getName();
-		Arguments<Method> arguments = evaluateArguments(ctx, callNode, methods, argumentNodes, callerObject);
-		Method method = selectExecutable(ctx, callNode, nameNode, clazz, arguments,
-			"No method '" + name + "' matches the given arguments", "Ambiguous method call");
+		Arguments arguments = evaluateArguments(ctx, callNode, JavaExecutable.ofAll(methods), argumentNodes, callerObject);
+		GeneralizedExecutable selectedMethod = selectMethod(ctx, callNode, nameNode, clazz, arguments);
+		Method method = (Method) selectedMethod.getWrappedExecutable();
 		ctx.recordConstruct(nameNode, method);
-		List<Value> argumentValues = arguments.completeLambdas(ctx, method);
+		List<Value> argumentValues = arguments.completeLambdas(ctx, selectedMethod);
 
 		boolean isStatic = Modifier.isStatic(method.getModifiers());
 		Class<?> returnType = method.getReturnType();
@@ -187,7 +186,7 @@ final class Members
 			return returnType == void.class ? Value.VOID : Value.indeterminate(JavaTypes.of(returnType));
 		}
 		if (!isStatic && instance == null) {
-			throw nullTarget(ctx, nameNode, "method '" + name + "'");
+			throw nullTarget(ctx, nameNode, "method '" + nameNode.getName() + "'");
 		}
 		Object result = invoke(ctx, callNode, nameNode, method, instance, argumentValues);
 		return returnType == void.class ? Value.VOID : Value.of(result, JavaTypes.of(returnType));
@@ -213,11 +212,12 @@ final class Members
 		if (constructors.isEmpty()) {
 			throw ctx.error(typeNode, "Class '" + clazz.getName() + "' has no visible constructor");
 		}
-		Arguments<Constructor<?>> arguments = evaluateArguments(ctx, callNode, constructors, argumentNodes, null);
-		Constructor<?> constructor = selectExecutable(ctx, callNode, typeNode, clazz, arguments,
+		Arguments arguments = evaluateArguments(ctx, callNode, JavaExecutable.ofAll(constructors), argumentNodes, null);
+		GeneralizedExecutable selectedConstructor = selectExecutable(ctx, callNode, typeNode, clazz, arguments,
 			"No constructor matches the given arguments", "Ambiguous constructor call");
+		Executable constructor = selectedConstructor.getWrappedExecutable();
 		ctx.recordConstruct(typeNode, constructor);
-		List<Value> argumentValues = arguments.completeLambdas(ctx, constructor);
+		List<Value> argumentValues = arguments.completeLambdas(ctx, selectedConstructor);
 		JavaType type = JavaTypes.of(clazz);
 		if (!ctx.isExecuteSideEffects() || containsIndeterminate(argumentValues)) {
 			return Value.indeterminate(type);
@@ -236,8 +236,8 @@ final class Members
 	 * evaluated after the overload resolution because their types depend on it. The left side of a method
 	 * reference is evaluated in argument order, though.
 	 */
-	static <T extends Executable> Arguments<T> evaluateArguments(Context ctx, Node callNode, List<T> executables, List<Node> argumentNodes, @Nullable Object callerObject) {
-		List<T> candidates = new ArrayList<>(executables);
+	static Arguments evaluateArguments(Context ctx, Node callNode, List<GeneralizedExecutable> executables, List<Node> argumentNodes, @Nullable Object callerObject) {
+		List<GeneralizedExecutable> candidates = new ArrayList<>(executables);
 		List<Value> values = new ArrayList<>();
 		List<Object> previousObjects = new ArrayList<>();
 		Class<?>[] argumentTypes = new Class<?>[argumentNodes.size()];
@@ -268,10 +268,10 @@ final class Members
 				continue;
 			}
 			Set<Class<?>> expectedTypes = new LinkedHashSet<>();
-			for (T candidate : candidates) {
+			for (GeneralizedExecutable candidate : candidates) {
 				expectedTypes.addAll(Executables.getExpectedArgumentTypes(candidate, argIndex));
 			}
-			CallerContext callerContext = new CallerContext(candidates, previousObjects, callerObject);
+			CallerContext callerContext = createCallerContext(candidates, previousObjects, callerObject);
 			Expectation expectation = new Expectation(new ArrayList<>(expectedTypes), callerContext, null);
 			if (argumentNode instanceof MethodReferenceNode) {
 				MethodReferences.Target target = MethodReferences.prepare(ctx, (MethodReferenceNode) argumentNode, expectation);
@@ -297,33 +297,38 @@ final class Members
 		}
 		checkArgumentInfoRequest(ctx, callNode, argumentNodes.size(), executables, argumentTypes);
 		candidates.removeIf(executable -> !Executables.acceptsNumberOfArguments(executable, argumentNodes.size()));
-		return new Arguments<>(candidates, argumentNodes, values, argumentTypes, methodReferences);
+		return new Arguments(candidates, argumentNodes, values, argumentTypes, methodReferences);
+	}
+
+	private static CallerContext createCallerContext(List<GeneralizedExecutable> candidates, List<Object> previousObjects, @Nullable Object callerObject) {
+		List<Executable> executables = candidates.stream().map(GeneralizedExecutable::getWrappedExecutable).collect(Collectors.toList());
+		return new CallerContext(executables, previousObjects, callerObject);
 	}
 
 	/**
 	 * Ends the run with information about the executables if this argument has been requested
 	 */
-	private static void checkArgumentInfoRequest(Context ctx, Node callNode, int argIndex, List<? extends Executable> executables, Class<?>[] argumentTypes) {
+	private static void checkArgumentInfoRequest(Context ctx, Node callNode, int argIndex, List<GeneralizedExecutable> executables, Class<?>[] argumentTypes) {
 		RunState run = ctx.run;
 		if (run.argumentInfoCall != callNode || run.argumentInfoIndex != argIndex) {
 			return;
 		}
 		Map<Executable, Boolean> applicableExecutables = new LinkedHashMap<>();
-		for (Executable executable : executables) {
+		for (GeneralizedExecutable executable : executables) {
 			boolean applicable = true;
 			for (int i = 0; i < argIndex && applicable; i++) {
 				Class<?> argumentType = argumentTypes[i];
 				applicable = Executables.isArgumentIndexValid(executable, i)
 					&& (argumentType == null && !Executables.getExpectedArgumentTypes(executable, i).isEmpty() || Executables.acceptsArgument(executable, i, argumentType));
 			}
-			applicableExecutables.put(executable, applicable);
+			applicableExecutables.put(executable.getWrappedExecutable(), applicable);
 		}
 		Signals.CompletionFound result = new Signals.CompletionFound(Collections.emptyList());
 		result.executableArgumentInfo = new dd.kms.zenodot.v2.java.impl.result.ExecutableArgumentInfoImpl(argIndex, applicableExecutables);
 		throw result;
 	}
 
-	private static boolean acceptsLambda(Executable executable, int argIndex, int numParameters) {
+	private static boolean acceptsLambda(GeneralizedExecutable executable, int argIndex, int numParameters) {
 		for (Class<?> expectedType : Executables.getExpectedArgumentTypes(executable, argIndex)) {
 			Method method = Lambdas.getFunctionalMethod(expectedType);
 			if (method != null && method.getParameterCount() == numParameters) {
@@ -333,9 +338,14 @@ final class Members
 		return false;
 	}
 
-	private static <T extends Executable> T selectExecutable(Context ctx, Node callNode, Node nameNode, @Nullable Class<?> clazz, Arguments<T> arguments, String noMatchMessage, String ambiguityMessage) {
+	private static GeneralizedExecutable selectMethod(Context ctx, Node callNode, NameNode nameNode, @Nullable Class<?> clazz, Arguments arguments) {
+		return selectExecutable(ctx, callNode, nameNode, clazz, arguments,
+			"No method '" + nameNode.getName() + "' matches the given arguments", "Ambiguous method call");
+	}
+
+	private static GeneralizedExecutable selectExecutable(Context ctx, Node callNode, Node nameNode, @Nullable Class<?> clazz, Arguments arguments, String noMatchMessage, String ambiguityMessage) {
 		List<Object> cacheKey = Arrays.asList(clazz, Arrays.asList(arguments.argumentTypes), arguments.candidates.size());
-		List<T> bestMatches = ctx.run.cache.get(callNode, cacheKey, () -> Executables.getBestMatchingExecutables(arguments.candidates, arguments.argumentTypes));
+		List<GeneralizedExecutable> bestMatches = ctx.run.cache.get(callNode, cacheKey, () -> Executables.getBestMatchingExecutables(arguments.candidates, arguments.argumentTypes));
 		if (bestMatches.size() > 1) {
 			bestMatches = arguments.preferValueReturningMethodReferences(bestMatches);
 		}
@@ -405,15 +415,15 @@ final class Members
 	 * The evaluated arguments of a call. Lambdas and method references are represented by {@code null} until
 	 * the executable has been selected.
 	 */
-	static final class Arguments<T extends Executable>
+	static final class Arguments
 	{
-		final List<T>			candidates;
-		final List<Node>		argumentNodes;
-		final List<Value>		values;
-		final Class<?>[]		argumentTypes;
+		final List<GeneralizedExecutable>	candidates;
+		final List<Node>					argumentNodes;
+		final List<Value>					values;
+		final Class<?>[]					argumentTypes;
 		final Map<Integer, MethodReferences.Target>	methodReferences;
 
-		Arguments(List<T> candidates, List<Node> argumentNodes, List<Value> values, Class<?>[] argumentTypes, Map<Integer, MethodReferences.Target> methodReferences) {
+		Arguments(List<GeneralizedExecutable> candidates, List<Node> argumentNodes, List<Value> values, Class<?>[] argumentTypes, Map<Integer, MethodReferences.Target> methodReferences) {
 			this.candidates = candidates;
 			this.argumentNodes = argumentNodes;
 			this.values = values;
@@ -426,12 +436,12 @@ final class Members
 		 * interface returns a value are preferred, e.g. {@code submit(Callable)} over {@code submit(Runnable)}
 		 * (JLS 15.12.2.5)
 		 */
-		List<T> preferValueReturningMethodReferences(List<T> executables) {
-			List<T> result = executables;
+		List<GeneralizedExecutable> preferValueReturningMethodReferences(List<GeneralizedExecutable> executables) {
+			List<GeneralizedExecutable> result = executables;
 			for (Map.Entry<Integer, MethodReferences.Target> entry : methodReferences.entrySet()) {
 				int argIndex = entry.getKey();
 				MethodReferences.Target target = entry.getValue();
-				List<T> preferred = result.stream()
+				List<GeneralizedExecutable> preferred = result.stream()
 					.filter(executable -> {
 						Class<?> type = MethodReferences.getAcceptingType(target, Executables.getExpectedArgumentTypes(executable, argIndex));
 						return type != null && Lambdas.getFunctionalMethod(type).getReturnType() != void.class && MethodReferences.matchesWithValue(target, type);
@@ -448,7 +458,7 @@ final class Members
 		 * Evaluates the lambdas with the parameter types of the selected executable and converts the
 		 * arguments to them
 		 */
-		List<Value> completeLambdas(Context ctx, Executable executable) {
+		List<Value> completeLambdas(Context ctx, GeneralizedExecutable executable) {
 			List<Value> result = new ArrayList<>(values.size());
 			for (int i = 0; i < values.size(); i++) {
 				Value value = values.get(i);

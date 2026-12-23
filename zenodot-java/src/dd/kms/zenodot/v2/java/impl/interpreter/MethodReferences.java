@@ -394,8 +394,10 @@ final class MethodReferences
 		if (lenient || executables.size() <= 1) {
 			return executables;
 		}
-		List<Executable> bestMatches = Executables.getBestMatchingExecutables(executables, argumentTypes);
-		return bestMatches.isEmpty() ? executables : bestMatches;
+		List<GeneralizedExecutable> bestMatches = Executables.getBestMatchingExecutables(JavaExecutable.ofAll(executables), argumentTypes);
+		return bestMatches.isEmpty()
+			? executables
+			: bestMatches.stream().map(GeneralizedExecutable::getWrappedExecutable).collect(Collectors.toList());
 	}
 
 	private static boolean accepts(Class<?> source, Class<?> target, boolean lenient) {
