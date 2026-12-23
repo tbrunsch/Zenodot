@@ -18,7 +18,7 @@ Zenodot 1.0 is a rework of the parser. It consists of new modules with the root 
   - Added support for method references (`::`), the postfix operators `++` and `--`, the conditional operator `? :`, lambdas with code blocks, comments, and hexadecimal, octal and binary number literals with underscores.
   - Access listeners are called before every access of a script and can deny it, e.g. to allow only the constructs on a list. Classes, fields, methods and constructors can be tagged, and Zenodot reports every construct a text uses with its tags.
   - Extensions can add syntax, node handlers, code completions and tags via `ZenodotExtension`. See `zenodot-core/docs/ExtensionGuide.md`.
-  - Code has static or dynamic typing. `EvaluationMode.MIXED` only applies to expressions; code has static typing then.
+  - Code always has static typing. The evaluation mode of the settings (`ParserSettingsBuilder.evaluationMode()`) only applies to expressions.
   - Execution limits: a timeout and a step limit (`ParserSettingsBuilder.timeout()`, `stepLimit()`) apply to every run, and an interrupted thread aborts the run. An abort is reported as `ExecutionAbortedException`; scripts cannot catch it.
   - Naming a class does not initialize it anymore. A class is initialized at the first access to a static member or constructor during execution, after the access listeners.
   - Errors: the reported error is the one that starts furthest left. At the same position a semantic error is preferred over a syntax error. `ParseException.getErrors()` lists all errors found by the analysis. Several expectations at the same token are merged into one syntax error.
