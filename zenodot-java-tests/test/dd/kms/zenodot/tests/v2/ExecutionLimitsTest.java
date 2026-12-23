@@ -7,8 +7,6 @@ import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -26,10 +24,9 @@ public class ExecutionLimitsTest
 {
 	private static final String	ENDLESS_LOOP	= "while (true) { }";
 
-	@ParameterizedTest
-	@EnumSource(EvaluationMode.class)
-	public void testStepLimit(EvaluationMode mode) throws ParseException {
-		CodeParser parser = createParser(settings(mode).stepLimit(10_000).build());
+	@Test
+	public void testStepLimit() throws ParseException {
+		CodeParser parser = createParser(ParserSettingsBuilder.create().stepLimit(10_000).build());
 		assertEquals(45, parser.evaluate("int sum = 0; for (int i = 0; i < 10; i++) { sum += i; } return sum;", new TestClass()));
 		String code = "int i = 0; " + ENDLESS_LOOP;
 		ExecutionAbortedException e = assertThrows(ExecutionAbortedException.class, () -> parser.evaluate(code, new TestClass()));
@@ -38,10 +35,9 @@ public class ExecutionLimitsTest
 		assertInstanceOf(ExecutionAbortedError.class, e.getCause());
 	}
 
-	@ParameterizedTest
-	@EnumSource(EvaluationMode.class)
-	public void testTimeout(EvaluationMode mode) {
-		CodeParser parser = createParser(settings(mode).timeout(Duration.ofMillis(50)).build());
+	@Test
+	public void testTimeout() {
+		CodeParser parser = createParser(ParserSettingsBuilder.create().timeout(Duration.ofMillis(50)).build());
 		long start = System.nanoTime();
 		ExecutionAbortedException e = assertThrows(ExecutionAbortedException.class, () -> parser.evaluate(ENDLESS_LOOP, new TestClass()));
 		assertEquals(AbortReason.TIMEOUT, e.getReason());
@@ -50,7 +46,7 @@ public class ExecutionLimitsTest
 
 	@Test
 	public void testInterruptedThreadAbortsImmediately() {
-		CodeParser parser = createParser(settings(EvaluationMode.MIXED).build());
+		CodeParser parser = createParser(ParserSettingsBuilder.create().build());
 		Thread.currentThread().interrupt();
 		try {
 			ExecutionAbortedException e = assertThrows(ExecutionAbortedException.class, () -> parser.evaluate(ENDLESS_LOOP, new TestClass()));
@@ -67,7 +63,7 @@ public class ExecutionLimitsTest
 	 */
 	@Test
 	public void testCancellationCannotBeIgnoredByCatchingInterruptedException() throws InterruptedException {
-		CodeParser parser = createParser(settings(EvaluationMode.MIXED).build());
+		CodeParser parser = createParser(ParserSettingsBuilder.create().build());
 		String code = "while (true) { try { Thread.sleep(10000); } catch (Throwable t) { } }";
 		AtomicReference<Throwable> thrown = new AtomicReference<>();
 		Thread thread = new Thread(() -> {
@@ -86,10 +82,9 @@ public class ExecutionLimitsTest
 		assertEquals(AbortReason.INTERRUPTED, e.getReason());
 	}
 
-	@ParameterizedTest
-	@EnumSource(EvaluationMode.class)
-	public void testScriptCannotCatchAbort(EvaluationMode mode) {
-		CodeParser parser = createParser(settings(mode).stepLimit(10_000).build());
+	@Test
+	public void testScriptCannotCatchAbort() {
+		CodeParser parser = createParser(ParserSettingsBuilder.create().stepLimit(10_000).build());
 		String code = "int caught = 0; while (true) { try { " + ENDLESS_LOOP + " } catch (Throwable t) { caught++; } }";
 		ExecutionAbortedException e = assertThrows(ExecutionAbortedException.class, () -> parser.evaluate(code, new TestClass()));
 		assertEquals(AbortReason.STEP_LIMIT, e.getReason());
@@ -99,10 +94,9 @@ public class ExecutionLimitsTest
 	 * The abort happens in a lambda that {@code ArrayList.forEach()} calls. It must pass through the Java code and
 	 * the {@code catch} of the script.
 	 */
-	@ParameterizedTest
-	@EnumSource(EvaluationMode.class)
-	public void testAbortInLambdaCalledByJavaCode(EvaluationMode mode) {
-		CodeParser parser = createParser(settings(mode).stepLimit(10_000).build());
+	@Test
+	public void testAbortInLambdaCalledByJavaCode() {
+		CodeParser parser = createParser(ParserSettingsBuilder.create().stepLimit(10_000).build());
 		String code = "try { names.forEach((Object o) -> { " + ENDLESS_LOOP + " }); } catch (Throwable t) { } return 1;";
 		ExecutionAbortedException e = assertThrows(ExecutionAbortedException.class, () -> parser.evaluate(code, new TestClass()));
 		assertEquals(AbortReason.STEP_LIMIT, e.getReason());
@@ -111,13 +105,13 @@ public class ExecutionLimitsTest
 	}
 
 	/**
-	 * Under dynamic typing, code completion executes the code before the caret
+	 * Under dynamic typing, the completion of an expression executes the text before the caret
 	 */
 	@Test
 	public void testCompletionUnderDynamicTyping() {
-		CodeParser parser = createParser(settings(EvaluationMode.DYNAMIC_TYPING).stepLimit(10_000).build());
-		String code = ENDLESS_LOOP + " names.isEm";
-		ExecutionAbortedException e = assertThrows(ExecutionAbortedException.class, () -> parser.getCompletions(code, code.length(), new TestClass()));
+		ExpressionParser parser = Parsers.createExpressionParser(ParserSettingsBuilder.create().evaluationMode(EvaluationMode.DYNAMIC_TYPING).stepLimit(10_000).build());
+		String expression = "switch (1) { default -> { " + ENDLESS_LOOP + " names.isEm";
+		ExecutionAbortedException e = assertThrows(ExecutionAbortedException.class, () -> parser.getCompletions(expression, expression.length(), new TestClass()));
 		assertEquals(AbortReason.STEP_LIMIT, e.getReason());
 	}
 
@@ -128,7 +122,7 @@ public class ExecutionLimitsTest
 	@Test
 	@SuppressWarnings("unchecked")
 	public void testLambdaParserLambdaGetsBudgetPerCall() throws ParseException {
-		ParserSettings settings = settings(EvaluationMode.MIXED).stepLimit(1_000).build();
+		ParserSettings settings = ParserSettingsBuilder.create().stepLimit(1_000).build();
 		Predicate<String> finite = Parsers.createExpressionParserBuilder(settings).createLambdaParser(Predicate.class)
 			.evaluate("s -> { int i = 0; while (i < 10) { i++; } return true; }", null);
 		for (int i = 0; i < 100; i++) {
@@ -140,10 +134,9 @@ public class ExecutionLimitsTest
 		assertEquals(AbortReason.STEP_LIMIT, e.getReason());
 	}
 
-	@ParameterizedTest
-	@EnumSource(EvaluationMode.class)
-	public void testScriptLambdaCalledAfterRun(EvaluationMode mode) throws ParseException {
-		CodeParser parser = createParser(settings(mode).stepLimit(10_000).build());
+	@Test
+	public void testScriptLambdaCalledAfterRun() throws ParseException {
+		CodeParser parser = createParser(ParserSettingsBuilder.create().stepLimit(10_000).build());
 		Runnable runnable = (Runnable) parser.evaluate("Runnable r = () -> { " + ENDLESS_LOOP + " }; return r;", new TestClass());
 		ExecutionAbortedError e = assertThrows(ExecutionAbortedError.class, runnable::run);
 		assertEquals(AbortReason.STEP_LIMIT, e.getReason());
@@ -151,12 +144,8 @@ public class ExecutionLimitsTest
 
 	@Test
 	public void testNoLimitsByDefault() throws ParseException {
-		CodeParser parser = createParser(settings(EvaluationMode.MIXED).build());
+		CodeParser parser = createParser(ParserSettingsBuilder.create().build());
 		assertEquals(100_000, parser.evaluate("int i = 0; while (i < 100000) { i++; } return i;", new TestClass()));
-	}
-
-	private static ParserSettingsBuilder settings(EvaluationMode mode) {
-		return ParserSettingsBuilder.create().evaluationMode(mode);
 	}
 
 	private static CodeParser createParser(ParserSettings settings) {

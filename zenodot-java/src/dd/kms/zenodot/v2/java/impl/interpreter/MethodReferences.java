@@ -251,7 +251,7 @@ final class MethodReferences
 			String what = node.isConstructorReference() ? "No constructor of '" + JavaTypes.of(target.clazz).getName() + "'" : "No method '" + name.getName() + "' of '" + JavaTypes.of(target.clazz).getName() + "'";
 			throw ctx.typeError(name, what + " matches the method '" + JavaExecutable.of(Lambdas.getFunctionalMethod(firstInterface.toClass())) + "' of '" + firstInterface.getName() + "'", target.qualifier);
 		}
-		boolean selectAtRuntime = ctx.getSettings().getEvaluationMode() == EvaluationMode.DYNAMIC_TYPING;
+		boolean selectAtRuntime = ctx.run.evaluationMode == EvaluationMode.DYNAMIC_TYPING;
 		Match selected = matches.size() == 1 ? matches.get(0) : null;
 		if (selected == null && !selectAtRuntime) {
 			throw ctx.typeError(name, "Ambiguous method reference. Possible candidates are: " + matches.stream().map(Match::toString).collect(Collectors.joining(", ")), target.qualifier);

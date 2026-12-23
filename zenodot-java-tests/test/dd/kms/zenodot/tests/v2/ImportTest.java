@@ -10,12 +10,9 @@ import dd.kms.zenodot.v2.java.api.Parsers;
 import dd.kms.zenodot.v2.java.api.SemanticException;
 import dd.kms.zenodot.v2.java.api.SyntaxException;
 import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
-import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
 import dd.kms.zenodot.v2.java.api.tags.PackageRef;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -37,20 +34,18 @@ public class ImportTest
 
 	private final CodeParser	parser	= createParser(ParserSettingsBuilder.create());
 
-	@ParameterizedTest
-	@EnumSource(EvaluationMode.class)
-	public void testSingleTypeAndOnDemandImports(EvaluationMode mode) throws ParseException {
-		CodeParser parser = createParser(ParserSettingsBuilder.create().evaluationMode(mode));
+	@Test
+	public void testSingleTypeAndOnDemandImports() throws ParseException {
+		CodeParser parser = createParser(ParserSettingsBuilder.create());
 		assertEquals(1, parser.evaluate("import java.util.ArrayList; ArrayList<String> l = new ArrayList<>(); l.add(\"a\"); return l.size();", null));
 		assertEquals(0, parser.evaluate("import java.util.*; List<String> l = new ArrayList<>(); return l.size();", null));
 		assertEquals(Map.Entry.class, parser.evaluate("import java.util.Map.*; return Entry.class;", null));
 		assertEquals(Map.Entry.class, parser.evaluate("import java.util.Map.Entry; return Entry.class;", null));
 	}
 
-	@ParameterizedTest
-	@EnumSource(EvaluationMode.class)
-	public void testStaticImports(EvaluationMode mode) throws ParseException {
-		CodeParser parser = createParser(ParserSettingsBuilder.create().evaluationMode(mode));
+	@Test
+	public void testStaticImports() throws ParseException {
+		CodeParser parser = createParser(ParserSettingsBuilder.create());
 		assertEquals(5, parser.evaluate("import static java.lang.Math.*; return max(1, 2) + abs(-3);", null));
 		assertEquals(Math.PI, parser.evaluate("import static java.lang.Math.PI; return PI;", null));
 		assertEquals(2, parser.evaluate("import static java.lang.Math.max; return max(1, 2);", null));

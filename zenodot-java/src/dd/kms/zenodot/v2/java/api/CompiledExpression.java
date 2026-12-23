@@ -38,8 +38,8 @@ public class CompiledExpression
 	}
 
 	/**
-	 * Reports the uses of constructs in the text. The report has no errors, but under dynamic typing it may still be
-	 * incomplete (see {@link ConstructReport#isComplete()}).
+	 * Reports the uses of constructs in the text. The report has no errors, but for an expression under dynamic typing it
+	 * may still be incomplete (see {@link ConstructReport#isComplete()}).
 	 */
 	public ConstructReport getConstructs() {
 		return compiled.getConstructs();

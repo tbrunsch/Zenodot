@@ -128,57 +128,52 @@ public class ExtensionExceptionTest
 		}
 	}
 
-	@ParameterizedTest
-	@EnumSource(EvaluationMode.class)
-	public void testScriptCatchesException(EvaluationMode mode) throws ParseException {
-		assertEquals(10, evaluate(mode, "return #numbers.get(0);"));
-		assertEquals("caught", evaluate(mode, "try { return #numbers.get(1); } catch (ClassCastException e) { return \"caught\"; }"));
-		assertEquals("caught", evaluate(mode, "try { run { int i = #numbers.get(1); } } catch (ClassCastException e) { return \"caught\"; } return null;"));
+	@Test
+	public void testScriptCatchesException() throws ParseException {
+		assertEquals(10, evaluate("return #numbers.get(0);"));
+		assertEquals("caught", evaluate("try { return #numbers.get(1); } catch (ClassCastException e) { return \"caught\"; }"));
+		assertEquals("caught", evaluate("try { run { int i = #numbers.get(1); } } catch (ClassCastException e) { return \"caught\"; } return null;"));
 	}
 
-	@ParameterizedTest
-	@EnumSource(EvaluationMode.class)
-	public void testUncaughtException(EvaluationMode mode) {
+	@Test
+	public void testUncaughtException() {
 		// the position is that of the node whose handler failed, not that of the node around it
 		String code = "run { int i = 1 + #numbers.get(1); }";
-		EvaluationException exception = assertThrows(EvaluationException.class, () -> evaluate(mode, code));
+		EvaluationException exception = assertThrows(EvaluationException.class, () -> evaluate(code));
 		assertEquals(code.indexOf('#'), exception.getPosition());
 		assertInstanceOf(ClassCastException.class, exception.getCause());
 	}
 
-	@ParameterizedTest
-	@EnumSource(EvaluationMode.class)
-	public void testZenodotSignalsPassHandlers(EvaluationMode mode) throws ParseException {
-		assertEquals(1, evaluate(mode, "run return 1;"));
-		assertEquals(3, evaluate(mode, "int i = 0; while (true) { i++; run if (i < 3) continue; run break; } return i;"));
-		assertEquals(2, evaluate(mode, "return switch (1) { default -> { run yield 2; } };"));
+	@Test
+	public void testZenodotSignalsPassHandlers() throws ParseException {
+		assertEquals(1, evaluate("run return 1;"));
+		assertEquals(3, evaluate("int i = 0; while (true) { i++; run if (i < 3) continue; run break; } return i;"));
+		assertEquals(2, evaluate("return switch (1) { default -> { run yield 2; } };"));
 		// an exception of the script keeps its position
 		String code = "run throw new IllegalStateException();";
-		EvaluationException exception = assertThrows(EvaluationException.class, () -> evaluate(mode, code));
+		EvaluationException exception = assertThrows(EvaluationException.class, () -> evaluate(code));
 		assertEquals(code.indexOf("throw"), exception.getPosition());
 		assertInstanceOf(IllegalStateException.class, exception.getCause());
 	}
 
-	@ParameterizedTest
-	@EnumSource(EvaluationMode.class)
-	public void testScriptCannotCatchZenodotErrors(EvaluationMode mode) {
-		assertThrows(SemanticException.class, () -> evaluate(mode, "try { run unknown(); } catch (Throwable t) { }"));
+	@Test
+	public void testScriptCannotCatchZenodotErrors() {
+		assertThrows(SemanticException.class, () -> evaluate("try { run unknown(); } catch (Throwable t) { }"));
 
-		ExecutionAbortedException aborted = assertThrows(ExecutionAbortedException.class, () -> evaluate(mode, "try { run while (true) { } } catch (Throwable t) { }"));
+		ExecutionAbortedException aborted = assertThrows(ExecutionAbortedException.class, () -> evaluate("try { run while (true) { } } catch (Throwable t) { }"));
 		assertInstanceOf(ExecutionAbortedError.class, aborted.getCause());
 
-		EvaluationException denied = assertThrows(EvaluationException.class, () -> evaluate(mode, "try { run System.gc(); } catch (Throwable t) { }"));
+		EvaluationException denied = assertThrows(EvaluationException.class, () -> evaluate("try { run System.gc(); } catch (Throwable t) { }"));
 		assertInstanceOf(SecurityException.class, denied.getCause());
 	}
 
 	/**
-	 * The value of the field is known without executing the code. Under static typing, the analysis ignores it.
+	 * The value of the field is known without executing the code, but the analysis ignores it
 	 */
-	@ParameterizedTest
-	@EnumSource(EvaluationMode.class)
-	public void testKnownValueInCode(EvaluationMode mode) throws ParseException {
-		assertEquals("caught", evaluate(mode, "try { return #box.value; } catch (ClassCastException e) { return \"caught\"; }"));
-		EvaluationException exception = assertThrows(EvaluationException.class, () -> evaluate(mode, "return #box.value;"));
+	@Test
+	public void testKnownValueInCode() throws ParseException {
+		assertEquals("caught", evaluate("try { return #box.value; } catch (ClassCastException e) { return \"caught\"; }"));
+		EvaluationException exception = assertThrows(EvaluationException.class, () -> evaluate("return #box.value;"));
 		assertInstanceOf(ClassCastException.class, exception.getCause());
 	}
 
@@ -209,11 +204,11 @@ public class ExtensionExceptionTest
 	 */
 	@Test
 	public void testBugInHandler() {
-		assertThrows(UnsupportedOperationException.class, () -> evaluate(EvaluationMode.STATIC_TYPING, "broken;"));
+		assertThrows(UnsupportedOperationException.class, () -> evaluate("broken;"));
 	}
 
-	private static Object evaluate(EvaluationMode mode, String code) throws ParseException {
-		return createParserBuilder(mode).createCodeParser().evaluate(code, null);
+	private static Object evaluate(String code) throws ParseException {
+		return createParserBuilder(EvaluationMode.STATIC_TYPING).createCodeParser().evaluate(code, null);
 	}
 
 	private static ExpressionParserBuilder createParserBuilder(EvaluationMode mode) {

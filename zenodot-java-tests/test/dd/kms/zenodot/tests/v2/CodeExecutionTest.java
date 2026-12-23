@@ -4,10 +4,12 @@ import dd.kms.zenodot.v2.java.api.CodeParser;
 import dd.kms.zenodot.v2.java.api.CompiledExpression;
 import dd.kms.zenodot.v2.java.api.EvaluationException;
 import dd.kms.zenodot.v2.java.api.ExpressionParser;
+import dd.kms.zenodot.v2.java.api.ExpressionParserBuilder;
 import dd.kms.zenodot.v2.java.api.ParseException;
 import dd.kms.zenodot.v2.java.api.Parsers;
 import dd.kms.zenodot.v2.java.api.SemanticException;
 import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
+import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
 import dd.kms.zenodot.v2.java.common.AccessModifier;
 import org.junit.jupiter.api.Test;
@@ -19,16 +21,16 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Statements and operators that Zenodot 1 did not support
  */
 public class CodeExecutionTest
 {
-	@ParameterizedTest
-	@EnumSource(EvaluationMode.class)
-	public void testControlFlow(EvaluationMode mode) throws ParseException {
-		CodeParser parser = createParser(mode);
+	@Test
+	public void testControlFlow() throws ParseException {
+		CodeParser parser = createParser();
 		TestClass testInstance = new TestClass();
 		assertEquals(45,	parser.evaluate("int sum = 0; for (int i = 0; i < 10; i++) { sum += i; } return sum;", testInstance));
 		assertEquals(10,	parser.evaluate("int i = 0; while (true) { if (i == 10) break; i++; } return i;", testInstance));
@@ -39,10 +41,9 @@ public class CodeExecutionTest
 		assertEquals("neg",	parser.evaluate("int x = -3; if (x > 0) { return \"pos\"; } else if (x < 0) { return \"neg\"; } else { return \"zero\"; }", testInstance));
 	}
 
-	@ParameterizedTest
-	@EnumSource(EvaluationMode.class)
-	public void testExceptions(EvaluationMode mode) throws ParseException {
-		CodeParser parser = createParser(mode);
+	@Test
+	public void testExceptions() throws ParseException {
+		CodeParser parser = createParser();
 		TestClass testInstance = new TestClass();
 		assertEquals("caught x",	parser.evaluate("try { throw new IllegalStateException(\"x\"); } catch (IllegalStateException e) { return \"caught \" + e.getMessage(); }", testInstance));
 		assertEquals(2,				parser.evaluate("int n = 0; try { n++; } finally { n++; } return n;", testInstance));
@@ -54,7 +55,7 @@ public class CodeExecutionTest
 	@ParameterizedTest
 	@EnumSource(EvaluationMode.class)
 	public void testOperators(EvaluationMode mode) throws ParseException {
-		CodeParser parser = createParser(mode);
+		CodeParser parser = createParser();
 		ExpressionParser expressionParser = createExpressionParser(mode);
 		TestClass testInstance = new TestClass();
 		assertEquals(3,			expressionParser.evaluate("counter++", testInstance));
@@ -67,10 +68,9 @@ public class CodeExecutionTest
 		assertEquals((byte) 5,	parser.evaluate("byte b = 5; return b;", testInstance));
 	}
 
-	@ParameterizedTest
-	@EnumSource(EvaluationMode.class)
-	public void testLambdasWithBlockBodies(EvaluationMode mode) throws ParseException {
-		CodeParser parser = createParser(mode);
+	@Test
+	public void testLambdasWithBlockBodies() throws ParseException {
+		CodeParser parser = createParser();
 		TestClass testInstance = new TestClass();
 		parser.evaluate("names.forEach((Object o) -> { if (!o.equals(\"b\")) { log.add(o + \"!\"); } });", testInstance);
 		assertEquals(2, testInstance.log.size());
@@ -79,12 +79,11 @@ public class CodeExecutionTest
 	}
 
 	/**
-	 * Failures that Java only detects at runtime can be caught by the script in every mode
+	 * Failures that Java only detects at runtime can be caught by the script
 	 */
-	@ParameterizedTest
-	@EnumSource(EvaluationMode.class)
-	public void testRuntimeFailuresCanBeCaught(EvaluationMode mode) throws ParseException {
-		CodeParser parser = createParser(mode);
+	@Test
+	public void testRuntimeFailuresCanBeCaught() throws ParseException {
+		CodeParser parser = createParser();
 		String[][] failures = {
 			{ "Integer i = (Integer) getText();",							"ClassCastException" },
 			{ "Object o = \"a\"; Integer i = (Integer) o;",				"ClassCastException" },
@@ -106,24 +105,37 @@ public class CodeExecutionTest
 	}
 
 	/**
-	 * Code has static typing instead of mixed typing, expressions keep it
+	 * Code has static typing, whatever the settings say. Expressions have the mode of the settings.
 	 */
-	@Test
-	public void testNoMixedTypingForCode() throws ParseException {
-		assertEquals(4, createExpressionParser(EvaluationMode.MIXED).evaluate("object.length()", new TestClass()));
-		assertEquals(4, createParser(EvaluationMode.DYNAMIC_TYPING).evaluate("return object.length();", new TestClass()));
-		for (EvaluationMode mode : new EvaluationMode[]{ EvaluationMode.STATIC_TYPING, EvaluationMode.MIXED }) {
-			CodeParser parser = createParser(mode);
-			assertThrows(SemanticException.class, () -> parser.evaluate("return object.length();", new TestClass()));
-			// the overload is selected by the declared type, like in Java
-			assertEquals(true, parser.evaluate("Object o = new char[]{ 'a' }; return String.valueOf(o).startsWith(\"[C@\");", new TestClass()));
-		}
-	}
-
 	@ParameterizedTest
 	@EnumSource(EvaluationMode.class)
-	public void testSemanticErrors(EvaluationMode mode) {
-		CodeParser parser = createParser(mode);
+	public void testStaticTypingForCode(EvaluationMode mode) throws ParseException {
+		TestClass testInstance = new TestClass();
+		ExpressionParserBuilder builder = Parsers.createExpressionParserBuilder(createSettings(mode));
+		ExpressionParser expressionParser = builder.createExpressionParser();
+		if (mode == EvaluationMode.STATIC_TYPING) {
+			assertThrows(SemanticException.class, () -> expressionParser.evaluate("object.length()", testInstance));
+		} else {
+			assertEquals(4, expressionParser.evaluate("object.length()", testInstance));
+		}
+
+		CodeParser parser = builder.createCodeParser();
+		// evaluation, compilation, completion and report use the declared type; the error prevents the side effect
+		String code = "counter = 10; return object.length();";
+		assertThrows(SemanticException.class, () -> parser.evaluate(code, testInstance));
+		assertThrows(SemanticException.class, () -> parser.compile(code, testInstance));
+		assertEquals(1, parser.getConstructs(code, testInstance).getErrors().size());
+		String codeToComplete = "counter = 10; object.leng";
+		assertTrue(parser.getCompletions(codeToComplete, codeToComplete.length(), testInstance).stream().noneMatch(completion -> completion.getTextToInsert().equals("length()")));
+		assertEquals(3, testInstance.counter);
+		assertEquals(4, parser.evaluate("return ((String) object).length();", testInstance));
+		// the overload is selected by the declared type, like in Java
+		assertEquals(true, parser.evaluate("Object o = new char[]{ 'a' }; return String.valueOf(o).startsWith(\"[C@\");", testInstance));
+	}
+
+	@Test
+	public void testSemanticErrors() {
+		CodeParser parser = createParser();
 		TestClass testInstance = new TestClass();
 		assertThrows(SemanticException.class, () -> parser.evaluate("final int x = 1; x = 2; return x;", testInstance));
 		assertThrows(SemanticException.class, () -> parser.evaluate("int x = 1; int x = 2; return x;", testInstance));
@@ -132,24 +144,18 @@ public class CodeExecutionTest
 		assertThrows(SemanticException.class, () -> parser.evaluate("break;", testInstance));
 	}
 
-	/**
-	 * Under dynamic typing, the code is executed without prior analysis (as in Zenodot 1), so side effects
-	 * before the error happen
-	 */
-	@ParameterizedTest
-	@EnumSource(value = EvaluationMode.class, names = { "STATIC_TYPING", "MIXED" })
-	public void testErrorsHaveNoSideEffects(EvaluationMode mode) {
-		CodeParser parser = createParser(mode);
+	@Test
+	public void testErrorsHaveNoSideEffects() {
+		CodeParser parser = createParser();
 		TestClass testInstance = new TestClass();
 		// the error comes after the side effect: no part of the code is executed
 		assertThrows(SemanticException.class, () -> parser.evaluate("counter = 10; unknownVariable = 1;", testInstance));
 		assertEquals(3, testInstance.counter);
 	}
 
-	@ParameterizedTest
-	@EnumSource(EvaluationMode.class)
-	public void testCompiledCode(EvaluationMode mode) throws ParseException {
-		CodeParser parser = createParser(mode);
+	@Test
+	public void testCompiledCode() throws ParseException {
+		CodeParser parser = createParser();
 		CompiledExpression compiled = parser.compileForType("int sum = 0; for (int v : values) sum += v * factor; return sum;", TestClass.class);
 		TestClass instance1 = new TestClass();
 		TestClass instance2 = new TestClass();
@@ -158,20 +164,20 @@ public class CodeExecutionTest
 		assertEquals(60,	compiled.evaluate(instance2));
 	}
 
-	private static CodeParser createParser(EvaluationMode mode) {
-		return Parsers.createCodeParser(ParserSettingsBuilder.create()
-			.evaluationMode(mode)
-			.minimumFieldAccessModifier(AccessModifier.PACKAGE_PRIVATE)
-			.minimumMethodAccessModifier(AccessModifier.PACKAGE_PRIVATE)
-			.build());
+	private static CodeParser createParser() {
+		return Parsers.createCodeParser(createSettings(EvaluationMode.STATIC_TYPING));
 	}
 
 	private static ExpressionParser createExpressionParser(EvaluationMode mode) {
-		return Parsers.createExpressionParser(ParserSettingsBuilder.create()
+		return Parsers.createExpressionParser(createSettings(mode));
+	}
+
+	private static ParserSettings createSettings(EvaluationMode mode) {
+		return ParserSettingsBuilder.create()
 			.evaluationMode(mode)
 			.minimumFieldAccessModifier(AccessModifier.PACKAGE_PRIVATE)
 			.minimumMethodAccessModifier(AccessModifier.PACKAGE_PRIVATE)
-			.build());
+			.build();
 	}
 
 	static class TestClass

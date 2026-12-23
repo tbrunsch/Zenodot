@@ -45,8 +45,8 @@ public abstract class ParseException extends Exception
 	 * Returns all errors of the run that threw this exception, sorted by their start. The first one is the reported
 	 * error. Only an analysis finds several errors: it records the first error of each statement and continues with
 	 * the next statement. An execution stops at its first error, so this list has one entry if the execution fails
-	 * after a successful analysis, or if no analysis runs (under
-	 * {@link dd.kms.zenodot.v2.java.api.settings.EvaluationMode#DYNAMIC_TYPING DYNAMIC_TYPING} without syntax errors).
+	 * after a successful analysis, or if no analysis runs (for an expression without syntax errors under
+	 * {@link dd.kms.zenodot.v2.java.api.settings.EvaluationMode#DYNAMIC_TYPING DYNAMIC_TYPING}).
 	 * Code completion only lists the errors before the caret.
 	 */
 	public List<Diagnostic> getErrors() {

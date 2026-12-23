@@ -181,8 +181,8 @@ final class ScriptMethods
 	 */
 
 	/**
-	 * Analyses the body once types-only, like the body of a lambda. An execution run does nothing here, except for the
-	 * body that contains the caret (code completion under dynamic typing).
+	 * Analyses the body once types-only, like the body of a lambda. An execution run does nothing here. If the signature
+	 * has an error, only the body that contains the caret is analysed.
 	 */
 	static Value evaluateDeclaration(MethodDeclarationNode node, Context ctx) {
 		ScriptMethod method = ctx.run.scriptMethods.methodsByNode.get(node);

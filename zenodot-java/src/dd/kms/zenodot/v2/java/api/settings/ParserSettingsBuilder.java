@@ -56,6 +56,9 @@ public final class ParserSettingsBuilder
 
 	private ParserSettingsBuilder() {}
 
+	/**
+	 * Sets how types are determined in expressions. Code always has static typing.
+	 */
 	public ParserSettingsBuilder evaluationMode(EvaluationMode evaluationMode) {
 		this.evaluationMode = evaluationMode;
 		return this;
@@ -115,8 +118,8 @@ public final class ParserSettingsBuilder
 	 * <br>
 	 * The limits apply to every run of the interpreter and to every call of a script lambda after the run that
 	 * created it. A call of a parser method (e.g. {@code execute}, {@code getCompletions}) usually consists of one
-	 * run; {@code evaluate} and {@code execute} run an analysis before the execution unless the evaluation mode is
-	 * {@link EvaluationMode#DYNAMIC_TYPING}. Each run gets the full limits. The analysis evaluates each node about
+	 * run; {@code evaluate} and {@code execute} run an analysis before the execution, except for expressions
+	 * under {@link EvaluationMode#DYNAMIC_TYPING}. Each run gets the full limits. The analysis evaluates each node about
 	 * once, so it takes few steps compared to the execution. When a limit is reached, the run is aborted with an
 	 * {@link dd.kms.zenodot.v2.java.api.ExecutionAbortedException} (or an
 	 * {@link dd.kms.zenodot.v2.core.eval.ExecutionAbortedError} from a lambda called later).

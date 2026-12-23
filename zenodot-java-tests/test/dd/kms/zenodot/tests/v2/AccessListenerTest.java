@@ -76,8 +76,8 @@ public class AccessListenerTest
 	}
 
 	/**
-	 * The called method may override the allowed one: under mixed and dynamic typing, {@code names.size()} calls
-	 * {@code ArrayList.size()}. A tag on {@code List.size()} covers it.
+	 * The called method may override the allowed one: in expressions under mixed and dynamic typing, {@code names.size()}
+	 * calls {@code ArrayList.size()}. A tag on {@code List.size()} covers it.
 	 */
 	@ParameterizedTest
 	@EnumSource(EvaluationMode.class)

@@ -16,6 +16,7 @@ import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
 import dd.kms.zenodot.v2.java.common.AccessModifier;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -41,7 +42,7 @@ public class MethodReferenceTest
 	@ParameterizedTest
 	@EnumSource(EvaluationMode.class)
 	public void testForms(EvaluationMode mode) throws ParseException {
-		CodeParser parser = createParser(mode);
+		CodeParser parser = createParser();
 		ExpressionParser expressionParser = createExpressionParser(mode);
 		TestClass testInstance = new TestClass();
 		// static method
@@ -87,16 +88,22 @@ public class MethodReferenceTest
 		assertEquals("abbccc", parser.evaluate("names.stream().map(StringBuilder::new).map(Object::toString).collect(Collectors.joining())", testInstance));
 		/*
 		 * If the type of the elements is unknown, StringBuilder(String), StringBuilder(CharSequence) and
-		 * StringBuilder(int) all accept an Object that is cast. Static and mixed typing select once and find this ambiguous; dynamic typing selects by the
-		 * runtime class String.
+		 * StringBuilder(int) all accept an Object that is cast. Static and mixed typing select once and find this
+		 * ambiguous; dynamic typing selects by the runtime class String.
 		 */
 		String expression = "((java.util.List) names).stream().map(StringBuilder::new).map(Object::toString).collect(Collectors.joining())";
+		// the body of a lambda is analysed without values, also under dynamic typing
+		String lambdaExpression = "((Supplier) () -> " + expression + ").get()";
 		if (mode == EvaluationMode.DYNAMIC_TYPING) {
 			assertEquals("abbccc", parser.evaluate(expression, testInstance));
+			assertEquals("abbccc", parser.evaluate(lambdaExpression, testInstance));
 		} else {
-			SemanticException e = assertThrows(SemanticException.class, () -> parser.evaluate(expression, testInstance));
-			assertTrue(e.getMessage().contains("Ambiguous method reference"), e.getMessage());
+			assertAmbiguous(() -> parser.evaluate(expression, testInstance));
+			assertAmbiguous(() -> parser.evaluate(lambdaExpression, testInstance));
 		}
+		// code has static typing, also if the settings select dynamic typing
+		CodeParser codeParser = Parsers.createCodeParser(createSettings(mode).build());
+		assertAmbiguous(() -> codeParser.evaluate("return " + expression + ";", testInstance));
 		// Integer::toString is ambiguous in Java (static toString(int) and toString()), in all modes here
 		assertThrows(SemanticException.class, () -> parser.evaluate("((Function) Integer::toString).apply(5)", testInstance));
 	}
@@ -117,7 +124,7 @@ public class MethodReferenceTest
 	@ParameterizedTest
 	@EnumSource(EvaluationMode.class)
 	public void testErrors(EvaluationMode mode) {
-		CodeParser parser = createParser(mode);
+		CodeParser parser = createParser();
 		ExpressionParser expressionParser = createExpressionParser(mode);
 		TestClass testInstance = new TestClass();
 		SemanticException noTarget = assertThrows(SemanticException.class, () -> expressionParser.evaluate("String::length", testInstance));
@@ -131,18 +138,17 @@ public class MethodReferenceTest
 			.variables(Variables.create().createVariable("s", String.class, null, true))
 			.createExpressionParser();
 		assertThrows(expectedClass, () -> parserWithVariable.evaluate("(Supplier) s::length", testInstance));
-		// code has no mixed typing
+		// code has static typing
 		assertThrows(EvaluationException.class, () -> parser.evaluate("String s = null; Supplier sup = s::length; return 1;", testInstance));
 	}
 
-	@ParameterizedTest
-	@EnumSource(EvaluationMode.class)
-	public void testCompletion(EvaluationMode mode) throws ParseException {
-		assertEquals("valueOf",	getFirstCompletion(mode, "Stream.of(1).map(String::valueO"));
-		assertEquals("print",	getFirstCompletion(mode, "names.forEach(System.out::print"));
-		assertEquals("new",		getFirstCompletion(mode, "Supplier s = ArrayList::ne"));
+	@Test
+	public void testCompletion() throws ParseException {
+		assertEquals("valueOf",	getFirstCompletion("Stream.of(1).map(String::valueO"));
+		assertEquals("print",	getFirstCompletion("names.forEach(System.out::print"));
+		assertEquals("new",		getFirstCompletion("Supplier s = ArrayList::ne"));
 		// methods that match the functional interface are rated higher: length() and hashCode() return an int
-		assertTrue(ImmutableSet.of("length", "hashCode").contains(getFirstCompletion(mode, "ToIntFunction f = String::")));
+		assertTrue(ImmutableSet.of("length", "hashCode").contains(getFirstCompletion("ToIntFunction f = String::")));
 	}
 
 	@Test
@@ -193,8 +199,13 @@ public class MethodReferenceTest
 		assertEquals(ImmutableList.of(), testInstance.deleted);
 	}
 
-	private static String getFirstCompletion(EvaluationMode mode, String code) throws ParseException {
-		List<CodeCompletion> completions = createParser(mode).getCompletions(code, code.length(), new TestClass());
+	private static void assertAmbiguous(Executable evaluation) {
+		SemanticException e = assertThrows(SemanticException.class, evaluation);
+		assertTrue(e.getMessage().contains("Ambiguous method reference"), e.getMessage());
+	}
+
+	private static String getFirstCompletion(String code) throws ParseException {
+		List<CodeCompletion> completions = createParser().getCompletions(code, code.length(), new TestClass());
 		List<String> texts = completions.stream()
 			.sorted(Parsers.COMPLETION_COMPARATOR)
 			.map(CodeCompletion::getTextToInsert)
@@ -202,8 +213,8 @@ public class MethodReferenceTest
 		return texts.isEmpty() ? null : texts.get(0);
 	}
 
-	private static CodeParser createParser(EvaluationMode mode) {
-		return Parsers.createCodeParser(createSettings(mode).build());
+	private static CodeParser createParser() {
+		return Parsers.createCodeParser(createSettings(EvaluationMode.STATIC_TYPING).build());
 	}
 
 	private static ExpressionParser createExpressionParser(EvaluationMode mode) {

@@ -95,11 +95,11 @@ public final class Interpreter
 	}
 
 	/**
-	 * Code has static typing instead of mixed typing (see {@link dd.kms.zenodot.v2.java.api.CodeParser})
+	 * The evaluation mode of the settings only applies to expressions, code always has static typing (see
+	 * {@link dd.kms.zenodot.v2.java.api.CodeParser})
 	 */
 	private EvaluationMode getEvaluationMode(Source source) {
-		EvaluationMode mode = settings.getEvaluationMode();
-		return source.code && mode == EvaluationMode.MIXED ? EvaluationMode.STATIC_TYPING : mode;
+		return source.code ? EvaluationMode.STATIC_TYPING : settings.getEvaluationMode();
 	}
 
 	/**
@@ -296,7 +296,7 @@ public final class Interpreter
 	@Nullable
 	private Signals.CompletionFound runForCompletion(ParseResult parseResult, Source source, Value thisValue, Expectation expectation, @Nullable Node target, int caretPosition, @Nullable Node argumentInfoCall, int argumentInfoIndex) throws ParseException {
 		Policy policy = Policy.completion(getEvaluationMode(source));
-		RunState run = new RunState(config, settings, source.text, new ResolutionCache(), thisValue.getDeclaredClass(), true, false, parseResult.getRoot(), target, caretPosition);
+		RunState run = new RunState(config, settings, getEvaluationMode(source), source.text, new ResolutionCache(), thisValue.getDeclaredClass(), true, false, parseResult.getRoot(), target, caretPosition);
 		run.argumentInfoCall = argumentInfoCall;
 		run.argumentInfoIndex = argumentInfoIndex;
 		try {
@@ -317,7 +317,7 @@ public final class Interpreter
 	 * Runs
 	 */
 	private RunState analyse(ParseResult parseResult, Source source, Value thisValue, Policy policy, Expectation expectation, ResolutionCache cache) throws ExecutionAbortedException {
-		RunState run = new RunState(config, settings, source.text, cache, thisValue.getDeclaredClass(), true, true, parseResult.getRoot(), null, -1);
+		RunState run = new RunState(config, settings, getEvaluationMode(source), source.text, cache, thisValue.getDeclaredClass(), true, true, parseResult.getRoot(), null, -1);
 		runTolerant(run, policy, parseResult.getRoot(), source, thisValue, expectation);
 		return run;
 	}
@@ -341,8 +341,6 @@ public final class Interpreter
 		} catch (Signals.ScriptException e) {
 			abortIfInterrupted(run, e);
 			run.addDiagnostic(Diagnostic.evaluationError(e.node.getStart(), e.node.getEnd(), describe(e.getThrown()), e.getThrown()));
-		} catch (Signals.ReturnSignal e) {
-			// only in execution runs for code completion: the run ends before the target has been reached
 		} catch (StackOverflowError e) {
 			run.addDiagnostic(Diagnostic.syntaxError(root.getStart(), root.getEnd(), NESTED_TOO_DEEPLY, false));
 		} catch (ExecutionAbortedError e) {
@@ -354,7 +352,7 @@ public final class Interpreter
 
 	@Nullable
 	private Object execute(ParseResult parseResult, Source source, Value thisValue, Expectation expectation, ResolutionCache cache) throws ParseException {
-		RunState run = new RunState(config, settings, source.text, cache, thisValue.getDeclaredClass(), false, false, parseResult.getRoot(), null, -1);
+		RunState run = new RunState(config, settings, getEvaluationMode(source), source.text, cache, thisValue.getDeclaredClass(), false, false, parseResult.getRoot(), null, -1);
 		Context ctx = createRootContext(run, Policy.execution(getEvaluationMode(source)), thisValue);
 		Node root = parseResult.getRoot();
 		try {
@@ -490,7 +488,7 @@ public final class Interpreter
 		ParseResult parseResult = parse(new Source(text, false));
 		throwIfErrors(parseResult.getText(), parseResult.getSyntaxErrors());
 		TypeNode typeNode = toQualifiedName(parseResult, text, packagesOnly);
-		RunState run = new RunState(config, settings, text, new ResolutionCache(), null, false, false, parseResult.getRoot(), null, -1);
+		RunState run = new RunState(config, settings, settings.getEvaluationMode(), text, new ResolutionCache(), null, false, false, parseResult.getRoot(), null, -1);
 		Context ctx = createRootContext(run, Policy.TYPES_ONLY, thisType(JavaTypes.OBJECT));
 		try {
 			return resolveQualifiedName(ctx, typeNode, packagesOnly);
@@ -509,7 +507,7 @@ public final class Interpreter
 				target = namePart;
 			}
 		}
-		RunState run = new RunState(config, settings, text, new ResolutionCache(), null, true, false, parseResult.getRoot(), target, caretPosition);
+		RunState run = new RunState(config, settings, settings.getEvaluationMode(), text, new ResolutionCache(), null, true, false, parseResult.getRoot(), target, caretPosition);
 		Context ctx = createRootContext(run, Policy.TYPES_ONLY, thisType(JavaTypes.OBJECT));
 		try {
 			resolveQualifiedName(ctx, typeNode, packagesOnly);

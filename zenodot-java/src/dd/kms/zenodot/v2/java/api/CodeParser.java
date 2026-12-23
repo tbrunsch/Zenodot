@@ -7,9 +7,9 @@ import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
  * value of the {@code return} statement that ends it, or {@code null}. Use an {@link ExpressionParser} for single
  * expressions.<br>
  * <br>
- * Code is typed statically, like in Java, unless the settings select
- * {@link dd.kms.zenodot.v2.java.api.settings.EvaluationMode#DYNAMIC_TYPING DYNAMIC_TYPING}:
- * {@link dd.kms.zenodot.v2.java.api.settings.EvaluationMode#MIXED MIXED} typing only exists for expressions.
+ * Code always has static typing, like in Java: the {@link dd.kms.zenodot.v2.java.api.settings.EvaluationMode} of the
+ * settings only applies to expressions. So a text is completely checked before it is executed, and code completion does
+ * not execute anything. Members of the runtime class need a cast: {@code ((String) o).length()} for an {@code Object o}.
  */
 public final class CodeParser extends JavaParser
 {

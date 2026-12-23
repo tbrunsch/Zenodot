@@ -11,9 +11,9 @@ import java.util.List;
  * allowed constructs, before it evaluates the text. Such a check must reject a report that is not
  * {@link #isComplete() complete}.<br>
  * <br>
- * Under static typing, the evaluation uses exactly the reported methods, constructors and fields. Under mixed and
- * dynamic typing, it selects them again by the runtime types, which may yield an overriding method or another
- * overload. Only an {@link dd.kms.zenodot.v2.core.access.AccessListener} sees these.
+ * For code and for expressions under static typing, the evaluation uses exactly the reported methods, constructors and
+ * fields. For expressions under mixed and dynamic typing, it selects them again by the runtime types, which may yield an
+ * overriding method or another overload. Only an {@link dd.kms.zenodot.v2.core.access.AccessListener} sees these.
  */
 public final class ConstructReport
 {
@@ -44,8 +44,8 @@ public final class ConstructReport
 	}
 
 	/**
-	 * Returns false if uses may be missing, because the text has errors or because, under dynamic typing, a member can
-	 * only be resolved when the text is evaluated
+	 * Returns false if uses may be missing, because the text has errors or because a member of an expression can,
+	 * under dynamic typing, only be resolved when the expression is evaluated
 	 */
 	public boolean isComplete() {
 		return errors.isEmpty() && !unresolvedUntilRuntime;

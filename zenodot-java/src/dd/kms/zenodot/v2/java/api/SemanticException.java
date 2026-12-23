@@ -8,8 +8,8 @@ import java.util.List;
 
 /**
  * The text is well-formed, but means nothing valid, e.g. an unknown method, a type mismatch or an ambiguous call.
- * Usually nothing has been executed. Under dynamic typing, members are resolved at runtime, so this exception can
- * also be thrown after side effects.
+ * Usually nothing has been executed. In expressions under dynamic typing, members are resolved at runtime, so this
+ * exception can also be thrown after side effects.
  */
 public class SemanticException extends ParseException
 {
