@@ -63,7 +63,7 @@ String code = "int sum = 0; for (int i = 1; i <= 10; i++) { sum += i % 2 == 0 ? 
 System.out.println("Result: " + parser.evaluate(code));	// prints 30
 ```
 
-More documentation is in `zenodot-core/docs`: the [architecture](zenodot-core/docs/Architecture.md), the [extension guide](zenodot-core/docs/ExtensionGuide.md) and the [changelog](changelog.md).
+More documentation is in `zenodot-core/docs`. Start with the [introduction](zenodot-core/docs/Introduction.md), which explains the ideas. There are also the [architecture](zenodot-core/docs/Architecture.md), the [extension guide](zenodot-core/docs/ExtensionGuide.md) and the [changelog](changelog.md).
 
 # Target
 Zenodot has been developed to complement the traditional IDE-based debugging. The traditional debugging steps are as follows:
