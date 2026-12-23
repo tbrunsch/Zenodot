@@ -6,7 +6,6 @@ import dd.kms.zenodot.v2.core.eval.ExecutionBudget;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.nodes.Nodes;
 import dd.kms.zenodot.v2.core.parser.Diagnostic;
-import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
 import dd.kms.zenodot.v2.java.impl.classes.ClassDataProvider;
 
@@ -20,11 +19,6 @@ final class RunState
 {
 	final ResolverConfiguration		config;
 	final ParserSettings			settings;
-
-	/**
-	 * The mode of this run. It differs from that of the {@link #settings} for code, which always has static typing.
-	 */
-	final EvaluationMode			evaluationMode;
 	final String					text;
 	final ResolutionCache			cache;
 	final ClassDataProvider			classDataProvider;
@@ -84,10 +78,9 @@ final class RunState
 	 */
 	final Map<Object, Set<String>>	tagsByConstruct		= new ConcurrentHashMap<>();
 
-	RunState(ResolverConfiguration config, ParserSettings settings, EvaluationMode evaluationMode, String text, ResolutionCache cache, @Nullable Class<?> thisClass, boolean tolerant, boolean collectConstructUses, @Nullable Node root, @Nullable Node completionTarget, int caretPosition) {
+	RunState(ResolverConfiguration config, ParserSettings settings, String text, ResolutionCache cache, @Nullable Class<?> thisClass, boolean tolerant, boolean collectConstructUses, @Nullable Node root, @Nullable Node completionTarget, int caretPosition) {
 		this.config = config;
 		this.settings = settings;
-		this.evaluationMode = evaluationMode;
 		this.text = text;
 		this.cache = cache;
 		this.classDataProvider = new ClassDataProvider(settings.getImports(), thisClass);

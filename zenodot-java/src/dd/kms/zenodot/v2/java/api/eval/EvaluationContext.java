@@ -76,6 +76,10 @@ public interface EvaluationContext
 	 */
 	Value getThis();
 
+	/**
+	 * The settings of the parser with the evaluation mode of the current run: for code, it is always
+	 * {@link dd.kms.zenodot.v2.java.api.settings.EvaluationMode#STATIC_TYPING}
+	 */
 	ParserSettings getSettings();
 
 	/**

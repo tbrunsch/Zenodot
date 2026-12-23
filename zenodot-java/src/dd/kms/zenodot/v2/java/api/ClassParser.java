@@ -14,7 +14,7 @@ public final class ClassParser
 	private final Interpreter	interpreter;
 
 	ClassParser(ParserSettings settings) {
-		this.interpreter = new Interpreter(settings, Variables.create());
+		this.interpreter = new Interpreter(settings, Variables.create(), false);
 	}
 
 	public List<CodeCompletion> getCompletions(String text, int caretPosition) throws ParseException {

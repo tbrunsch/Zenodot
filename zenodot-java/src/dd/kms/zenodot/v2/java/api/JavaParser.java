@@ -35,7 +35,7 @@ public abstract class JavaParser
 	 */
 	JavaParser(ParserSettings settings, Variables variables, boolean code) {
 		this.settings = settings;
-		this.interpreter = new Interpreter(settings, variables);
+		this.interpreter = new Interpreter(settings, variables, code);
 		this.code = code;
 	}
 

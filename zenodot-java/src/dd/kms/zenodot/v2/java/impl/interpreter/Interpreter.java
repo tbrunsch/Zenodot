@@ -26,6 +26,7 @@ import dd.kms.zenodot.v2.java.api.result.ConstructReport;
 import dd.kms.zenodot.v2.java.api.result.ExecutableArgumentInfo;
 import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
+import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
 import dd.kms.zenodot.v2.java.impl.classes.ClassDataProvider;
 import dd.kms.zenodot.v2.java.syntax.JavaGrammar;
 import dd.kms.zenodot.v2.java.syntax.nodes.MethodCallNode;
@@ -53,10 +54,21 @@ public final class Interpreter
 	private final ResolverConfiguration		config;
 	private final Variables					variables;
 
-	public Interpreter(ParserSettings settings, Variables variables) {
-		this.settings = settings;
+	/**
+	 * @param code	whether the texts are code (see {@link Source}). Code always has static typing (see
+	 *				{@link dd.kms.zenodot.v2.java.api.CodeParser}), so its runs get settings with that mode.
+	 */
+	public Interpreter(ParserSettings settings, Variables variables, boolean code) {
+		this.settings = code ? withStaticTyping(settings) : settings;
+		// cached per settings object, so the original settings are the key: the configuration does not depend on the mode
 		this.config = ResolverConfiguration.get(settings);
 		this.variables = variables;
+	}
+
+	private static ParserSettings withStaticTyping(ParserSettings settings) {
+		return settings.getEvaluationMode() == EvaluationMode.STATIC_TYPING
+			? settings
+			: ParserSettingsBuilder.create(settings).evaluationMode(EvaluationMode.STATIC_TYPING).build();
 	}
 
 	/**
@@ -95,14 +107,6 @@ public final class Interpreter
 	}
 
 	/**
-	 * The evaluation mode of the settings only applies to expressions, code always has static typing (see
-	 * {@link dd.kms.zenodot.v2.java.api.CodeParser})
-	 */
-	private EvaluationMode getEvaluationMode(Source source) {
-		return source.code ? EvaluationMode.STATIC_TYPING : settings.getEvaluationMode();
-	}
-
-	/**
 	 * The policy of an analysis whose text is executed later or not at all
 	 */
 	private static Policy getAnalysisPolicy(EvaluationMode mode) {
@@ -115,7 +119,7 @@ public final class Interpreter
 	@Nullable
 	public Object evaluate(Source source, Value thisValue, Expectation expectation) throws ParseException {
 		ParseResult parseResult = parse(source);
-		EvaluationMode mode = getEvaluationMode(source);
+		EvaluationMode mode = settings.getEvaluationMode();
 		// the execution uses what the analysis has resolved, like the executions of a compiled text
 		ResolutionCache cache = new ResolutionCache();
 		if (mode != EvaluationMode.DYNAMIC_TYPING || parseResult.hasSyntaxErrors()) {
@@ -131,7 +135,7 @@ public final class Interpreter
 	public Compiled compile(Source source, Value thisValue, Expectation expectation) throws ParseException {
 		ParseResult parseResult = parse(source);
 		ResolutionCache cache = new ResolutionCache();
-		RunState analysis = analyse(parseResult, source, thisValue, getAnalysisPolicy(getEvaluationMode(source)), expectation, cache);
+		RunState analysis = analyse(parseResult, source, thisValue, getAnalysisPolicy(settings.getEvaluationMode()), expectation, cache);
 		throwIfErrors(parseResult, analysis);
 		Class<?> resultType = analysis.resultType;
 		Class<?> lambdaResultType = analysis.lambdaResultTypes.get(parseResult.getRoot());
@@ -145,7 +149,7 @@ public final class Interpreter
 	public ConstructReport getConstructs(Source source, Value thisValue, Expectation expectation) {
 		try {
 			ParseResult parseResult = parse(source);
-			RunState analysis = analyse(parseResult, source, thisValue, getAnalysisPolicy(getEvaluationMode(source)), expectation, new ResolutionCache());
+			RunState analysis = analyse(parseResult, source, thisValue, getAnalysisPolicy(settings.getEvaluationMode()), expectation, new ResolutionCache());
 			return createConstructReport(analysis, getSortedErrors(parseResult, analysis));
 		} catch (SyntaxException e) {
 			return new ConstructReport(ImmutableList.of(), e.getErrors(), false);
@@ -295,8 +299,8 @@ public final class Interpreter
 	 */
 	@Nullable
 	private Signals.CompletionFound runForCompletion(ParseResult parseResult, Source source, Value thisValue, Expectation expectation, @Nullable Node target, int caretPosition, @Nullable Node argumentInfoCall, int argumentInfoIndex) throws ParseException {
-		Policy policy = Policy.completion(getEvaluationMode(source));
-		RunState run = new RunState(config, settings, getEvaluationMode(source), source.text, new ResolutionCache(), thisValue.getDeclaredClass(), true, false, parseResult.getRoot(), target, caretPosition);
+		Policy policy = Policy.completion(settings.getEvaluationMode());
+		RunState run = new RunState(config, settings, source.text, new ResolutionCache(), thisValue.getDeclaredClass(), true, false, parseResult.getRoot(), target, caretPosition);
 		run.argumentInfoCall = argumentInfoCall;
 		run.argumentInfoIndex = argumentInfoIndex;
 		try {
@@ -317,7 +321,7 @@ public final class Interpreter
 	 * Runs
 	 */
 	private RunState analyse(ParseResult parseResult, Source source, Value thisValue, Policy policy, Expectation expectation, ResolutionCache cache) throws ExecutionAbortedException {
-		RunState run = new RunState(config, settings, getEvaluationMode(source), source.text, cache, thisValue.getDeclaredClass(), true, true, parseResult.getRoot(), null, -1);
+		RunState run = new RunState(config, settings, source.text, cache, thisValue.getDeclaredClass(), true, true, parseResult.getRoot(), null, -1);
 		runTolerant(run, policy, parseResult.getRoot(), source, thisValue, expectation);
 		return run;
 	}
@@ -352,8 +356,8 @@ public final class Interpreter
 
 	@Nullable
 	private Object execute(ParseResult parseResult, Source source, Value thisValue, Expectation expectation, ResolutionCache cache) throws ParseException {
-		RunState run = new RunState(config, settings, getEvaluationMode(source), source.text, cache, thisValue.getDeclaredClass(), false, false, parseResult.getRoot(), null, -1);
-		Context ctx = createRootContext(run, Policy.execution(getEvaluationMode(source)), thisValue);
+		RunState run = new RunState(config, settings, source.text, cache, thisValue.getDeclaredClass(), false, false, parseResult.getRoot(), null, -1);
+		Context ctx = createRootContext(run, Policy.execution(settings.getEvaluationMode()), thisValue);
 		Node root = parseResult.getRoot();
 		try {
 			Value result = source.code ? ctx.evaluate(root, expectation) : ctx.evaluateObject(root, expectation);
@@ -488,7 +492,7 @@ public final class Interpreter
 		ParseResult parseResult = parse(new Source(text, false));
 		throwIfErrors(parseResult.getText(), parseResult.getSyntaxErrors());
 		TypeNode typeNode = toQualifiedName(parseResult, text, packagesOnly);
-		RunState run = new RunState(config, settings, settings.getEvaluationMode(), text, new ResolutionCache(), null, false, false, parseResult.getRoot(), null, -1);
+		RunState run = new RunState(config, settings, text, new ResolutionCache(), null, false, false, parseResult.getRoot(), null, -1);
 		Context ctx = createRootContext(run, Policy.TYPES_ONLY, thisType(JavaTypes.OBJECT));
 		try {
 			return resolveQualifiedName(ctx, typeNode, packagesOnly);
@@ -507,7 +511,7 @@ public final class Interpreter
 				target = namePart;
 			}
 		}
-		RunState run = new RunState(config, settings, settings.getEvaluationMode(), text, new ResolutionCache(), null, true, false, parseResult.getRoot(), target, caretPosition);
+		RunState run = new RunState(config, settings, text, new ResolutionCache(), null, true, false, parseResult.getRoot(), target, caretPosition);
 		Context ctx = createRootContext(run, Policy.TYPES_ONLY, thisType(JavaTypes.OBJECT));
 		try {
 			resolveQualifiedName(ctx, typeNode, packagesOnly);
