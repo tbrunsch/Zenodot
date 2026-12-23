@@ -8,7 +8,7 @@ import dd.kms.zenodot.v2.java.api.ResolverBuilder;
 import dd.kms.zenodot.v2.java.api.completion.CompletionRatings;
 import dd.kms.zenodot.v2.java.api.completion.CompletionRequest;
 import dd.kms.zenodot.v2.java.api.eval.EvaluationContext;
-import dd.kms.zenodot.v2.java.api.eval.JavaTypes;
+import dd.kms.zenodot.v2.java.types.JavaTypes;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.api.matching.MatchRating;
 import dd.kms.zenodot.v2.java.api.matching.TypeMatch;

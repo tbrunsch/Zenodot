@@ -5,7 +5,7 @@ import dd.kms.zenodot.v2.core.eval.Scope;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.parselets.NameNode;
 import dd.kms.zenodot.v2.java.api.eval.Expectation;
-import dd.kms.zenodot.v2.java.api.eval.JavaTypes;
+import dd.kms.zenodot.v2.java.types.JavaTypes;
 import dd.kms.zenodot.v2.java.api.eval.NodeException;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.syntax.nodes.*;

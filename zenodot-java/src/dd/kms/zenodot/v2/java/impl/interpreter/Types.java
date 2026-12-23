@@ -2,7 +2,7 @@ package dd.kms.zenodot.v2.java.impl.interpreter;
 
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.parselets.NameNode;
-import dd.kms.zenodot.v2.java.api.eval.JavaTypes;
+import dd.kms.zenodot.v2.java.types.JavaTypes;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.api.tags.PackageRef;
 import dd.kms.zenodot.v2.java.impl.classes.ClassDataProvider;

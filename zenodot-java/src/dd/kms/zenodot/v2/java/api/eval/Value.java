@@ -1,6 +1,8 @@
 package dd.kms.zenodot.v2.java.api.eval;
 
 import dd.kms.zenodot.v2.core.common.Nullable;
+import dd.kms.zenodot.v2.java.types.JavaType;
+import dd.kms.zenodot.v2.java.types.JavaTypes;
 
 /**
  * The result of evaluating a node: an object with its declared type, a type (e.g. {@code String} in
