@@ -83,16 +83,18 @@ final class Completions
 			if (!typeContext) {
 				completions.addAll(completeKeywords(ctx, prefix, begin, end, expectation));
 				completions.addAll(completeVariables(ctx, prefix, begin, end, expectation));
+				completions.addAll(completeScriptMethods(ctx, prefix, begin, end, expectation));
+				Predicate<String> notHidden = name -> !ctx.run.scriptMethods.isDeclared(name);
 				Value thisValue = ctx.getThis();
 				Class<?> thisClass = ctx.getEffectiveType(thisValue).toClass();
 				if (thisClass != null) {
 					completions.addAll(completeFields(ctx, thisValue, thisClass, false, prefix, begin, end, expectation, ALL_NAMES));
-					completions.addAll(completeMethods(ctx, thisClass, false, prefix, begin, end, expectation, ALL_NAMES));
+					completions.addAll(completeMethods(ctx, thisClass, false, prefix, begin, end, expectation, notHidden));
 				}
 				for (StaticImport staticImport : ctx.run.classDataProvider.getStaticImports()) {
 					Class<?> clazz = staticImport.getImportingClass();
 					completions.addAll(completeFields(ctx, Value.ofType(JavaTypes.of(clazz)), clazz, true, prefix, begin, end, expectation, staticImport::imports));
-					completions.addAll(completeMethods(ctx, clazz, true, prefix, begin, end, expectation, staticImport::imports));
+					completions.addAll(completeMethods(ctx, clazz, true, prefix, begin, end, expectation, notHidden.and(staticImport::imports)));
 				}
 			}
 			completions.addAll(ctx.run.classDataProvider.completeClassName(begin, end, prefix, ctx.getSettings().isConsiderAllClassesForClassCompletions()));
@@ -164,6 +166,16 @@ final class Completions
 			}
 			MatchRating rating = MatchRatings.create(MatchRatings.rateStringMatch(prefix, name), expectation.rateTypeMatch(variable.getDeclaredClass()), false);
 			completions.add(CodeCompletionFactory.variableCompletion(name, begin, end, rating));
+		}
+		return completions;
+	}
+
+	private static List<CodeCompletion> completeScriptMethods(Context ctx, String prefix, int begin, int end, Expectation expectation) {
+		List<CodeCompletion> completions = new ArrayList<>();
+		for (ScriptMethod method : ctx.run.scriptMethods.getMethods()) {
+			MatchRating rating = MatchRatings.create(MatchRatings.rateStringMatch(prefix, method.getName()), expectation.rateTypeMatch(method.getReturnType()), false);
+			boolean hasParameters = method.getParameterTypes().length > 0;
+			completions.add(CodeCompletionFactory.scriptMethodCompletion(method.getName(), Executables.format(method), hasParameters, begin, end, rating));
 		}
 		return completions;
 	}

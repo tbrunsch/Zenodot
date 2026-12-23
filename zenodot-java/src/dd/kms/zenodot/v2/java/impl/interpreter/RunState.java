@@ -48,6 +48,11 @@ final class RunState
 	int								argumentInfoIndex;
 
 	/**
+	 * The methods declared in the script
+	 */
+	final ScriptMethods				scriptMethods			= new ScriptMethods();
+
+	/**
 	 * The result types of lambda bodies, determined during analysis
 	 */
 	final Map<Node, Class<?>>		lambdaResultTypes		= new IdentityHashMap<>();

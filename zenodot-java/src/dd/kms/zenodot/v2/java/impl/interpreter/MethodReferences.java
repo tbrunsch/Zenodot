@@ -12,6 +12,7 @@ import dd.kms.zenodot.v2.java.common.ConstructorScannerBuilder;
 import dd.kms.zenodot.v2.java.common.ReflectionUtils;
 import dd.kms.zenodot.v2.java.impl.matching.MatchRatings;
 import dd.kms.zenodot.v2.java.syntax.nodes.MethodReferenceNode;
+import dd.kms.zenodot.v2.java.syntax.nodes.ThisNode;
 import dd.kms.zenodot.v2.java.syntax.nodes.TypeNode;
 
 import java.lang.reflect.*;
@@ -179,6 +180,9 @@ final class MethodReferences
 				throw new Signals.UnresolvableUntilRuntime();
 			}
 			boolean exists = !Members.getMethods(ctx, clazz, methodName, false, false).isEmpty();
+			if (!exists && targetNode instanceof ThisNode && ctx.run.scriptMethods.isDeclared(methodName)) {
+				throw ctx.error(name, "'this' has no method '" + methodName + "'. Use a lambda to refer to the method of the script, e.g. x -> " + methodName + "(x).");
+			}
 			throw ctx.error(name, exists ? "Method '" + methodName + "' is not visible" : "Unknown method '" + methodName + "' in '" + JavaTypes.of(clazz).getName() + "'");
 		}
 		return new Target(node, methodName, false, qualifier, clazz, bound, methods);

@@ -26,6 +26,13 @@ public class CodeCompletionFactory
 	}
 
 	/**
+	 * A method declared in the script, for which no {@link Method} exists
+	 */
+	public static CodeCompletion scriptMethodCompletion(String methodName, String signature, boolean hasParameters, int insertionBegin, int insertionEnd, MatchRating rating) {
+		return new CodeCompletionScriptMethodImpl(methodName, signature, hasParameters, insertionBegin, insertionEnd, rating);
+	}
+
+	/**
 	 * A method as part of a method reference: only the name is inserted
 	 */
 	public static CodeCompletion methodReferenceCompletion(Method method, int insertionBegin, int insertionEnd, MatchRating rating) {

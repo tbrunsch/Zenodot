@@ -183,7 +183,7 @@ final class Context implements EvaluationContext
 	@Nullable
 	public Value lookupVariable(String name) {
 		LocalVariable variable = scope.lookup(name);
-		if (variable == null) {
+		if (variable == null || variable.calledMethod != null) {
 			return null;
 		}
 		Object object = policy.evaluateValues ? variable.value : Value.INDETERMINATE;
@@ -197,7 +197,7 @@ final class Context implements EvaluationContext
 			throw error(node, "Variable '" + name + "' is already defined");
 		}
 		Object object = policy.evaluateValues ? value.getObject() : Value.INDETERMINATE;
-		scope.declare(name, new LocalVariable(name, value.getDeclaredType(), object, isFinal, null));
+		scope.declare(name, new LocalVariable(name, value.getDeclaredType(), object, isFinal, null, node.getStart()));
 	}
 
 	private boolean isLocalVariableName(String name) {

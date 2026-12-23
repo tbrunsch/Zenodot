@@ -355,7 +355,7 @@ public final class Interpreter
 		Scope<LocalVariable> scope = new Scope<>();
 		for (String name : variables.getNames()) {
 			Class<?> type = variables.getType(name);
-			scope.declare(name, new LocalVariable(name, JavaTypes.of(type), variables.getValue(name), variables.isFinal(name), value -> variables.setValue(name, value)));
+			scope.declare(name, new LocalVariable(name, JavaTypes.of(type), variables.getValue(name), variables.isFinal(name), value -> variables.setValue(name, value), -1));
 		}
 		// the code gets its own scope so that its variables may shadow the user variables, but not each other
 		return new Context(run, run.budget, policy, scope.createChild(), thisValue, Expectation.NONE, JumpTargets.SCRIPT);

@@ -192,6 +192,33 @@ final class Members
 		return returnType == void.class ? Value.VOID : Value.of(result, JavaTypes.of(returnType));
 	}
 
+	/**
+	 * Calls a method declared in the script. This is no access to a construct, so it is not reported; the accesses in
+	 * its body are.
+	 */
+	static Value callScriptMethod(Context ctx, Node callNode, NameNode nameNode, List<Node> argumentNodes) {
+		List<ScriptMethod> methods = ctx.run.scriptMethods.getMethods(nameNode.getName());
+		if (methods.isEmpty()) {
+			// the error in the signature has been reported
+			throw new Signals.SyntaxErrorReached(nameNode);
+		}
+		Arguments arguments = evaluateArguments(ctx, callNode, new ArrayList<>(methods), argumentNodes, null);
+		ScriptMethod method = (ScriptMethod) selectMethod(ctx, callNode, nameNode, null, arguments);
+		List<Value> argumentValues = arguments.completeLambdas(ctx, method);
+		Class<?> returnType = method.getReturnType();
+		if (!ctx.isExecuteSideEffects() || containsIndeterminate(argumentValues)) {
+			return returnType == void.class ? Value.VOID : Value.indeterminate(JavaTypes.of(returnType));
+		}
+		List<Object> objects = argumentValues.stream().map(Value::getObject).collect(Collectors.toList());
+		Object[] argumentArray;
+		try {
+			argumentArray = Executables.createArgumentArray(method, objects);
+		} catch (RuntimeException e) {
+			throw new Signals.ScriptException(callNode, e);
+		}
+		return ScriptMethods.call(ctx, callNode, method, argumentArray);
+	}
+
 	/*
 	 * Constructors
 	 */
@@ -300,9 +327,23 @@ final class Members
 		return new Arguments(candidates, argumentNodes, values, argumentTypes, methodReferences);
 	}
 
+	/**
+	 * Returns {@code null} for methods of the script: completion providers are registered for methods of classes
+	 */
+	@Nullable
 	private static CallerContext createCallerContext(List<GeneralizedExecutable> candidates, List<Object> previousObjects, @Nullable Object callerObject) {
+		if (!areJavaExecutables(candidates)) {
+			return null;
+		}
 		List<Executable> executables = candidates.stream().map(GeneralizedExecutable::getWrappedExecutable).collect(Collectors.toList());
 		return new CallerContext(executables, previousObjects, callerObject);
+	}
+
+	/**
+	 * A call finds either only methods of the script or only executables of classes
+	 */
+	private static boolean areJavaExecutables(List<GeneralizedExecutable> executables) {
+		return executables.stream().allMatch(executable -> executable.getWrappedExecutable() != null);
 	}
 
 	/**
@@ -312,6 +353,10 @@ final class Members
 		RunState run = ctx.run;
 		if (run.argumentInfoCall != callNode || run.argumentInfoIndex != argIndex) {
 			return;
+		}
+		if (!areJavaExecutables(executables)) {
+			// ExecutableArgumentInfo can only describe executables of classes
+			throw new Signals.CompletionFound(Collections.emptyList());
 		}
 		Map<Executable, Boolean> applicableExecutables = new LinkedHashMap<>();
 		for (GeneralizedExecutable executable : executables) {

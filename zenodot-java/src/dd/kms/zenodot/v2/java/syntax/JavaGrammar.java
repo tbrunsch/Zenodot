@@ -90,7 +90,7 @@ public final class JavaGrammar
 		for (String keyword : OTHER_KEYWORDS) {
 			builder.prefix(keyword, JavaGrammar::parseKeywordAsName);
 		}
-		for (String symbol : Arrays.asList("->", "::", ":", ";",",", ")", "]", "{", "}", "|", "?", ">")) {
+		for (String symbol : Arrays.asList("->", "::", ":", ";",",", ")", "]", "{", "}", "|", "?", ">", "...")) {
 			builder.symbol(symbol);
 		}
 
@@ -625,7 +625,7 @@ public final class JavaGrammar
 		});
 	}
 
-	private static int parseDimensions(Parser parser) {
+	static int parseDimensions(Parser parser) {
 		int dimensions = 0;
 		while (parser.isAt("[")) {
 			Parser.Mark mark = parser.mark();
@@ -695,6 +695,10 @@ public final class JavaGrammar
 		Node typeDeclaration = Declarations.tryParseTypeDeclaration(parser);
 		if (typeDeclaration != null) {
 			return typeDeclaration;
+		}
+		Node member = Declarations.tryParseMember(parser);
+		if (member != null) {
+			return member;
 		}
 		int start = parser.peek().getStart();
 		Parser.Mark mark = parser.mark();
@@ -826,7 +830,7 @@ public final class JavaGrammar
 		return parser.parseExpression(NO_LAMBDA);
 	}
 
-	private static LocalVariableDeclarationNode parseDeclarators(Parser parser, int start, boolean isFinal, TypeNode type) {
+	static LocalVariableDeclarationNode parseDeclarators(Parser parser, int start, boolean isFinal, TypeNode type) {
 		List<VariableDeclaratorNode> declarators = new ArrayList<>();
 		do {
 			Token nameToken = parser.expect(JavaTokens.IDENTIFIER, "a variable name");

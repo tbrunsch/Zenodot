@@ -54,7 +54,7 @@ final class JavaHandlers
 		config.handler(IncompleteOperatorNode.class,	handler(JavaHandlers::incompleteOperator));
 
 		// statements
-		config.handler(SequenceNode.class,				handler((node, ctx) -> evaluateStatements(ctx, node.getStatements())));
+		config.handler(SequenceNode.class,				handler((node, ctx) -> ScriptMethods.evaluateScript(ctx, node.getStatements())));
 		config.handler(BlockNode.class,					handler((node, ctx) -> evaluateStatements(ctx.withNewScope(), node.getStatements())));
 		config.handler(ExpressionStatementNode.class,	handler(JavaHandlers::expressionStatement));
 		config.handler(EmptyStatementNode.class,		handler((node, ctx) -> Value.VOID));
@@ -72,6 +72,7 @@ final class JavaHandlers
 		config.handler(SwitchNode.class,				handler(Switches::evaluate));
 		config.handler(YieldNode.class,					handler(Switches::yieldStatement));
 		config.handler(ImportNode.class,				handler(ImportDeclarations::evaluate));
+		config.handler(MethodDeclarationNode.class,		handler(ScriptMethods::evaluateDeclaration));
 		config.handler(UnsupportedDeclarationNode.class, handler(JavaHandlers::unsupportedDeclaration));
 
 		// completion
@@ -142,6 +143,7 @@ final class JavaHandlers
 			throw new Signals.SyntaxErrorReached(node);
 		}
 		String name = node.getName();
+		ScriptMethods.checkVariableIsDeclared(ctx, node);
 		Value variable = ctx.lookupVariable(name);
 		if (variable != null) {
 			return variable;
@@ -225,6 +227,10 @@ final class JavaHandlers
 		Value target;
 		if (node.getTarget() == null) {
 			ctx.completeIfTarget(name, null, ctx.getExpectation());
+			if (ctx.run.scriptMethods.isDeclared(name.getName())) {
+				// like in a nested class, the methods of the script hide all methods of "this" with that name (JLS 15.12.1)
+				return Members.callScriptMethod(ctx, node, name, node.getArguments());
+			}
 			target = getThisTarget(ctx);
 			if (!name.isEmpty() && !hasMethod(ctx, target, name.getName())) {
 				// static imports are only searched if the class of "this" has no method with that name (JLS 15.12.1)
@@ -238,6 +244,9 @@ final class JavaHandlers
 			}
 		} else {
 			target = evaluateQualifier(ctx, node.getTarget());
+			if (node.getTarget() instanceof ThisNode && ctx.run.scriptMethods.isDeclared(name.getName()) && !hasMethod(ctx, target, name.getName())) {
+				throw ctx.error(name, "'this' has no method '" + name.getName() + "'. Call the method of the script without 'this'.");
+			}
 			return accessMember(ctx, node, target, name, node.getArguments());
 		}
 		if (name.isEmpty()) {
@@ -1062,11 +1071,28 @@ final class JavaHandlers
 		if (jumpTargets.inSwitchExpression) {
 			throw ctx.error(node, "'return' cannot leave a switch expression; use 'yield' to provide its value");
 		}
+		if (jumpTargets.method != null) {
+			checkReturnFromMethod(node, ctx, jumpTargets.method);
+		}
 		Value value = node.getExpression() == null ? Value.VOID : ctx.evaluateObject(node.getExpression(), jumpTargets.returnExpectation);
+		if (jumpTargets.method != null && node.getExpression() != null) {
+			value = Operators.convertForAssignment(ctx, node.getExpression(), value, JavaTypes.of(jumpTargets.method.getReturnType()));
+		}
 		if (ctx.isExecution()) {
 			throw new Signals.ReturnSignal(value);
 		}
 		return Value.VOID;
+	}
+
+	private static void checkReturnFromMethod(ReturnNode node, Context ctx, ScriptMethod method) {
+		boolean isVoid = method.getReturnType() == void.class;
+		if (isVoid && node.getExpression() != null) {
+			throw ctx.error(node.getExpression(), "Method '" + method.getName() + "' is void and cannot return a value");
+		}
+		if (!isVoid && node.getExpression() == null && ctx.run.caretPosition < 0) {
+			// during code completion, the value may still be missing
+			throw ctx.error(node, "Method '" + method.getName() + "' must return a value of type '" + JavaTypes.of(method.getReturnType()).getName() + "'");
+		}
 	}
 
 	private static Value throwStatement(ThrowNode node, Context ctx) {

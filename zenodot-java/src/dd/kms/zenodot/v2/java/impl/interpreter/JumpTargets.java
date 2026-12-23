@@ -5,14 +5,20 @@ import dd.kms.zenodot.v2.java.api.eval.Expectation;
 
 /**
  * Where {@code break}, {@code continue}, {@code yield} and {@code return} may jump to from the statement being
- * evaluated. A lambda body starts afresh: statements in it cannot jump out of it.
+ * evaluated. The body of a lambda or a method starts afresh: statements in it cannot
+ * jump out of it.
  */
 final class JumpTargets
 {
 	static final JumpTargets	SCRIPT	= lambdaBody(Expectation.NONE);
 
 	static JumpTargets lambdaBody(Expectation returnExpectation) {
-		return new JumpTargets(false, false, null, false, returnExpectation);
+		return new JumpTargets(false, false, null, false, returnExpectation, null);
+	}
+
+	static JumpTargets methodBody(ScriptMethod method) {
+		Class<?> returnType = method.getReturnType();
+		return new JumpTargets(false, false, null, false, returnType == void.class ? Expectation.NONE : Expectation.of(returnType), method);
 	}
 
 	final boolean			breakAllowed;
@@ -33,27 +39,34 @@ final class JumpTargets
 
 	/**
 	 * What a {@code return} statement is expected to yield: the return type of the functional method inside the
-	 * block body of a lambda, otherwise {@link Expectation#NONE}
+	 * block body of a lambda, the return type of a method of the script, otherwise {@link Expectation#NONE}
 	 */
 	final Expectation		returnExpectation;
 
-	private JumpTargets(boolean breakAllowed, boolean continueAllowed, @Nullable Switches.Results yieldTarget, boolean inSwitchExpression, Expectation returnExpectation) {
+	/**
+	 * The method of the script that {@code return} leaves, or {@code null} outside of methods and in a lambda
+	 */
+	@Nullable
+	final ScriptMethod		method;
+
+	private JumpTargets(boolean breakAllowed, boolean continueAllowed, @Nullable Switches.Results yieldTarget, boolean inSwitchExpression, Expectation returnExpectation, @Nullable ScriptMethod method) {
 		this.breakAllowed = breakAllowed;
 		this.continueAllowed = continueAllowed;
 		this.yieldTarget = yieldTarget;
 		this.inSwitchExpression = inSwitchExpression;
 		this.returnExpectation = returnExpectation;
+		this.method = method;
 	}
 
 	JumpTargets loopBody() {
-		return new JumpTargets(true, true, yieldTarget, inSwitchExpression, returnExpectation);
+		return new JumpTargets(true, true, yieldTarget, inSwitchExpression, returnExpectation, method);
 	}
 
 	JumpTargets switchStatementBody() {
-		return new JumpTargets(true, continueAllowed, yieldTarget, inSwitchExpression, returnExpectation);
+		return new JumpTargets(true, continueAllowed, yieldTarget, inSwitchExpression, returnExpectation, method);
 	}
 
 	JumpTargets switchExpressionBody(Switches.Results results) {
-		return new JumpTargets(false, false, results, true, returnExpectation);
+		return new JumpTargets(false, false, results, true, returnExpectation, method);
 	}
 }
