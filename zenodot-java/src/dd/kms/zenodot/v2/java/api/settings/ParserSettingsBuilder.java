@@ -1,5 +1,6 @@
 package dd.kms.zenodot.v2.java.api.settings;
 
+import dd.kms.zenodot.v2.core.access.AccessListener;
 import dd.kms.zenodot.v2.core.eval.ExecutionLimits;
 import dd.kms.zenodot.v2.java.api.ZenodotExtension;
 import dd.kms.zenodot.v2.java.common.AccessModifier;
@@ -7,6 +8,7 @@ import dd.kms.zenodot.v2.java.impl.utils.ClassUtils;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -64,6 +66,10 @@ public final class ParserSettingsBuilder
 		return this;
 	}
 
+	public ParserSettingsBuilder importClasses(Class<?>... classes) {
+		return importClasses(Arrays.asList(classes));
+	}
+
 	public ParserSettingsBuilder importClasses(Iterable<Class<?>> classes) {
 		classes.forEach(importedClasses::add);
 		return this;
@@ -79,6 +85,10 @@ public final class ParserSettingsBuilder
 		return this;
 	}
 
+	public ParserSettingsBuilder importPackages(String... packageNames) {
+		return importPackages(Arrays.asList(packageNames));
+	}
+
 	public ParserSettingsBuilder importPackages(Iterable<String> packageNames) {
 		packageNames.forEach(importedPackages::add);
 		return this;
@@ -87,6 +97,13 @@ public final class ParserSettingsBuilder
 	/**
 	 * Imports the static members (fields, methods and member types) of the classes on demand, like
 	 * {@code import static a.b.C.*;} in a script
+	 */
+	public ParserSettingsBuilder importStaticMembers(Class<?>... classes) {
+		return importStaticMembers(Arrays.asList(classes));
+	}
+
+	/**
+	 * See {@link #importStaticMembers(Class[])}
 	 */
 	public ParserSettingsBuilder importStaticMembers(Iterable<Class<?>> classes) {
 		classes.forEach(staticMemberClasses::add);
@@ -139,6 +156,29 @@ public final class ParserSettingsBuilder
 	public ParserSettingsBuilder extension(ZenodotExtension extension) {
 		extensions.add(extension);
 		return this;
+	}
+
+	/**
+	 * Adds a listener that is called before every access of a script to a construct, tagged or not, and can deny it.
+	 * See {@link AccessListener}.
+	 */
+	public ParserSettingsBuilder accessListener(AccessListener listener) {
+		return extension((grammar, resolver) -> resolver.accessListener(listener));
+	}
+
+	/**
+	 * Assigns tags to a construct: a {@link dd.kms.zenodot.v2.java.api.tags.PackageRef}, a class, a field, a method, a
+	 * constructor or a node class. A tag on a method also applies to the methods that override it.
+	 */
+	public ParserSettingsBuilder tag(Object construct, String... tags) {
+		return extension((grammar, resolver) -> resolver.tag(construct, tags));
+	}
+
+	/**
+	 * Declares that {@code tag} belongs to {@code parentTag}
+	 */
+	public ParserSettingsBuilder tagRelation(String tag, String parentTag) {
+		return extension((grammar, resolver) -> resolver.tagRelation(tag, parentTag));
 	}
 
 	public ParserSettings build() {
