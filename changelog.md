@@ -29,6 +29,7 @@ Zenodot 1.0 is a rework of the parser. It consists of new modules with the root 
   - Assigning, casting or passing `null` to a primitive type throws a `NullPointerException`, as in Java.
   - Texts that are nested too deeply are reported as a `ParseException` instead of a `StackOverflowError`.
   - Completions show a variadic parameter as in Java, e.g. `format(String, Object...)` instead of `format(String, Object[]...)`.
+  - Completion after a field that is `null` suggests the members of its declared type instead of failing.
   - Compiling an expression with dynamic typing does not execute it anymore.
   - `CompiledExpression.evaluate()` throws an `IllegalArgumentException` if the object does not have the type the text has been compiled for.
 
