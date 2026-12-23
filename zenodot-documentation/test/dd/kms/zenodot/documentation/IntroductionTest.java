@@ -3,16 +3,22 @@ package dd.kms.zenodot.documentation;
 import dd.kms.zenodot.v2.core.eval.Evaluator;
 import dd.kms.zenodot.v2.core.eval.Scope;
 import dd.kms.zenodot.v2.core.grammar.Grammar;
+import dd.kms.zenodot.v2.core.grammar.GrammarBuilder;
+import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.nodes.Nodes;
+import dd.kms.zenodot.v2.core.nodes.SequenceNode;
 import dd.kms.zenodot.v2.core.operators.BinaryOperationNode;
 import dd.kms.zenodot.v2.core.operators.NumericOperations;
 import dd.kms.zenodot.v2.core.operators.OperatorParselets;
 import dd.kms.zenodot.v2.core.parselets.LiteralNode;
+import dd.kms.zenodot.v2.core.parselets.NameNode;
 import dd.kms.zenodot.v2.core.parselets.Parselets;
 import dd.kms.zenodot.v2.core.parser.Diagnostic;
 import dd.kms.zenodot.v2.core.parser.ParseResult;
 import dd.kms.zenodot.v2.core.parser.Parser;
 import dd.kms.zenodot.v2.core.tokens.StandardTokens;
+import dd.kms.zenodot.v2.core.tokens.Token;
+import dd.kms.zenodot.v2.core.tokens.TokenRules;
 import dd.kms.zenodot.v2.java.api.CodeParser;
 import dd.kms.zenodot.v2.java.api.EvaluationException;
 import dd.kms.zenodot.v2.java.api.ExecutionAbortedException;
@@ -22,11 +28,14 @@ import dd.kms.zenodot.v2.java.api.SemanticException;
 import dd.kms.zenodot.v2.java.api.Variables;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
 import dd.kms.zenodot.v2.java.syntax.JavaGrammar;
+import dd.kms.zenodot.v2.java.syntax.JavaTokens;
+import dd.kms.zenodot.v2.java.syntax.nodes.MethodCallNode;
 import dd.kms.zenodot.v2.java.types.JavaTypes;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -53,36 +62,104 @@ public class IntroductionTest
 	public void testCalculator() throws dd.kms.zenodot.v2.core.eval.EvaluationException {
 		Grammar grammar = Grammar.builder()
 			.trivia(StandardTokens.whitespace())
-			.tokens(StandardTokens.decimalNumbers())
+			.tokens(StandardTokens.decimalNumbers(), StandardTokens.identifiers())
 			.prefix(StandardTokens.DECIMAL_NUMBER, Parselets.literal(Double::parseDouble))
+			.prefix(StandardTokens.IDENTIFIER, Parselets.name())
 			.infix("+", 10, OperatorParselets.binary())
 			.infix("*", 20, OperatorParselets.binary())
 			.build();
 
 		Evaluator<Scope<Object>> evaluator = Evaluator.<Scope<Object>>builder()
 			.on(LiteralNode.class, (node, scope, run) -> node.getValue())
+			.on(NameNode.class, (node, scope, run) -> scope.lookup(node.getName()))
 			.on(BinaryOperationNode.class, (node, scope, run) -> NumericOperations.arithmetic(node.getOperator(),
 				run.evaluate(node.getLeft(), scope), run.evaluate(node.getRight(), scope)))
 			.build();
 
-		String text = "1 + 2 * 3";
+		String text = "1 + 2 * x";
 		ParseResult parseResult = Parser.parseExpression(grammar, text);
-		assertEquals(7.0, evaluator.evaluate(parseResult, new Scope<>()));
+		Scope<Object> variables = new Scope<>();
+		variables.declare("x", 3.0);
+		assertEquals(7.0, evaluator.evaluate(parseResult, variables));
 		assertEquals(String.join("\n",
-			"BinaryOperationNode '1 + 2 * 3'",
+			"BinaryOperationNode '1 + 2 * x'",
 			"  LiteralNode '1'",
-			"  BinaryOperationNode '2 * 3'",
+			"  BinaryOperationNode '2 * x'",
 			"    LiteralNode '2'",
-			"    LiteralNode '3'"), Nodes.describe(parseResult.getRoot(), text).trim());
+			"    NameNode 'x'"), Nodes.describe(parseResult.getRoot(), text).trim());
+	}
+
+	/**
+	 * A statement that does not look like Java. The core has no parselet for it.
+	 */
+	@Test
+	public void testOwnStatement() {
+		GrammarBuilder builder = Grammar.builder();
+		builder.symbol("from");
+		builder.symbol("where");
+		Grammar grammar = builder
+			.trivia(StandardTokens.whitespace())
+			.tokens(StandardTokens.identifiers(), StandardTokens.decimalNumbers())
+			.prefix(StandardTokens.IDENTIFIER, Parselets.name())
+			.prefix(StandardTokens.DECIMAL_NUMBER, Parselets.literal(Double::parseDouble))
+			.infix(">", 10, OperatorParselets.binary())
+			.statement("select", parser -> {
+				Token select = parser.next();
+				List<Node> parts = new ArrayList<>();
+				parts.add(parser.parseExpression());
+				parser.expect("from");
+				parts.add(parser.parseExpression());
+				if (parser.accept("where")) {
+					parts.add(parser.parseExpression());
+				}
+				return new SequenceNode(select.getStart(), parser.getPosition(), parts);
+			})
+			.build();
+		String text = "select name from channels where rate > 100";
+		ParseResult parseResult = Parser.parseStatements(grammar, text);
+		assertEquals(Collections.emptyList(), parseResult.getSyntaxErrors());
+		List<? extends Node> parts = parseResult.getRoot().getChildren().get(0).getChildren();
+		assertEquals(Arrays.asList("name", "channels", "rate > 100"),
+			parts.stream().map(part -> text.substring(part.getStart(), part.getEnd())).collect(Collectors.toList()));
+	}
+
+	/**
+	 * If line breaks are no trivia, they can be tokens that end a statement
+	 */
+	@Test
+	public void testLineBreakEndsStatement() {
+		Grammar grammar = Grammar.builder()
+			.trivia(TokenRules.pattern(TokenRules.TRIVIA, "[ \\t]+"))
+			.tokens(StandardTokens.decimalNumbers())
+			.prefix(StandardTokens.DECIMAL_NUMBER, Parselets.literal(Double::parseDouble))
+			.infix("+", 10, OperatorParselets.binary())
+			.defaultStatement(Parselets.expressionStatement("\n"))
+			.build();
+		ParseResult parseResult = Parser.parseStatements(grammar, "1 + 2\n3 + 4\n");
+		assertEquals(Collections.emptyList(), parseResult.getSyntaxErrors());
+		assertEquals(2, parseResult.getRoot().getChildren().size());
+		assertTrue(Parser.parseStatements(grammar, "1 + 2 3 + 4\n").hasSyntaxErrors());
+	}
+
+	/**
+	 * An extension of Java that accepts {@code 5km}, but not {@code 5 km}
+	 */
+	@Test
+	public void testUnitWithoutWhitespace() {
+		GrammarBuilder builder = JavaGrammar.builder();
+		builder.infix(JavaTokens.IDENTIFIER, JavaGrammar.POSTFIX, (parser, left, unit, bindingPower) ->
+			left.getEnd() == unit.getStart() ? new SequenceNode(left.getStart(), unit.getEnd(), Collections.singletonList(left)) : null);
+		Grammar grammar = builder.build();
+		assertFalse(Parser.parseExpression(grammar, "5km + 1").hasSyntaxErrors());
+		assertTrue(Parser.parseExpression(grammar, "5 km + 1").hasSyntaxErrors());
 	}
 
 	@Test
 	public void testTreeOfMethodCall() {
-		String text = "channel.getName()";
-		assertEquals(String.join("\n",
-			"MethodCallNode 'channel.getName()'",
-			"  NameNode 'channel'",
-			"  NameNode 'getName'"), Nodes.describe(Parser.parseExpression(JavaGrammar.builder().build(), text).getRoot(), text).trim());
+		MethodCallNode call = (MethodCallNode) Parser.parseExpression(JavaGrammar.builder().build(), "channel.getName()").getRoot();
+		assertEquals("channel", ((NameNode) call.getTarget()).getName());
+		assertEquals("getName", call.getName().getName());
+		assertEquals(Collections.emptyList(), call.getArguments());
 	}
 
 	@Test
