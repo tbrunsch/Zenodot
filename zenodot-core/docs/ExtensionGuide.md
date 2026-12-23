@@ -129,8 +129,9 @@ resolver.stringLiteralCompletionProvider(System.class.getMethod("getProperty", S
   word; the three `mode` calls above take care of it.
 - `CallerContext` gives the arguments before the current one (`getParameter(0, String.class, "parent path")`) and the
   object the method is called on (`getCaller`). The directory completions use this for `new File(parent, "...")`.
-  Their values are only known if the evaluation mode evaluates them; without side effects, method calls are not
-  evaluated.
+  `getExecutables` returns the possible overloads as `GeneralizedExecutable`. An extension that evaluates calls itself
+  creates them with `GeneralizedExecutable.of(executable)`. The values are only
+  known if the evaluation mode evaluates them; without side effects, method calls are not evaluated.
 - A provider registered for a method also applies to the methods that override it, e.g. to the implementation of
   `Path.resolve(String)` of a concrete file system.
 - `CompletionRatings` rates like the built-in completions (prefix, case, wildcards such as `CM` for

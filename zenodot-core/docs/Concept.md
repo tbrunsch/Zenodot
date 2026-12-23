@@ -161,8 +161,28 @@ Decided and implemented on 2026-12-23. The rules of JShell are in Findings, [Jav
 - **Recursion** is limited by the stack of the calling thread (see Findings,
   [Implementation](Findings.md#implementation-2026-12)). Scripts do not run in a thread of their own, because host code
   may depend on the calling thread.
-- **Completion**: methods, parameters, local variables and the visible script variables are suggested. There is no
-  `ExecutableArgumentInfo` for calls of script methods yet (see Backlog, "Generalized executables").
+- **Completion**: methods, parameters, local variables and the visible script variables are suggested. Completions and
+  `ExecutableArgumentInfo` describe script methods like methods of classes (see
+  [Generalized executables](#generalized-executables)).
+
+### Generalized executables
+
+Decided and implemented on 2026-12-23. `GeneralizedExecutable` describes everything a script can call: methods and
+constructors of classes, and methods of the script. `CodeCompletionMethod`, `ExecutableArgumentInfo` and
+`CallerContext` use it instead of `Method` and `Executable`.
+
+- **Description only**: it has no `invoke`. A script method can only run as part of its script, and a call by the host
+  would bypass access listeners and execution limits.
+- **No `Member`**, unlike `GeneralizedField`: `getModifiers()` would have to be invented for script methods, and for
+  extension methods (see Backlog) it would say `static` although they are called on an instance. `isInstanceMethod()`
+  answers this question for all of them.
+- **`getWrappedExecutable()`** is `null` for script methods. Its parameters and modifiers may differ from those of the
+  call, so everything about the call is asked from `GeneralizedExecutable` itself.
+- **`GeneralizedExecutable.of(Executable)`** lets extensions create a `CallerContext` and hosts look up a known method
+  in an `ExecutableArgumentInfo`.
+- **No parameter names**: Java classes only contain them if compiled with `-parameters`.
+- Completion providers for string literals are still registered for an `Executable`, so there are none for arguments of
+  script methods.
 
 ### Unsupported declarations
 

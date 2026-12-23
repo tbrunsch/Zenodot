@@ -105,7 +105,7 @@ the label of a `case` with `NO_LAMBDA`, so that in `case 1 + B -> 10;` the `->` 
 |---|---|
 | `api` | Public API: `Parsers`, `ExpressionParser`, `CompiledExpression`, settings, results, and the extension API (`ZenodotExtension`, `ResolverBuilder`, `NodeHandler`, `EvaluationContext`, `CompletionProvider`), and `PackageRef` and `JavaConstructs` for the constructs of Java scripts. |
 | `syntax` | `JavaGrammar` (binding powers, all parselets), `Declarations` (methods, modifiers, unsupported declarations), `JavaTokens`, `JavaLiterals`, and the Java node classes in `syntax.nodes`. |
-| `impl.interpreter` | The run step: `Interpreter`, `Context`, `Policy`, `JavaHandlers`, `Completions`, `Members`, `Executables`, `Operators`, `Types`, `Lambdas`, `MethodReferences`, `GeneralizedExecutable`, `ScriptMethods`, `ImportDeclarations`, `ResolverConfiguration`. |
+| `impl.interpreter` | The run step: `Interpreter`, `Context`, `Policy`, `JavaHandlers`, `Completions`, `Members`, `Executables`, `Operators`, `Types`, `Lambdas`, `MethodReferences`, `ScriptMethods`, `ImportDeclarations`, `ResolverConfiguration`. |
 | `impl.*`, `common` | Ported from Zenodot 1: class lookup, overload resolution, match ratings, reflection utilities, code completion classes. |
 
 ### Configuration
@@ -206,6 +206,8 @@ parsed anyway.
 `GeneralizedExecutable` is what a call needs to know: name, parameter types, varargs and return type. The evaluation
 of arguments and the overload resolution (`Members`, `Executables`) only use this interface. `JavaExecutable` wraps a
 method or constructor of a class; `ScriptMethod` is a method declared in the script, which has no `Executable`.
+`MethodReferences` and the public API (`CodeCompletionMethod`, `ExecutableArgumentInfo`, `CallerContext`) use the
+interface, too. The wrapped `Executable` is only used to invoke it and to report the access.
 
 ```mermaid
 flowchart LR

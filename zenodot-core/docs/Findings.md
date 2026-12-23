@@ -356,5 +356,21 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     type. Fixed; `ScriptMethodTest.testNoArgumentInfo` covers expressions and code.
   - `UnsupportedDeclarationTest` and `ScriptMethodTest` cover all rules in all evaluation modes. Eight parts of the
     implementation were removed one at a time in a copy; each removal made `ScriptMethodTest` fail.
-- Test counts of the last full run: `zenodot-core` 24, `zenodot-java` 4, `zenodot-java-tests` 23,005 (4 skipped as in
+- Generalized executables (2026-12-23), see Concept, [Generalized executables](Concept.md#generalized-executables):
+  - Completions of variadic Java methods were displayed as `format(String, Object[]...)`; now it is `Object...`.
+    `CodeCompletionTest.testVarArgsMethod` fails with the previous commit.
+  - `ScriptMethod` objects differ between runs. Therefore, completions of script methods are compared by signature.
+  - Whether the abstraction fits extension methods (see Backlog) was checked with a temporary implementation in a
+    copy. A static method `rep(String, int)`, called as `"ab".rep(2)`, worked in all evaluation modes as call, with
+    overloads and varargs, as `String::rep` and `"ab"::rep`, in completions and in `ExecutableArgumentInfo`. Access
+    listeners and `getConstructs()` saw the static method, listeners with the receiver as first argument. The interface
+    and overload resolution needed no change. What an implementation has to add:
+    - `Members.callMethod` takes a `List<Method>`; it needs a `List<GeneralizedExecutable>`.
+    - `Members.callMethod`, `MethodReferences.prepare` and `Completions` must look up the extension methods. The
+      completion after `::` was not part of the check.
+    - The invocation in `Members.invoke` and `MethodReferences.invoke` must move the receiver to the first argument,
+      before the access listeners are called.
+    - The parameter index of string literal completions is shifted: a provider registered for parameter 0 of the static
+      method (the receiver) was called for the first argument of the call.
+- Test counts of the last full run: `zenodot-core` 24, `zenodot-java` 4, `zenodot-java-tests` 23,014 (4 skipped as in
   the old suite), `custom-hierarchy-v2-tests` 67, `directory-completions-v2-tests` 196.
