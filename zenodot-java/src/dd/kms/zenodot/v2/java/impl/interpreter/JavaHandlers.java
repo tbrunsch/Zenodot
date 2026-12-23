@@ -315,7 +315,7 @@ final class JavaHandlers
 				return Value.of(Value.INDETERMINATE, componentJavaType, setter);
 			}
 			// the values are known (no side effects so far), so the access will fail, e.g. due to an invalid index
-			throw ctx.error(node, e.getClass().getSimpleName() + ": " + e.getMessage(), e);
+			throw new Signals.EvaluationFailed(node, e);
 		}
 	}
 
@@ -791,7 +791,7 @@ final class JavaHandlers
 			if (ctx.isExecution()) {
 				throw new Signals.ScriptException(node, e);
 			}
-			throw ctx.error(node, "Cannot assign value: " + e.getMessage(), e);
+			throw new Signals.EvaluationFailed(node, e);
 		}
 	}
 

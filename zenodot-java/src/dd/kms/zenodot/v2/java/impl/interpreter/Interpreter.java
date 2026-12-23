@@ -348,7 +348,7 @@ public final class Interpreter
 			record(run, e);
 		} catch (Signals.ScriptException e) {
 			abortIfInterrupted(run, e);
-			run.addDiagnostic(Diagnostic.evaluationError(e.node.getStart(), e.node.getEnd(), describe(e.getThrown()), e.getThrown()));
+			run.addDiagnostic(Diagnostic.evaluationError(e.node.getStart(), e.node.getEnd(), Signals.EvaluationFailed.describe(e.getThrown()), e.getThrown()));
 		} catch (StackOverflowError e) {
 			run.addDiagnostic(Diagnostic.syntaxError(root.getStart(), root.getEnd(), NESTED_TOO_DEEPLY, false));
 		} catch (ExecutionAbortedError e) {
@@ -370,7 +370,7 @@ public final class Interpreter
 		} catch (Signals.ScriptException e) {
 			abortIfInterrupted(run, e);
 			Throwable thrown = e.getThrown();
-			Diagnostic error = Diagnostic.evaluationError(e.node.getStart(), e.node.getEnd(), describe(thrown), thrown);
+			Diagnostic error = Diagnostic.evaluationError(e.node.getStart(), e.node.getEnd(), Signals.EvaluationFailed.describe(thrown), thrown);
 			throw new EvaluationException(source.text, error.getStart(), error.getMessage(), thrown, ImmutableList.of(error));
 		} catch (NodeException e) {
 			throw toParseException(source.text, e);
@@ -405,10 +405,6 @@ public final class Interpreter
 		}
 	}
 
-	private static String describe(Throwable throwable) {
-		return "Exception during evaluation: " + throwable;
-	}
-
 	private Context createRootContext(RunState run, Policy policy, Value thisValue) {
 		Scope<LocalVariable> scope = new Scope<>();
 		for (String name : variables.getNames()) {
@@ -439,11 +435,12 @@ public final class Interpreter
 	}
 
 	/**
-	 * An access blocked by an access listener is an evaluation error, everything else a semantic error.
+	 * A blocked access and an exception that the current values will cause are evaluation errors, everything else is a
+	 * semantic error.
 	 */
 	private static Diagnostic toDiagnostic(NodeException e) {
 		Node node = e.getNode();
-		return e instanceof Signals.AccessDenied
+		return e instanceof Signals.EvaluationFailed
 			? Diagnostic.evaluationError(node.getStart(), node.getEnd(), e.getMessage(), e.getCause())
 			: Diagnostic.semanticError(node.getStart(), node.getEnd(), e.getMessage());
 	}

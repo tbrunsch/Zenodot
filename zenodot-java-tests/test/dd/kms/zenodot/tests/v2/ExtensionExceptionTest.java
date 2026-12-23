@@ -178,14 +178,14 @@ public class ExtensionExceptionTest
 	}
 
 	/**
-	 * In expressions, the analysis uses values under mixed typing, so it finds the error
+	 * In expressions, the analysis uses values under mixed typing. The error it finds is no property of the text, so it is
+	 * reported like during an execution
 	 */
 	@ParameterizedTest
 	@EnumSource(EvaluationMode.class)
 	public void testKnownValueInExpression(EvaluationMode mode) {
 		ExpressionParser parser = createParserBuilder(mode).createExpressionParser();
-		Class<? extends ParseException> expected = mode == EvaluationMode.MIXED ? SemanticException.class : EvaluationException.class;
-		ParseException exception = assertThrows(expected, () -> parser.evaluate("1 + #box.value", null));
+		EvaluationException exception = assertThrows(EvaluationException.class, () -> parser.evaluate("1 + #box.value", null));
 		assertEquals(4, exception.getPosition());
 		assertTrue(exception.getMessage().contains("ClassCastException"), exception.getMessage());
 	}

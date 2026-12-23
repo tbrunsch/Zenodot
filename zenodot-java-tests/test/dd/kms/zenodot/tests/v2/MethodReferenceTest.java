@@ -132,12 +132,11 @@ public class MethodReferenceTest
 		assertThrows(SemanticException.class, () -> parser.evaluate("Object o = String::length; return o;", testInstance));
 		assertThrows(SemanticException.class, () -> expressionParser.evaluate("((Supplier) String::unknownMethod).get()", testInstance));
 		assertThrows(SemanticException.class, () -> expressionParser.evaluate("((Runnable) List::new)", testInstance));
-		// the receiver of a bound method reference is checked when the reference is created; mixed typing knows the value during the analysis
-		Class<? extends ParseException> expectedClass = mode == EvaluationMode.MIXED ? SemanticException.class : EvaluationException.class;
+		// the receiver of a bound method reference is checked when the reference is created
 		ExpressionParser parserWithVariable = Parsers.createParserBuilder(createSettings(mode).build())
 			.variables(Variables.create().createVariable("s", String.class, null, true))
 			.createExpressionParser();
-		assertThrows(expectedClass, () -> parserWithVariable.evaluate("(Supplier) s::length", testInstance));
+		assertThrows(EvaluationException.class, () -> parserWithVariable.evaluate("(Supplier) s::length", testInstance));
 		// code has static typing
 		assertThrows(EvaluationException.class, () -> parser.evaluate("String s = null; Supplier sup = s::length; return 1;", testInstance));
 	}

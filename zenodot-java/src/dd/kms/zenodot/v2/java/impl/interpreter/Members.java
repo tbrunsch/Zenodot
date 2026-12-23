@@ -82,7 +82,7 @@ final class Members
 	private static RuntimeException fieldNotFound(Context ctx, NameNode nameNode, Value target, String name) {
 		Class<?> clazz = getTargetClass(ctx, target);
 		if (clazz == null) {
-			return nullTarget(ctx, nameNode, "field '" + name + "'");
+			return nullTypeTarget(ctx, nameNode, "field '" + name + "'");
 		}
 		if (ctx.isLenient() && target.isIndeterminate()) {
 			return ctx.unresolvableUntilRuntime();
@@ -207,7 +207,7 @@ final class Members
 		String name = nameNode.getName();
 		Class<?> clazz = getTargetClass(ctx, target);
 		if (clazz == null) {
-			throw nullTarget(ctx, nameNode, "method '" + name + "'");
+			throw nullTypeTarget(ctx, nameNode, "method '" + name + "'");
 		}
 		boolean staticOnly = target.getKind() == Value.Kind.TYPE;
 		if (clazz.isArray() && !staticOnly && name.equals(ARRAY_CLONE.getName()) && argumentNodes.isEmpty()) {
@@ -577,11 +577,27 @@ final class Members
 		return target.getKind() == Value.Kind.TYPE ? target.getDeclaredType() : ctx.getEffectiveType(target);
 	}
 
+	/**
+	 * For the literal {@code null}, which has no members at all, in contrast to a value that happens to be {@code null}
+	 */
+	static RuntimeException nullTypeTarget(Context ctx, Node node, String memberDescription) {
+		return ctx.isExecution()
+			? nullTarget(ctx, node, memberDescription)
+			: ctx.error(node, createNullPointerException(memberDescription).getMessage());
+	}
+
+	/**
+	 * For a value that is {@code null}
+	 */
 	static RuntimeException nullTarget(Context ctx, Node node, String memberDescription) {
 		if (ctx.isExecution()) {
-			return new Signals.ScriptException(node, new NullPointerException("Cannot access " + memberDescription + " of null"));
+			return new Signals.ScriptException(node, createNullPointerException(memberDescription));
 		}
-		return ctx.error(node, "Cannot access " + memberDescription + " of null");
+		return new Signals.EvaluationFailed(node, createNullPointerException(memberDescription));
+	}
+
+	private static NullPointerException createNullPointerException(String memberDescription) {
+		return new NullPointerException("Cannot access " + memberDescription + " of null");
 	}
 
 	/**

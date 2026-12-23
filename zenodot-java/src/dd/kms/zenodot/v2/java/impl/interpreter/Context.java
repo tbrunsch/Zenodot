@@ -157,7 +157,7 @@ final class Context implements EvaluationContext
 				throw new Signals.ScriptException(node, e);
 			}
 			if (ctx.isEvaluateValues()) {
-				throw ctx.error(node, e.getClass().getSimpleName() + ": " + e.getMessage(), e);
+				throw new Signals.EvaluationFailed(node, e);
 			}
 			throw e;
 		}

@@ -131,7 +131,8 @@ final class Completions
 			}
 			case OBJECT: {
 				Class<?> clazz = ctx.getEffectiveType(qualifier).toClass();
-				if (clazz == null || ctx.isEvaluateValues() && ctx.isUseRuntimeTypes() && qualifier.getObject() == null) {
+				if (clazz == null) {
+					// the literal null; for a value that happens to be null, the declared type counts
 					throw ctx.error(node, "Cannot access members of null");
 				}
 				completions.addAll(completeFields(ctx, qualifier, clazz, false, prefix, begin, end, expectation, ALL_NAMES));

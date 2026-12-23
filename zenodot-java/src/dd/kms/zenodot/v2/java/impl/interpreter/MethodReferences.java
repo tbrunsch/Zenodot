@@ -163,7 +163,7 @@ final class MethodReferences
 		boolean bound = qualifier.getKind() == Value.Kind.OBJECT;
 		Class<?> clazz = Members.getTargetClass(ctx, qualifier);
 		if (clazz == null) {
-			throw Members.nullTarget(ctx, name, "method '" + methodName + "'");
+			throw Members.nullTypeTarget(ctx, name, "method '" + methodName + "'");
 		}
 		if (bound && qualifier.getObject() == null && ctx.isEvaluateValues() && (ctx.isExecution() || ctx.isUseRuntimeTypes())) {
 			// like in Java, the receiver of a bound method reference is checked when the reference is created

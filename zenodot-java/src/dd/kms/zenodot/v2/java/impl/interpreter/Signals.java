@@ -97,10 +97,30 @@ final class Signals
 	}
 
 	/**
+	 * The execution would fail with the exception {@code cause}. An analysis that knows values can detect this. It is
+	 * reported as {@link dd.kms.zenodot.v2.java.api.EvaluationException}, like the same exception during an execution: it
+	 * depends on the current values and not on the text.
+	 */
+	static class EvaluationFailed extends NodeException
+	{
+		EvaluationFailed(Node node, Throwable cause) {
+			this(node, describe(cause), cause);
+		}
+
+		EvaluationFailed(Node node, String message, Throwable cause) {
+			super(node, message, cause);
+		}
+
+		static String describe(Throwable cause) {
+			return "Exception during evaluation: " + cause;
+		}
+	}
+
+	/**
 	 * An access listener has blocked an access. The listener's exception is the cause. It is reported as
 	 * {@link dd.kms.zenodot.v2.java.api.EvaluationException}, and scripts cannot catch it.
 	 */
-	static final class AccessDenied extends NodeException
+	static final class AccessDenied extends EvaluationFailed
 	{
 		AccessDenied(Node node, String message, Throwable cause) {
 			super(node, message, cause);
