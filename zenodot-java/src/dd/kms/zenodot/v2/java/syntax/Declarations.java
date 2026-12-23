@@ -191,7 +191,6 @@ final class Declarations
 		TypeNode type = JavaGrammar.parseType(parser, true);
 		boolean isVarArgs = parser.accept("...");
 		NameNode name = toName(parser.expect(JavaTokens.IDENTIFIER, "a parameter name"));
-		parser.skipCaret();
 		int additionalDimensions = JavaGrammar.parseDimensions(parser);
 		if (additionalDimensions > 0) {
 			type = new TypeNode(type.getStart(), type.getEnd(), type.getNameParts(), type.getTypeArguments(), type.getDimensions() + additionalDimensions);

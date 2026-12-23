@@ -25,7 +25,7 @@ public class CompletionPositionTest
 	@ParameterizedTest
 	@ValueSource(strings = {
 		"|", "{ | }", "{|}", "int i = 1; |", "int i = 1; | i++;", "/* comment */| next();",
-		"return |;", "throw |;", "int i = |;", "int i = |\nnext();", "int i = 1 + |;", "String s = (String) |;", "boolean b = true ? | : false;",
+		"return |;", "throw |;", "int i = switch (1) { default: yield |; };", "int i = switch (1) { default: yield |\nnext(); };", "int i = |;", "int i = |\nnext();", "int i = 1 + |;", "String s = (String) |;", "boolean b = true ? | : false;",
 		"child(|);", "child(|, 1);", "child(this, |);", "int[] x = { | };", "int[] x = new int[|];", "int[] x = {1}; x[|];",
 		"if (|) { }", "if (true) |", "if (true) { | } else { }", "while (true) |;",
 		"for (|;;) { }", "for (int i = 0; |;) { }", "for (int i = 0; i < 1; |) { }",
@@ -46,7 +46,7 @@ public class CompletionPositionTest
 	 * In comments and literals, after operands, and where a new name is declared
 	 */
 	@ParameterizedTest
-	@ValueSource(strings = { "/* | */ next();", "next(); // |\n next();", "String s = \"|\";", "char c = '|';", "int i = 1 | + 2;", "String | s;", "int i |= 1;", "int f(int i |, int j) { return i; }", "java.util.function.BinaryOperator<Integer> f = (a |, b) -> a;", "int[] i = new int |[1];" })
+	@ValueSource(strings = { "/* | */ next();", "next(); // |\n next();", "String s = \"|\";", "char c = '|';", "int i = 1 | + 2;", "String | s;", "int i |= 1;", "next |();", "next.next |();", "java.util.List |<String> l = null;", "int |[] x = null;", "int f(int i |, int j) { return i; }", "java.util.function.BinaryOperator<Integer> f = (a |, b) -> a;", "int[] i = new int |[1];" })
 	public void testNoSuggestions(String text) throws ParseException {
 		assertEquals(0, getCompletions(Parsers.createCodeParser(SETTINGS), text).size());
 	}

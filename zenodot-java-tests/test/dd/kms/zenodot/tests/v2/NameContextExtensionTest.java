@@ -118,6 +118,7 @@ public class NameContextExtensionTest
 	public void testOnlyTheExtensionCompletesItsNameContext() throws ParseException {
 		assertEquals(Collections.singletonList("meter"), getCompletions("unit me"));
 		assertEquals(UNITS, getCompletions("unit "));
+		assertEquals(UNITS, getCompletions("unit ^\nint i = 1;"));
 	}
 
 	/**
@@ -137,7 +138,8 @@ public class NameContextExtensionTest
 
 	private static List<String> getCompletions(String code) throws ParseException {
 		CodeParser parser = Parsers.createCodeParser(ParserSettingsBuilder.create().extension(new UnitExtension()).build());
-		return parser.getCompletions(code, code.length(), null).stream()
+		int caretPosition = code.contains("^") ? code.indexOf('^') : code.length();
+		return parser.getCompletions(code.replace("^", ""), caretPosition, null).stream()
 			.sorted(Parsers.COMPLETION_COMPARATOR)
 			.map(CodeCompletion::toString)
 			.collect(Collectors.toList());

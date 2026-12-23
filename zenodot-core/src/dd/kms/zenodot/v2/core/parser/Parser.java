@@ -90,6 +90,12 @@ public final class Parser
 	private boolean					caretPassed;
 
 	/**
+	 * The last consumed token, {@code null} at the beginning
+	 */
+	@Nullable
+	private Token					lastToken;
+
+	/**
 	 * Set as soon as a statement starts that is no header statement (see {@link #isInHeader()})
 	 */
 	private boolean					headerEnded;
@@ -195,7 +201,8 @@ public final class Parser
 	}
 
 	/**
-	 * Returns whether the caret is between the last consumed token and {@code token}, and not at a word or in a comment. If
+	 * Returns whether the caret is between the last consumed token and {@code token}, and not at a word or in a comment. After
+	 * a name or a literal, only a symbol or the name of a declaration can follow, so there is nothing to complete. If
 	 * an expression or a statement starts directly at the caret, then its first node is the one to complete.
 	 */
 	private boolean isCaretBefore(Token token) {
@@ -207,6 +214,9 @@ public final class Parser
 			|| grammar.getStatementParselet(token.getType()) != null && !token.getText().equals(";"))) {
 			return false;
 		}
+		if (isAfterNameOrLiteral()) {
+			return false;
+		}
 		if (caretPosition == position) {
 			return position == 0 || !isWordAt(position - 1);
 		}
@@ -215,14 +225,26 @@ public final class Parser
 		return Tokenizer.skipTrivia(textWithLetter, position, grammar.getTokenContext(), new ArrayList<>()) == caretPosition;
 	}
 
+	/**
+	 * Symbols and keywords are fixed texts of the grammar. A contextual keyword has the token type of a name, but an operand
+	 * or a name can follow it.
+	 */
+	private boolean isAfterNameOrLiteral() {
+		return lastToken != null
+			&& lastToken.getEnd() == position
+			&& !lastToken.is(TokenType.CARET)
+			&& !grammar.getSymbols().containsValue(lastToken.getType())
+			&& grammar.findContextualKeyword(lastToken.getText()) == null;
+	}
+
 	private boolean isWordAt(int position) {
 		return position < text.length() && Character.isJavaIdentifierPart(text.charAt(position));
 	}
 
 	/**
 	 * Ignores a {@link TokenType#CARET} token at the current position. Parselets call this where the text can continue with
-	 * a symbol, but not with an operand or a name, e.g. after a name that an opening parenthesis may follow. After operands
-	 * and in {@link #expect(String)}, the parser does this itself.
+	 * a symbol, but not with an operand or a name, although the last token is a keyword: {@code [} may follow {@code int}.
+	 * After names, literals and expressions and in {@link #expect(String)}, the parser does this itself.
 	 */
 	public void skipCaret() {
 		if (peek().is(TokenType.CARET)) {
@@ -247,6 +269,7 @@ public final class Parser
 	private void consume(Token token) {
 		position = token.getEnd();
 		caretPassed |= token.is(TokenType.CARET);
+		lastToken = token;
 		invalidateCache();
 	}
 
@@ -655,7 +678,7 @@ public final class Parser
 	 * Backtracking
 	 */
 	public Mark mark() {
-		return new Mark(position, errors.size(), headerEnded, caretPassed);
+		return new Mark(position, errors.size(), headerEnded, caretPassed, lastToken);
 	}
 
 	public void reset(Mark mark) {
@@ -664,6 +687,7 @@ public final class Parser
 		}
 		headerEnded = mark.headerEnded;
 		caretPassed = mark.caretPassed;
+		lastToken = mark.lastToken;
 		setPosition(mark.position);
 	}
 
@@ -691,8 +715,11 @@ public final class Parser
 		private final int		numberOfErrors;
 		private final boolean	headerEnded;
 		private final boolean	caretPassed;
+		@Nullable
+		private final Token		lastToken;
 
-		private Mark(int position, int numberOfErrors, boolean headerEnded, boolean caretPassed) {
+		private Mark(int position, int numberOfErrors, boolean headerEnded, boolean caretPassed, @Nullable Token lastToken) {
+			this.lastToken = lastToken;
 			this.caretPassed = caretPassed;
 			this.headerEnded = headerEnded;
 			this.position = position;

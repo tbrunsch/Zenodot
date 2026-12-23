@@ -192,6 +192,8 @@ public final class JavaGrammar
 			.statement("switch", JavaGrammar::parseSwitchStatement)
 			.headerStatement("import", JavaGrammar::parseImport)
 			.headerStatement("package", Declarations::parsePackage);
+		// has no parselet of its own (see isYieldStatement), but an operand can follow it
+		builder.contextualKeyword("yield");
 		return builder;
 	}
 
@@ -211,7 +213,6 @@ public final class JavaGrammar
 
 	private static Node parseIdentifier(Parser parser, Token token) {
 		NameNode name = new NameNode(token.getStart(), token.getEnd(), token.getText());
-		parser.skipCaret();
 		if (parser.isAt("->") && !parser.isRestricted(NO_LAMBDA)) {
 			LambdaParameterNode parameter = new LambdaParameterNode(token.getStart(), token.getEnd(), null, name);
 			return parseLambdaBody(parser, token.getStart(), Collections.singletonList(parameter));
@@ -296,7 +297,6 @@ public final class JavaGrammar
 					type = null;
 				}
 				Token nameToken = parser.expect(JavaTokens.IDENTIFIER, "a parameter name");
-				parser.skipCaret();
 				NameNode name = new NameNode(nameToken.getStart(), nameToken.getEnd(), nameToken.getText());
 				parameters.add(new LambdaParameterNode(start, Math.max(start, nameToken.getEnd()), type, name));
 			} while (parser.accept(","));
@@ -410,7 +410,6 @@ public final class JavaGrammar
 			parser.reportUnexpected(next, "an identifier");
 			name = new NameNode(next.getStart(), next.getStart(), "");
 		}
-		parser.skipCaret();
 		if (parser.accept("(")) {
 			List<Node> arguments = Parselets.parseList(parser, ",", ")");
 			return new MethodCallNode(left.getStart(), parser.getPosition(), left, name, arguments);
@@ -547,12 +546,12 @@ public final class JavaGrammar
 		if (PRIMITIVE_TYPES.contains(first.getText()) && !first.is(JavaTokens.IDENTIFIER)) {
 			parser.next();
 			nameParts.add(new NameNode(first.getStart(), first.getEnd(), first.getText()));
+			// 'int' is a keyword, but it is used like a name: '[' may follow
 			parser.skipCaret();
 		} else if (first.is(JavaTokens.IDENTIFIER)) {
 			parser.next();
 			nameParts.add(new NameNode(first.getStart(), first.getEnd(), first.getText()));
 			while (true) {
-				parser.skipCaret();
 				if (parser.isAt("<")) {
 					List<Node> arguments = parseTypeArguments(parser, tentative);
 					if (arguments == null) {
@@ -881,7 +880,6 @@ public final class JavaGrammar
 		List<VariableDeclaratorNode> declarators = new ArrayList<>();
 		do {
 			Token nameToken = parser.expect(JavaTokens.IDENTIFIER, "a variable name");
-			parser.skipCaret();
 			NameNode name = new NameNode(nameToken.getStart(), nameToken.getEnd(), nameToken.getText());
 			int additionalDimensions = parseDimensions(parser);
 			Node initializer = null;
