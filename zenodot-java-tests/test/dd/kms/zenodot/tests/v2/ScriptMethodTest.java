@@ -7,16 +7,22 @@ import dd.kms.zenodot.v2.core.parser.Diagnostic;
 import dd.kms.zenodot.v2.java.api.*;
 import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
 import dd.kms.zenodot.v2.java.api.result.CodeCompletionType;
+import dd.kms.zenodot.v2.java.api.result.ExecutableArgumentInfo;
+import dd.kms.zenodot.v2.java.api.result.codecompletions.CodeCompletionMethod;
 import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
+import dd.kms.zenodot.v2.java.common.GeneralizedExecutable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.function.IntSupplier;
 import java.util.stream.Collectors;
 
@@ -329,15 +335,49 @@ public class ScriptMethodTest
 
 	@ParameterizedTest
 	@EnumSource(EvaluationMode.class)
-	public void testNoArgumentInfo(EvaluationMode mode) throws ParseException {
-		ExpressionParser parser = createParser(mode);
+	public void testCompletionMethod(EvaluationMode mode) throws ParseException {
+		CodeCompletionMethod completion = getMethodCompletion(mode, "int name(int x, String... s) { return 1; } nam^");
+		GeneralizedExecutable method = completion.getMethod();
+		assertNull(method.getWrappedExecutable());
+		assertEquals("name", method.getName());
+		assertArrayEquals(new Class<?>[]{ int.class, String[].class }, method.getParameterTypes());
+		assertTrue(method.isVarArgs());
+		assertEquals(int.class, method.getReturnType());
+		assertFalse(method.isInstanceMethod());
+
+		// completions of different runs are equal if the signatures are
+		assertEquals(completion, getMethodCompletion(mode, "int name(int x, String... s) { return 2; } nam^"));
+		assertNotEquals(completion, getMethodCompletion(mode, "int name(int x, String[] s) { return 1; } nam^"));
+	}
+
+	@ParameterizedTest
+	@EnumSource(EvaluationMode.class)
+	public void testArgumentInfo(EvaluationMode mode) throws ParseException {
+		String overloads = "int f(int x) { return 1; } int f(String s, int... x) { return 1; } int f() { return 1; } ";
+		assertArgumentInfo(mode, overloads + "f(^)",				0, "f(int)", true,	"f(String, int...)", true,	"f()", true);
+		assertArgumentInfo(mode, overloads + "f(^1)",				0, "f(int)", true,	"f(String, int...)", true,	"f()", true);
+		assertArgumentInfo(mode, overloads + "f(\"a\", ^1)",		1, "f(int)", false,	"f(String, int...)", true,	"f()", false);
+		assertArgumentInfo(mode, overloads + "f(\"a\", 1, ^2)",	2, "f(int)", false,	"f(String, int...)", true,	"f()", false);
+		// before the declaration and in a body
+		assertArgumentInfo(mode, "f(^1); int f(int x) { return 1; }",	0, "f(int)", true);
+		assertArgumentInfo(mode, "int f(int x) { return f(^1); }",		0, "f(int)", true);
+		// calls of methods of classes in and around calls of script methods
 		String declaration = "int f(int x) { return 1; } ";
-		assertFalse(parser.getCodeExecutableArgumentInfo(declaration + "f(1)", declaration.length() + 2, new TestClass()).isPresent());
-		// also for a call in an argument
-		assertTrue(parser.getCodeExecutableArgumentInfo(declaration + "f(Math.abs(1))", declaration.length() + 11, new TestClass()).isPresent());
-		assertTrue(parser.getExecutableArgumentInfo("1 + Math.abs(1)", 13, new TestClass()).isPresent());
-		String inBody = "int f(int x) { return Math.abs(1); }";
-		assertTrue(parser.getCodeExecutableArgumentInfo(inBody, inBody.indexOf("1)"), new TestClass()).isPresent());
+		assertArgumentInfo(mode, declaration + "f(setField(^1))",		0, "setField(int)", true);
+		assertArgumentInfo(mode, declaration + "setField(f(^1))",		0, "f(int)", true);
+		// an error in the signature is reported
+		assertThrows(SemanticException.class, () -> getArgumentInfo(mode, "int f(Unknown x) { return 1; } f(^1)"));
+	}
+
+	@ParameterizedTest
+	@EnumSource(EvaluationMode.class)
+	public void testArgumentInfoOfClassMethod(EvaluationMode mode) throws Exception {
+		Map<GeneralizedExecutable, Boolean> overloads = getArgumentInfo(mode, "Math.abs(^1L)").get().getApplicableExecutableOverloads();
+		assertEquals(4, overloads.size());
+		Method abs = Math.class.getMethod("abs", long.class);
+		assertEquals(true, overloads.get(GeneralizedExecutable.of(abs)));
+		assertTrue(overloads.keySet().stream().anyMatch(executable -> abs.equals(executable.getWrappedExecutable())));
+		assertTrue(createParser(mode).getExecutableArgumentInfo("1 + Math.abs(1)", 13, new TestClass()).isPresent());
 	}
 
 	/*
@@ -371,6 +411,29 @@ public class ScriptMethodTest
 		List<CodeCompletion> completions = new ArrayList<>(createParser(mode).getCodeCompletions(codeWithCaret.replace("^", ""), caretPosition, new TestClass()));
 		completions.sort(Parsers.COMPLETION_COMPARATOR);
 		return ImmutableList.copyOf(completions);
+	}
+
+	private static CodeCompletionMethod getMethodCompletion(EvaluationMode mode, String codeWithCaret) throws ParseException {
+		return (CodeCompletionMethod) getCompletions(mode, codeWithCaret).get(0);
+	}
+
+	private static Optional<ExecutableArgumentInfo> getArgumentInfo(EvaluationMode mode, String codeWithCaret) throws ParseException {
+		return createParser(mode).getCodeExecutableArgumentInfo(codeWithCaret.replace("^", ""), codeWithCaret.indexOf('^'), new TestClass());
+	}
+
+	/**
+	 * @param expectedOverloads		signatures, each followed by whether the overload is applicable
+	 */
+	private static void assertArgumentInfo(EvaluationMode mode, String codeWithCaret, int expectedArgumentIndex, Object... expectedOverloads) throws ParseException {
+		Optional<ExecutableArgumentInfo> info = getArgumentInfo(mode, codeWithCaret);
+		assertTrue(info.isPresent(), codeWithCaret);
+		assertEquals(expectedArgumentIndex, info.get().getCurrentArgumentIndex(), codeWithCaret);
+		List<Object> overloads = new ArrayList<>();
+		info.get().getApplicableExecutableOverloads().forEach((executable, applicable) -> {
+			overloads.add(executable.toString());
+			overloads.add(applicable);
+		});
+		assertEquals(Arrays.asList(expectedOverloads), overloads, codeWithCaret);
 	}
 
 	private static ExpressionParser createParser(EvaluationMode mode) {

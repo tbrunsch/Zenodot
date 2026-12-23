@@ -1,6 +1,7 @@
 package dd.kms.zenodot.v2.java.impl.interpreter;
 
 import dd.kms.zenodot.v2.core.common.Nullable;
+import dd.kms.zenodot.v2.java.impl.common.AbstractGeneralizedExecutable;
 import dd.kms.zenodot.v2.java.syntax.nodes.MethodDeclarationNode;
 import dd.kms.zenodot.v2.java.syntax.nodes.MethodParameterNode;
 
@@ -12,7 +13,7 @@ import java.util.Set;
  * A method declared in a script with its resolved signature. It holds no state of a run, because the
  * {@link ResolutionCache} keeps the selected overloads for later runs.
  */
-final class ScriptMethod implements GeneralizedExecutable
+final class ScriptMethod extends AbstractGeneralizedExecutable
 {
 	final MethodDeclarationNode	declaration;
 	private final Class<?>		returnType;
@@ -43,7 +44,7 @@ final class ScriptMethod implements GeneralizedExecutable
 
 	@Override
 	public Class<?>[] getParameterTypes() {
-		return parameterTypes;
+		return parameterTypes.clone();
 	}
 
 	@Override
@@ -55,5 +56,10 @@ final class ScriptMethod implements GeneralizedExecutable
 	@Override
 	public Class<?> getReturnType() {
 		return returnType;
+	}
+
+	@Override
+	public boolean isInstanceMethod() {
+		return false;
 	}
 }

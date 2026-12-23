@@ -1,8 +1,11 @@
-package dd.kms.zenodot.v2.java.impl.interpreter;
+package dd.kms.zenodot.v2.java.impl.common;
+
+import dd.kms.zenodot.v2.java.common.GeneralizedExecutable;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.Collection;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -10,13 +13,13 @@ import java.util.stream.Collectors;
 /**
  * A method or constructor of a class
  */
-final class JavaExecutable implements GeneralizedExecutable
+public final class JavaExecutable extends AbstractGeneralizedExecutable
 {
-	static JavaExecutable of(Executable executable) {
+	public static JavaExecutable of(Executable executable) {
 		return new JavaExecutable(executable);
 	}
 
-	static List<GeneralizedExecutable> ofAll(Collection<? extends Executable> executables) {
+	public static List<GeneralizedExecutable> ofAll(Collection<? extends Executable> executables) {
 		return executables.stream().map(JavaExecutable::of).collect(Collectors.toList());
 	}
 
@@ -40,7 +43,7 @@ final class JavaExecutable implements GeneralizedExecutable
 
 	@Override
 	public Class<?>[] getParameterTypes() {
-		return parameterTypes;
+		return parameterTypes.clone();
 	}
 
 	@Override
@@ -51,6 +54,11 @@ final class JavaExecutable implements GeneralizedExecutable
 	@Override
 	public Class<?> getReturnType() {
 		return executable instanceof Method ? ((Method) executable).getReturnType() : executable.getDeclaringClass();
+	}
+
+	@Override
+	public boolean isInstanceMethod() {
+		return executable instanceof Method && !Modifier.isStatic(executable.getModifiers());
 	}
 
 	@Override

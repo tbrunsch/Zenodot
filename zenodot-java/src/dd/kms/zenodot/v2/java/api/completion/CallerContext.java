@@ -3,8 +3,8 @@ package dd.kms.zenodot.v2.java.api.completion;
 import com.google.common.collect.ImmutableSet;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.java.api.eval.Value;
+import dd.kms.zenodot.v2.java.common.GeneralizedExecutable;
 
-import java.lang.reflect.Executable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -17,21 +17,22 @@ import java.util.Set;
  */
 public final class CallerContext
 {
-	private final Set<Executable>	executables;
-	private final List<Object>		previousParameters;
+	private final Set<GeneralizedExecutable>	executables;
+	private final List<Object>					previousParameters;
 	@Nullable
-	private final Object			caller;
+	private final Object						caller;
 
-	public CallerContext(Collection<? extends Executable> executables, List<Object> previousParameters, @Nullable Object caller) {
+	public CallerContext(Collection<? extends GeneralizedExecutable> executables, List<Object> previousParameters, @Nullable Object caller) {
 		this.executables = ImmutableSet.copyOf(executables);
 		this.previousParameters = new ArrayList<>(previousParameters);
 		this.caller = caller;
 	}
 
 	/**
-	 * Returns the executables (methods or constructors) of which an argument is evaluated
+	 * Returns the executables of which an argument is evaluated: methods or constructors of a class, or methods
+	 * declared in the script
 	 */
-	public Set<Executable> getExecutables() {
+	public Set<GeneralizedExecutable> getExecutables() {
 		return executables;
 	}
 
@@ -71,7 +72,7 @@ public final class CallerContext
 	}
 
 	/**
-	 * Returns {@code null} for constructors and static methods, {@link Value#INDETERMINATE} if the
+	 * Returns {@code null} for constructors, static methods and methods declared in the script, {@link Value#INDETERMINATE} if the
 	 * instance is not known, and the instance otherwise
 	 */
 	@Nullable

@@ -1,6 +1,7 @@
 package dd.kms.zenodot.v2.java.api.result;
 
-import java.lang.reflect.Executable;
+import dd.kms.zenodot.v2.java.common.GeneralizedExecutable;
+
 import java.util.Map;
 
 /**
@@ -16,6 +17,7 @@ public interface ExecutableArgumentInfo
 	/**
 	 * Returns a map from all executable overloads to Boolean. An executable overload is mapped to true
 	 * if and only if it might be applicable for the arguments that have already been parsed (until the caret).
+	 * The overloads are methods or constructors of a class, or methods declared in the script.
 	 */
-	Map<Executable, Boolean> getApplicableExecutableOverloads();
+	Map<GeneralizedExecutable, Boolean> getApplicableExecutableOverloads();
 }

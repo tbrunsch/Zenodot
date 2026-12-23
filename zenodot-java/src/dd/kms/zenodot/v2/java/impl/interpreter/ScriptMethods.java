@@ -119,7 +119,7 @@ final class ScriptMethods
 		List<ScriptMethod> overloads = methodsByName.computeIfAbsent(name, n -> new ArrayList<>());
 		for (ScriptMethod overload : overloads) {
 			if (Arrays.equals(overload.getParameterTypes(), method.getParameterTypes())) {
-				throw ctx.error(declaration.getName(), "Method '" + Executables.format(method) + "' is already defined");
+				throw ctx.error(declaration.getName(), "Method '" + method + "' is already defined");
 			}
 		}
 		overloads.add(method);

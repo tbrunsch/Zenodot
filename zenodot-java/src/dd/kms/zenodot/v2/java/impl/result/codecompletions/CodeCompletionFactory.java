@@ -3,9 +3,8 @@ package dd.kms.zenodot.v2.java.impl.result.codecompletions;
 import dd.kms.zenodot.v2.java.api.matching.MatchRating;
 import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
 import dd.kms.zenodot.v2.java.common.ClassInfo;
+import dd.kms.zenodot.v2.java.common.GeneralizedExecutable;
 import dd.kms.zenodot.v2.java.common.GeneralizedField;
-
-import java.lang.reflect.Method;
 
 public class CodeCompletionFactory
 {
@@ -21,21 +20,14 @@ public class CodeCompletionFactory
 		return new CodeCompletionKeywordImpl(keyword, insertionBegin, insertionEnd, rating);
 	}
 
-	public static CodeCompletion methodCompletion(Method method, int insertionBegin, int insertionEnd, MatchRating rating) {
+	public static CodeCompletion methodCompletion(GeneralizedExecutable method, int insertionBegin, int insertionEnd, MatchRating rating) {
 		return new CodeCompletionMethodImpl(method, insertionBegin, insertionEnd, rating);
-	}
-
-	/**
-	 * A method declared in the script, for which no {@link Method} exists
-	 */
-	public static CodeCompletion scriptMethodCompletion(String methodName, String signature, boolean hasParameters, int insertionBegin, int insertionEnd, MatchRating rating) {
-		return new CodeCompletionScriptMethodImpl(methodName, signature, hasParameters, insertionBegin, insertionEnd, rating);
 	}
 
 	/**
 	 * A method as part of a method reference: only the name is inserted
 	 */
-	public static CodeCompletion methodReferenceCompletion(Method method, int insertionBegin, int insertionEnd, MatchRating rating) {
+	public static CodeCompletion methodReferenceCompletion(GeneralizedExecutable method, int insertionBegin, int insertionEnd, MatchRating rating) {
 		return new CodeCompletionMethodImpl(method, insertionBegin, insertionEnd, rating, true);
 	}
 

@@ -3,40 +3,37 @@ package dd.kms.zenodot.v2.java.impl.result.codecompletions;
 import dd.kms.zenodot.v2.java.api.matching.MatchRating;
 import dd.kms.zenodot.v2.java.api.result.CodeCompletionType;
 import dd.kms.zenodot.v2.java.api.result.codecompletions.CodeCompletionMethod;
-import dd.kms.zenodot.v2.java.impl.result.codecompletions.AbstractCodeCompletion;
+import dd.kms.zenodot.v2.java.common.GeneralizedExecutable;
 
-import java.lang.reflect.Method;
 import java.util.Objects;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 
 class CodeCompletionMethodImpl extends AbstractCodeCompletion implements CodeCompletionMethod
 {
-	private final Method	method;
+	private final GeneralizedExecutable	method;
 
 	/**
 	 * If true, then only the name is inserted (method reference)
 	 */
-	private final boolean	nameOnly;
+	private final boolean				nameOnly;
 
-	CodeCompletionMethodImpl(Method method, int insertionBegin, int insertionEnd, MatchRating rating) {
+	CodeCompletionMethodImpl(GeneralizedExecutable method, int insertionBegin, int insertionEnd, MatchRating rating) {
 		this(method, insertionBegin, insertionEnd, rating, false);
 	}
 
-	CodeCompletionMethodImpl(Method method, int insertionBegin, int insertionEnd, MatchRating rating, boolean nameOnly) {
+	CodeCompletionMethodImpl(GeneralizedExecutable method, int insertionBegin, int insertionEnd, MatchRating rating, boolean nameOnly) {
 		super(CodeCompletionType.METHOD, insertionBegin, insertionEnd, rating);
 		this.method = method;
 		this.nameOnly = nameOnly;
 	}
 
 	@Override
-	public Method getMethod() {
+	public GeneralizedExecutable getMethod() {
 		return method;
 	}
 
 	@Override
 	public int getCaretPositionAfterInsertion() {
-		boolean hasArguments = method.getParameterCount() > 0 && !nameOnly;
+		boolean hasArguments = method.getParameterTypes().length > 0 && !nameOnly;
 		return getInsertionBegin() + (hasArguments
 				? method.getName().length() + 1
 				: getTextToInsert().length());
@@ -49,23 +46,7 @@ class CodeCompletionMethodImpl extends AbstractCodeCompletion implements CodeCom
 
 	@Override
 	public String toString() {
-		final String argumentsAsString;
-		Class<?>[] parameterTypes = method.getParameterTypes();
-		int numParameters = parameterTypes.length;
-		if (method.isVarArgs()) {
-			int lastArgumentIndex = numParameters - 1;
-			argumentsAsString = IntStream.range(0, numParameters)
-				.mapToObj(i -> i == lastArgumentIndex ? parameterTypes[i].getComponentType().getSimpleName() + "..." : parameterTypes[i].getSimpleName())
-				.collect(Collectors.joining(", "));
-		} else {
-			argumentsAsString = IntStream.range(0, numParameters)
-				.mapToObj(i -> parameterTypes[i].getSimpleName())
-				.collect(Collectors.joining(", "));
-		}
-		return method.getName()
-			+ "("
-			+ argumentsAsString
-			+ ")";
+		return method.toString();
 	}
 
 	@Override
@@ -74,11 +55,17 @@ class CodeCompletionMethodImpl extends AbstractCodeCompletion implements CodeCom
 		if (o == null || getClass() != o.getClass()) return false;
 		if (!super.equals(o)) return false;
 		CodeCompletionMethodImpl that = (CodeCompletionMethodImpl) o;
-		return nameOnly == that.nameOnly && Objects.equals(method, that.method);
+		/*
+		 * Methods of a script have no wrapped executable. They are compared by their signature, so that completions
+		 * of different runs can be equal.
+		 */
+		return nameOnly == that.nameOnly
+			&& Objects.equals(method.getWrappedExecutable(), that.method.getWrappedExecutable())
+			&& method.toString().equals(that.method.toString());
 	}
 
 	@Override
 	public int hashCode() {
-		return Objects.hash(super.hashCode(), method, nameOnly);
+		return Objects.hash(super.hashCode(), method.toString(), nameOnly);
 	}
 }

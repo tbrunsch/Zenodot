@@ -12,6 +12,8 @@ import dd.kms.zenodot.v2.java.api.eval.JavaTypes;
 import dd.kms.zenodot.v2.java.api.eval.NodeException;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.common.*;
+import dd.kms.zenodot.v2.java.impl.common.JavaExecutable;
+import dd.kms.zenodot.v2.java.impl.result.ExecutableArgumentInfoImpl;
 import dd.kms.zenodot.v2.java.syntax.nodes.LambdaNode;
 import dd.kms.zenodot.v2.java.syntax.nodes.MethodReferenceNode;
 
@@ -175,20 +177,18 @@ final class Members
 	static Value callMethod(Context ctx, Node callNode, NameNode nameNode, @Nullable Class<?> clazz, List<Method> methods, @Nullable Object callerObject, List<Node> argumentNodes) {
 		Arguments arguments = evaluateArguments(ctx, callNode, JavaExecutable.ofAll(methods), argumentNodes, callerObject);
 		GeneralizedExecutable selectedMethod = selectMethod(ctx, callNode, nameNode, clazz, arguments);
-		Method method = (Method) selectedMethod.getWrappedExecutable();
-		ctx.recordConstruct(nameNode, method);
+		ctx.recordConstruct(nameNode, selectedMethod.getWrappedExecutable());
 		List<Value> argumentValues = arguments.completeLambdas(ctx, selectedMethod);
 
-		boolean isStatic = Modifier.isStatic(method.getModifiers());
-		Class<?> returnType = method.getReturnType();
-		Object instance = isStatic ? null : callerObject;
+		Class<?> returnType = selectedMethod.getReturnType();
+		Object instance = selectedMethod.isInstanceMethod() ? callerObject : null;
 		if (!ctx.isExecuteSideEffects() || instance == Value.INDETERMINATE || containsIndeterminate(argumentValues)) {
 			return returnType == void.class ? Value.VOID : Value.indeterminate(JavaTypes.of(returnType));
 		}
-		if (!isStatic && instance == null) {
+		if (selectedMethod.isInstanceMethod() && instance == null) {
 			throw nullTarget(ctx, nameNode, "method '" + nameNode.getName() + "'");
 		}
-		Object result = invoke(ctx, callNode, nameNode, method, instance, argumentValues);
+		Object result = invoke(ctx, callNode, nameNode, selectedMethod, instance, argumentValues);
 		return returnType == void.class ? Value.VOID : Value.of(result, JavaTypes.of(returnType));
 	}
 
@@ -242,14 +242,13 @@ final class Members
 		Arguments arguments = evaluateArguments(ctx, callNode, JavaExecutable.ofAll(constructors), argumentNodes, null);
 		GeneralizedExecutable selectedConstructor = selectExecutable(ctx, callNode, typeNode, clazz, arguments,
 			"No constructor matches the given arguments", "Ambiguous constructor call");
-		Executable constructor = selectedConstructor.getWrappedExecutable();
-		ctx.recordConstruct(typeNode, constructor);
+		ctx.recordConstruct(typeNode, selectedConstructor.getWrappedExecutable());
 		List<Value> argumentValues = arguments.completeLambdas(ctx, selectedConstructor);
 		JavaType type = JavaTypes.of(clazz);
 		if (!ctx.isExecuteSideEffects() || containsIndeterminate(argumentValues)) {
 			return Value.indeterminate(type);
 		}
-		Object result = invoke(ctx, callNode, typeNode, constructor, null, argumentValues);
+		Object result = invoke(ctx, callNode, typeNode, selectedConstructor, null, argumentValues);
 		return Value.of(result, type);
 	}
 
@@ -298,7 +297,7 @@ final class Members
 			for (GeneralizedExecutable candidate : candidates) {
 				expectedTypes.addAll(Executables.getExpectedArgumentTypes(candidate, argIndex));
 			}
-			CallerContext callerContext = createCallerContext(candidates, previousObjects, callerObject);
+			CallerContext callerContext = new CallerContext(candidates, previousObjects, callerObject);
 			Expectation expectation = new Expectation(new ArrayList<>(expectedTypes), callerContext, null);
 			if (argumentNode instanceof MethodReferenceNode) {
 				MethodReferences.Target target = MethodReferences.prepare(ctx, (MethodReferenceNode) argumentNode, expectation);
@@ -328,25 +327,6 @@ final class Members
 	}
 
 	/**
-	 * Returns {@code null} for methods of the script: completion providers are registered for methods of classes
-	 */
-	@Nullable
-	private static CallerContext createCallerContext(List<GeneralizedExecutable> candidates, List<Object> previousObjects, @Nullable Object callerObject) {
-		if (!areJavaExecutables(candidates)) {
-			return null;
-		}
-		List<Executable> executables = candidates.stream().map(GeneralizedExecutable::getWrappedExecutable).collect(Collectors.toList());
-		return new CallerContext(executables, previousObjects, callerObject);
-	}
-
-	/**
-	 * A call finds either only methods of the script or only executables of classes
-	 */
-	private static boolean areJavaExecutables(List<GeneralizedExecutable> executables) {
-		return executables.stream().allMatch(executable -> executable.getWrappedExecutable() != null);
-	}
-
-	/**
 	 * Ends the run with information about the executables if this argument has been requested
 	 */
 	private static void checkArgumentInfoRequest(Context ctx, Node callNode, int argIndex, List<GeneralizedExecutable> executables, Class<?>[] argumentTypes) {
@@ -354,11 +334,7 @@ final class Members
 		if (run.argumentInfoCall != callNode || run.argumentInfoIndex != argIndex) {
 			return;
 		}
-		if (!areJavaExecutables(executables)) {
-			// ExecutableArgumentInfo can only describe executables of classes
-			throw new Signals.CompletionFound(Collections.emptyList());
-		}
-		Map<Executable, Boolean> applicableExecutables = new LinkedHashMap<>();
+		Map<GeneralizedExecutable, Boolean> applicableExecutables = new LinkedHashMap<>();
 		for (GeneralizedExecutable executable : executables) {
 			boolean applicable = true;
 			for (int i = 0; i < argIndex && applicable; i++) {
@@ -366,10 +342,10 @@ final class Members
 				applicable = Executables.isArgumentIndexValid(executable, i)
 					&& (argumentType == null && !Executables.getExpectedArgumentTypes(executable, i).isEmpty() || Executables.acceptsArgument(executable, i, argumentType));
 			}
-			applicableExecutables.put(executable.getWrappedExecutable(), applicable);
+			applicableExecutables.put(executable, applicable);
 		}
 		Signals.CompletionFound result = new Signals.CompletionFound(Collections.emptyList());
-		result.executableArgumentInfo = new dd.kms.zenodot.v2.java.impl.result.ExecutableArgumentInfoImpl(argIndex, applicableExecutables);
+		result.executableArgumentInfo = new ExecutableArgumentInfoImpl(argIndex, applicableExecutables);
 		throw result;
 	}
 
@@ -405,7 +381,7 @@ final class Members
 		}
 	}
 
-	private static Object invoke(Context ctx, Node callNode, Node nameNode, Executable executable, @Nullable Object instance, List<Value> argumentValues) {
+	private static Object invoke(Context ctx, Node callNode, Node nameNode, GeneralizedExecutable executable, @Nullable Object instance, List<Value> argumentValues) {
 		List<Object> objects = argumentValues.stream().map(Value::getObject).collect(Collectors.toList());
 		Object[] arguments;
 		try {
@@ -413,9 +389,10 @@ final class Members
 		} catch (RuntimeException e) {
 			throw new Signals.ScriptException(callNode, e);
 		}
-		ctx.beforeAccess(nameNode, executable, instance, arguments);
+		Executable wrappedExecutable = executable.getWrappedExecutable();
+		ctx.beforeAccess(nameNode, wrappedExecutable, instance, arguments);
 		try {
-			return Executables.invoke(executable, instance, arguments);
+			return Executables.invoke(wrappedExecutable, instance, arguments);
 		} catch (InvocationTargetException e) {
 			Throwable cause = e.getCause();
 			if (cause instanceof NodeException) {
@@ -431,7 +408,7 @@ final class Members
 			}
 			throw new Signals.ScriptException(callNode, cause);
 		} catch (IllegalAccessException | AccessDeniedException e) {
-			throw ctx.error(nameNode, "Cannot access " + Executables.format(executable) + ": " + e.getMessage(), e);
+			throw ctx.error(nameNode, "Cannot access " + executable + ": " + e.getMessage(), e);
 		} catch (Throwable t) {
 			throw new Signals.ScriptException(callNode, t);
 		}

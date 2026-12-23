@@ -19,10 +19,12 @@ import dd.kms.zenodot.v2.java.api.matching.MatchRating;
 import dd.kms.zenodot.v2.java.api.matching.StringMatch;
 import dd.kms.zenodot.v2.java.api.matching.TypeMatch;
 import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
+import dd.kms.zenodot.v2.java.common.GeneralizedExecutable;
 import dd.kms.zenodot.v2.java.common.GeneralizedField;
 import dd.kms.zenodot.v2.java.common.ReflectionUtils;
 import dd.kms.zenodot.v2.java.impl.classes.ClassDataProvider;
 import dd.kms.zenodot.v2.java.impl.classes.StaticImport;
+import dd.kms.zenodot.v2.java.impl.common.JavaExecutable;
 import dd.kms.zenodot.v2.java.impl.matching.MatchRatings;
 import dd.kms.zenodot.v2.java.impl.result.codecompletions.CodeCompletionFactory;
 import dd.kms.zenodot.v2.java.syntax.nodes.MethodReferenceNode;
@@ -174,8 +176,7 @@ final class Completions
 		List<CodeCompletion> completions = new ArrayList<>();
 		for (ScriptMethod method : ctx.run.scriptMethods.getMethods()) {
 			MatchRating rating = MatchRatings.create(MatchRatings.rateStringMatch(prefix, method.getName()), expectation.rateTypeMatch(method.getReturnType()), false);
-			boolean hasParameters = method.getParameterTypes().length > 0;
-			completions.add(CodeCompletionFactory.scriptMethodCompletion(method.getName(), Executables.format(method), hasParameters, begin, end, rating));
+			completions.add(CodeCompletionFactory.methodCompletion(method, begin, end, rating));
 		}
 		return completions;
 	}
@@ -229,7 +230,7 @@ final class Completions
 			 * would have to be invoked, possibly causing undesired side effects.
 			 */
 			MatchRating rating = MatchRatings.create(MatchRatings.rateStringMatch(prefix, method.getName()), expectation.rateTypeMatch(method.getReturnType()), accessDiscouraged);
-			completions.add(CodeCompletionFactory.methodCompletion(method, begin, end, rating));
+			completions.add(CodeCompletionFactory.methodCompletion(JavaExecutable.of(method), begin, end, rating));
 		}
 		return completions;
 	}
@@ -295,7 +296,7 @@ final class Completions
 				MethodReferences.Target target = MethodReferences.forCompletion(qualifier, clazz, bound, method);
 				TypeMatch typeMatch = MethodReferences.matchesExpectation(target, expectation) ? TypeMatch.FULL : TypeMatch.NONE;
 				MatchRating rating = MatchRatings.create(MatchRatings.rateStringMatch(prefix, method.getName()), typeMatch, false);
-				completions.add(CodeCompletionFactory.methodReferenceCompletion(method, begin, end, rating));
+				completions.add(CodeCompletionFactory.methodReferenceCompletion(JavaExecutable.of(method), begin, end, rating));
 			}
 		}
 		if (!bound && MethodReferenceNode.CONSTRUCTOR_NAME.startsWith(prefix)) {
@@ -335,7 +336,12 @@ final class Completions
 		int tokenEnd = closed ? node.getEnd() : textEnd;
 		CompletionInfo info = new CompletionInfo(ctx.getText(), request.getCaretPosition(), node.getStart(), tokenEnd, textStart, textEnd);
 		List<CodeCompletion> completions = new ArrayList<>();
-		for (Executable executable : callerContext.getExecutables()) {
+		for (GeneralizedExecutable generalizedExecutable : callerContext.getExecutables()) {
+			Executable executable = generalizedExecutable.getWrappedExecutable();
+			if (executable == null) {
+				// providers are registered for executables of classes
+				continue;
+			}
 			for (StringLiteralCompletionProvider provider : ctx.run.config.getStringLiteralCompletionProviders(executable, callerContext.getParameterIndex())) {
 				completions.addAll(provider.getCodeCompletions(info, request.getCompletionMode(), callerContext));
 			}

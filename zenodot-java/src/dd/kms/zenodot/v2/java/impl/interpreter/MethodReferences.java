@@ -9,7 +9,9 @@ import dd.kms.zenodot.v2.java.api.eval.JavaTypes;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.v2.java.common.ConstructorScannerBuilder;
+import dd.kms.zenodot.v2.java.common.GeneralizedExecutable;
 import dd.kms.zenodot.v2.java.common.ReflectionUtils;
+import dd.kms.zenodot.v2.java.impl.common.JavaExecutable;
 import dd.kms.zenodot.v2.java.impl.matching.MatchRatings;
 import dd.kms.zenodot.v2.java.syntax.nodes.MethodReferenceNode;
 import dd.kms.zenodot.v2.java.syntax.nodes.ThisNode;
@@ -60,9 +62,9 @@ final class MethodReferences
 		/**
 		 * Methods or constructors with the referenced name; empty for array constructors
 		 */
-		final List<Executable>		executables;
+		final List<GeneralizedExecutable>	executables;
 
-		Target(@Nullable MethodReferenceNode node, String name, boolean constructorReference, Value qualifier, Class<?> clazz, boolean bound, List<Executable> executables) {
+		Target(@Nullable MethodReferenceNode node, String name, boolean constructorReference, Value qualifier, Class<?> clazz, boolean bound, List<GeneralizedExecutable> executables) {
 			this.node = node;
 			this.name = name;
 			this.constructorReference = constructorReference;
@@ -85,7 +87,7 @@ final class MethodReferences
 	 * A target with a single method, used to rate code completions
 	 */
 	static Target forCompletion(Value qualifier, Class<?> clazz, boolean bound, Method method) {
-		return new Target(null, method.getName(), false, qualifier, clazz, bound, Collections.singletonList(method));
+		return new Target(null, method.getName(), false, qualifier, clazz, bound, Collections.singletonList(JavaExecutable.of(method)));
 	}
 
 	/**
@@ -97,20 +99,20 @@ final class MethodReferences
 		 * {@code null} for an array constructor
 		 */
 		@Nullable
-		final Executable	executable;
+		final GeneralizedExecutable	executable;
 
 		/**
 		 * True if the first parameter of the functional method is the receiver ({@code String::length})
 		 */
-		final boolean		unbound;
+		final boolean				unbound;
 
-		Match(@Nullable Executable executable, boolean unbound) {
+		Match(@Nullable GeneralizedExecutable executable, boolean unbound) {
 			this.executable = executable;
 			this.unbound = unbound;
 		}
 
 		Class<?> getReturnType(Target target) {
-			return executable == null ? target.clazz : Executables.getReturnType(executable);
+			return executable == null ? target.clazz : executable.getReturnType();
 		}
 
 		@Override
@@ -128,7 +130,7 @@ final class MethodReferences
 
 		@Override
 		public String toString() {
-			return executable == null ? "array constructor" : Executables.format(executable);
+			return executable == null ? "array constructor" : executable.toString();
 		}
 	}
 
@@ -172,8 +174,9 @@ final class MethodReferences
 		if (clazz.isPrimitive()) {
 			throw ctx.error(name, "Cannot reference methods of primitive type '" + clazz.getName() + "'");
 		}
-		List<Executable> methods = Members.getMethods(ctx, clazz, methodName, false, true).stream()
-			.filter(method -> !bound || !Modifier.isStatic(method.getModifiers()))
+		List<GeneralizedExecutable> methods = Members.getMethods(ctx, clazz, methodName, false, true).stream()
+			.map(JavaExecutable::of)
+			.filter(method -> !bound || method.isInstanceMethod())
 			.collect(Collectors.toList());
 		if (methods.isEmpty()) {
 			if (ctx.isLenient() && qualifier.isIndeterminate()) {
@@ -188,7 +191,7 @@ final class MethodReferences
 		return new Target(node, methodName, false, qualifier, clazz, bound, methods);
 	}
 
-	private static List<Executable> getConstructors(Context ctx, NameNode name, Class<?> clazz) {
+	private static List<GeneralizedExecutable> getConstructors(Context ctx, NameNode name, Class<?> clazz) {
 		if (clazz.isArray()) {
 			return Collections.emptyList();
 		}
@@ -202,7 +205,7 @@ final class MethodReferences
 		if (clazz.getEnclosingClass() != null && !Modifier.isStatic(clazz.getModifiers())) {
 			throw ctx.error(name, "Cannot instantiate non-static inner class '" + className + "'");
 		}
-		List<Executable> constructors = new ArrayList<>(ConstructorScannerBuilder.create()
+		List<GeneralizedExecutable> constructors = JavaExecutable.ofAll(ConstructorScannerBuilder.create()
 			.minimumAccessModifier(ctx.getSettings().getMinimumMethodAccessModifier())
 			.build()
 			.getConstructors(clazz));
@@ -240,7 +243,7 @@ final class MethodReferences
 		if (functionalInterface == null) {
 			Class<?> firstInterface = functionalInterfaces.get(0);
 			String what = node.isConstructorReference() ? "No constructor of '" + JavaTypes.of(target.clazz).getName() + "'" : "No method '" + name.getName() + "' of '" + JavaTypes.of(target.clazz).getName() + "'";
-			throw ctx.typeError(name, what + " matches the method '" + Executables.format(Lambdas.getFunctionalMethod(firstInterface)) + "' of '" + firstInterface.getName() + "'", target.qualifier);
+			throw ctx.typeError(name, what + " matches the method '" + JavaExecutable.of(Lambdas.getFunctionalMethod(firstInterface)) + "' of '" + firstInterface.getName() + "'", target.qualifier);
 		}
 		boolean selectAtRuntime = ctx.getSettings().getEvaluationMode() == EvaluationMode.DYNAMIC_TYPING;
 		Match selected = matches.size() == 1 ? matches.get(0) : null;
@@ -249,7 +252,7 @@ final class MethodReferences
 		}
 		for (Match match : matches) {
 			if (match.executable != null) {
-				ctx.recordConstruct(name, match.executable);
+				ctx.recordConstruct(name, match.executable.getWrappedExecutable());
 			}
 		}
 		Class<?> returnType = functionalMethod.getReturnType();
@@ -352,14 +355,13 @@ final class MethodReferences
 		}
 		Class<?>[] parametersWithoutReceiver = parameterTypes.length == 0 ? null : Arrays.copyOfRange(parameterTypes, 1, parameterTypes.length);
 		boolean receiverMatches = parameterTypes.length > 0 && !parameterTypes[0].isPrimitive() && accepts(parameterTypes[0], target.clazz, lenient);
-		List<Executable> withoutReceiver = new ArrayList<>();
-		List<Executable> withReceiver = new ArrayList<>();
-		for (Executable executable : target.executables) {
-			if (!isReturnTypeCompatible(Executables.getReturnType(executable), returnType, lenient)) {
+		List<GeneralizedExecutable> withoutReceiver = new ArrayList<>();
+		List<GeneralizedExecutable> withReceiver = new ArrayList<>();
+		for (GeneralizedExecutable executable : target.executables) {
+			if (!isReturnTypeCompatible(executable.getReturnType(), returnType, lenient)) {
 				continue;
 			}
-			boolean isInstanceMethod = executable instanceof Method && !Modifier.isStatic(executable.getModifiers());
-			if (isInstanceMethod && !target.bound) {
+			if (executable.isInstanceMethod() && !target.bound) {
 				if (receiverMatches && isApplicable(executable, parametersWithoutReceiver, lenient)) {
 					withReceiver.add(executable);
 				}
@@ -368,16 +370,16 @@ final class MethodReferences
 			}
 		}
 		List<Match> matches = new ArrayList<>();
-		for (Executable executable : selectMostSpecific(withoutReceiver, parameterTypes, lenient)) {
+		for (GeneralizedExecutable executable : selectMostSpecific(withoutReceiver, parameterTypes, lenient)) {
 			matches.add(new Match(executable, false));
 		}
-		for (Executable executable : selectMostSpecific(withReceiver, parametersWithoutReceiver, lenient)) {
+		for (GeneralizedExecutable executable : selectMostSpecific(withReceiver, parametersWithoutReceiver, lenient)) {
 			matches.add(new Match(executable, true));
 		}
 		return matches;
 	}
 
-	private static boolean isApplicable(Executable executable, Class<?>[] argumentTypes, boolean lenient) {
+	private static boolean isApplicable(GeneralizedExecutable executable, Class<?>[] argumentTypes, boolean lenient) {
 		if (!Executables.acceptsNumberOfArguments(executable, argumentTypes.length)) {
 			return false;
 		}
@@ -394,14 +396,12 @@ final class MethodReferences
 	 * Selects the most specific executables like for a call. Lenient matches are not ranked: two of them are
 	 * ambiguous.
 	 */
-	private static List<Executable> selectMostSpecific(List<Executable> executables, Class<?>[] argumentTypes, boolean lenient) {
+	private static List<GeneralizedExecutable> selectMostSpecific(List<GeneralizedExecutable> executables, Class<?>[] argumentTypes, boolean lenient) {
 		if (lenient || executables.size() <= 1) {
 			return executables;
 		}
-		List<GeneralizedExecutable> bestMatches = Executables.getBestMatchingExecutables(JavaExecutable.ofAll(executables), argumentTypes);
-		return bestMatches.isEmpty()
-			? executables
-			: bestMatches.stream().map(GeneralizedExecutable::getWrappedExecutable).collect(Collectors.toList());
+		List<GeneralizedExecutable> bestMatches = Executables.getBestMatchingExecutables(executables, argumentTypes);
+		return bestMatches.isEmpty() ? executables : bestMatches;
 	}
 
 	private static boolean accepts(Class<?> source, Class<?> target, boolean lenient) {
@@ -447,23 +447,24 @@ final class MethodReferences
 			int length = ((Number) ReflectionUtils.convertTo(arguments[0], int.class, false)).intValue();
 			result = Array.newInstance(target.clazz.getComponentType(), length);
 		} else {
-			Executable executable = match.executable;
+			GeneralizedExecutable executable = match.executable;
 			Object instance;
 			List<Object> argumentList = new ArrayList<>(Arrays.asList(arguments));
 			if (match.unbound) {
 				instance = argumentList.remove(0);
 				if (instance == null) {
-					throw new NullPointerException("Cannot invoke " + Executables.format(executable) + " on null");
+					throw new NullPointerException("Cannot invoke " + executable + " on null");
 				}
 				instance = ReflectionUtils.convertTo(instance, target.clazz, false);
 			} else {
-				instance = Modifier.isStatic(executable.getModifiers()) ? null : receiver;
+				instance = executable.isInstanceMethod() ? receiver : null;
 			}
 			Object[] argumentArray = Executables.createArgumentArray(executable, argumentList);
 			NameNode name = Objects.requireNonNull(target.node).getName();
-			ctx.beforeAccess(name, executable, instance, argumentArray);
+			Executable wrappedExecutable = executable.getWrappedExecutable();
+			ctx.beforeAccess(name, wrappedExecutable, instance, argumentArray);
 			try {
-				result = Executables.invoke(executable, instance, argumentArray);
+				result = Executables.invoke(wrappedExecutable, instance, argumentArray);
 			} catch (InvocationTargetException e) {
 				throw e.getCause();
 			}

@@ -1,10 +1,12 @@
 package dd.kms.zenodot.v2.java.api.result.codecompletions;
 
 import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
-
-import java.lang.reflect.Method;
+import dd.kms.zenodot.v2.java.common.GeneralizedExecutable;
 
 public interface CodeCompletionMethod extends CodeCompletion
 {
-	Method getMethod();
+	/**
+	 * Returns a method of a class or a method declared in the script
+	 */
+	GeneralizedExecutable getMethod();
 }

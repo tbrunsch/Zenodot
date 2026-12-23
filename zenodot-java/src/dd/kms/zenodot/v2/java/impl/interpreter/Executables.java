@@ -2,6 +2,7 @@ package dd.kms.zenodot.v2.java.impl.interpreter;
 
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.java.common.AccessDeniedException;
+import dd.kms.zenodot.v2.java.common.GeneralizedExecutable;
 import dd.kms.zenodot.v2.java.common.ReflectionUtils;
 import dd.kms.zenodot.v2.java.impl.matching.MatchRatings;
 import dd.kms.zenodot.v2.java.impl.overloadresolution.OverloadResolver;
@@ -12,14 +13,10 @@ import java.util.stream.Collectors;
 
 /**
  * Utilities for the parameters and arguments of everything that can be called ({@link GeneralizedExecutable}), and
- * reflection utilities for methods and constructors. Ported from the old {@code ExecutableInfo} classes.
+ * the invocation of methods and constructors. Ported from the old {@code ExecutableInfo} classes.
  */
 final class Executables
 {
-	static Class<?> getReturnType(Executable executable) {
-		return JavaExecutable.of(executable).getReturnType();
-	}
-
 	static boolean isArgumentIndexValid(GeneralizedExecutable executable, int argIndex) {
 		return executable.isVarArgs() || argIndex < executable.getParameterTypes().length;
 	}
@@ -44,10 +41,6 @@ final class Executables
 		return argumentTypes;
 	}
 
-	static List<Class<?>> getExpectedArgumentTypes(Executable executable, int argIndex) {
-		return getExpectedArgumentTypes(JavaExecutable.of(executable), argIndex);
-	}
-
 	/**
 	 * Returns whether an argument of type {@code argumentType} (null for the null type) can be passed as
 	 * argument {@code argIndex}
@@ -62,10 +55,6 @@ final class Executables
 		return executable.isVarArgs() ? numArguments >= numParameters - 1 : numArguments == numParameters;
 	}
 
-	static boolean acceptsNumberOfArguments(Executable executable, int numArguments) {
-		return acceptsNumberOfArguments(JavaExecutable.of(executable), numArguments);
-	}
-
 	static List<GeneralizedExecutable> getBestMatchingExecutables(List<GeneralizedExecutable> executables, Class<?>[] argumentTypes) {
 		OverloadResolver<GeneralizedExecutable> overloadResolver = new OverloadResolver<>(argumentTypes);
 		for (GeneralizedExecutable executable : executables) {
@@ -77,10 +66,6 @@ final class Executables
 			}
 		}
 		return overloadResolver.getBestMatchingOverloads();
-	}
-
-	static Object[] createArgumentArray(Executable executable, List<Object> argumentValues) {
-		return createArgumentArray(JavaExecutable.of(executable), argumentValues);
 	}
 
 	static Object[] createArgumentArray(GeneralizedExecutable executable, List<Object> argumentValues) {
@@ -159,26 +144,7 @@ final class Executables
 		}
 	}
 
-	static String format(Executable executable) {
-		return format(JavaExecutable.of(executable));
-	}
-
-	/**
-	 * Returns the name and the parameter types, e.g. {@code format(String, Object...)}
-	 */
-	static String format(GeneralizedExecutable executable) {
-		Class<?>[] parameterTypes = executable.getParameterTypes();
-		List<String> parameterTypeNames = new ArrayList<>(parameterTypes.length);
-		for (int i = 0; i < parameterTypes.length; i++) {
-			boolean isVariadicParameter = executable.isVarArgs() && i == parameterTypes.length - 1;
-			parameterTypeNames.add(isVariadicParameter
-				? parameterTypes[i].getComponentType().getSimpleName() + "..."
-				: parameterTypes[i].getSimpleName());
-		}
-		return executable.getName() + "(" + String.join(", ", parameterTypeNames) + ")";
-	}
-
 	static String formatAll(Collection<GeneralizedExecutable> executables) {
-		return executables.stream().map(Executables::format).collect(Collectors.joining(", "));
+		return executables.stream().map(GeneralizedExecutable::toString).collect(Collectors.joining(", "));
 	}
 }
