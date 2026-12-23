@@ -421,7 +421,7 @@ No extension is needed for this:
 - Handlers do not fail if values are not computed. Under static typing, this is the case in every analysis.
 - Handlers call `completeIfTarget` for nodes that can be completed before they throw an error for them.
 - Handlers evaluate child nodes with `ctx.evaluate(...)`. Every call counts as a step for the execution limits (see
-  [Concept](Concept.md#execution-limits)), so a handler that loops, e.g. over the elements of a collection, is
+  [Concept](../../zenodot-core/docs/Concept.md#execution-limits)), so a handler that loops, e.g. over the elements of a collection, is
   limited as long as each iteration evaluates a node.
 - Zenodot reports the node class of every node an extension handles to the access listeners and in `getConstructs()`.
   What the handler does in Java code is not reported: an extension is trusted code. To let the host decide on details,

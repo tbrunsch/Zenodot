@@ -28,6 +28,7 @@
         <module>custom-hierarchy-v2-tests</module>
         <module>directory-completions-v2</module>
         <module>directory-completions-v2-tests</module>
+        <module>zenodot-documentation</module>
     </modules>
 
     <properties>

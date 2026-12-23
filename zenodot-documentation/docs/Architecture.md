@@ -1,6 +1,6 @@
 # Zenodot v2: Architecture
 
-How the implementation of the [Concept](Concept.md) is structured. The [Extension Guide](ExtensionGuide.md) shows how
+How the implementation of the [Concept](../../zenodot-core/docs/Concept.md) is structured. The [Extension Guide](ExtensionGuide.md) shows how
 to add syntax, completions and tags. The [Introduction](Introduction.md) explains the ideas; read it first.
 
 This document is updated with every feature, the introduction only if one of its ideas or a limit changes.
@@ -23,8 +23,9 @@ flowchart BT
     directories --> java
 ```
 
-Each module has a test module: `zenodot-java-tests` (the ported tests of Zenodot 1 plus tests of the new features in
-`dd.kms.zenodot.tests.v2`), `custom-hierarchy-v2-tests` and `directory-completions-v2-tests`. The core has its own
+`zenodot-documentation` contains this document and the examples of the documentation as tests. It depends on all modules.
+
+Each module has a test module: `zenodot-java-tests`, `custom-hierarchy-v2-tests` and `directory-completions-v2-tests`. The core has its own
 tests, among them `CalculatorDslTest`, a small DSL without any Java code. `zenodot-java-types` has its own tests, too.
 
 ## From text to result
@@ -117,7 +118,7 @@ the label of a `case` with `NO_LAMBDA`, so that in `case 1 + B -> 10;` the `->` 
 | `api` | Public API: `Parsers`, `ExpressionParser` and `CodeParser` with their common base class `JavaParser`, `CompiledExpression`, settings, results, and the extension API (`ZenodotExtension`, `ResolverBuilder`, `NodeHandler`, `EvaluationContext`, `CompletionProvider`), and `PackageRef` and `JavaConstructs` for the constructs of Java scripts. |
 | `syntax` | `JavaGrammar` (binding powers, all parselets), `Declarations` (methods, modifiers, unsupported declarations), `JavaTokens`, `JavaLiterals`, and the Java node classes in `syntax.nodes`. |
 | `impl.interpreter` | The run step: `Interpreter`, `Context`, `Policy`, `JavaHandlers`, `Completions`, `Members`, `Executables`, `Operators`, `Types`, `Lambdas`, `LambdaBodies`, `MethodReferences`, `ScriptMethods`, `ImportDeclarations`, `Constants`, `ResolverConfiguration`. |
-| `impl.*`, `common` | `impl.common.Conversions`: which types can be converted, and the conversion of values. Ported from Zenodot 1: class lookup, overload resolution, match ratings, reflection utilities, code completion classes. |
+| `impl.*`, `common` | `impl.common.Conversions`: which types can be converted, and the conversion of values. Also class lookup, overload resolution, match ratings, reflection utilities, code completion classes. |
 
 ### Configuration
 
@@ -173,7 +174,7 @@ initialize its class (see [Constructs, tags and access listeners](#constructs-ta
 
 `Interpreter.evaluate` first runs an analysis and reports its errors; only a text without errors is executed. So an
 error at the end of the text prevents the side effects at its beginning. Under dynamic typing, an expression
-without syntax errors is executed directly, as in Zenodot 1.
+without syntax errors is executed directly.
 
 Parser and handlers are recursive. `Interpreter` turns a `StackOverflowError` of a deeply nested text into an error of
 that text.
@@ -301,7 +302,7 @@ erasure. `Context.checkIsInstanceOfDeclaredType` throws the `ClassCastException`
 type argument. A handler that uses the object of a value directly must call it before.
 
 `TypeInference` determines the type variables of generic methods and of the diamond operator (see Concept,
-[Type variables of methods](Concept.md#type-variables-of-methods)):
+[Type variables of methods](../../zenodot-core/docs/Concept.md#type-variables-of-methods)):
 
 1. `openCall` returns the parameter types and the result type of a call (`CallTypes`) with an `OpenType` for each type
    variable. An `OpenType` is a `JavaType` that collects conditions.
@@ -374,27 +375,3 @@ Class lookups (`ClassUtils.loadClass`) do not initialize classes, so naming a cl
 static initializer, and runs without side effects do not read static fields (`Members.readField`). The class is
 initialized on the first access to a static member or constructor in a run with side effects, after the listeners.
 Primitive types are not recorded as constructs (`Context.recordConstruct`).
-
-## Behaviour changes compared to Zenodot 1
-
-See also the list in [Findings](Findings.md#implementation-2026-12).
-
-- The default characters of the custom hierarchy are `[`, `#`, `]` instead of `{`, `#`, `}`.
-- Assignments of a reference value to a more specific type are accepted when a cast would be valid; the type is
-  checked at runtime. Reason: type arguments are not always known (`String s = list.get(0)` for a list passed as `this`).
-- Method references match functional interfaces leniently: if no method matches strictly, a parameter that can be cast
-  is accepted, and the cast is checked at runtime. So `map(String::length)` works for a stream with unknown elements,
-  although `apply` takes an `Object`. Several lenient matches are ambiguous under static and mixed typing;
-  dynamic typing selects by the runtime classes of the arguments on each invocation.
-- Lambdas implement only the functional method of their interface (plus `toString`, `hashCode` and `equals`); default
-  methods are not supported. Lambda parameters without declared types get their types from the receiver of the call.
-- Compiling an expression under dynamic typing runs an analysis without side effects; members that the declared type does
-  not have are resolved when the compiled expression is executed.
-- Values declared with an interface also have the public methods of `Object`, e.g. `list.toString()` (JLS 9.2).
-- Number literals follow Java: hexadecimal, octal and binary literals and underscores. Zenodot 1 only knew decimal
-  literals, so `010` is now 8 instead of an error.
-- The parser classes of the old Zenodot (`TokenStream` and others) do not exist anymore; their tests were replaced by
-  tests of the new tokenizer.
-
-Kept from Zenodot 1 although Java rejects it: casts that unbox and narrow (`(int) doubleObject`), `instanceof` with
-inconvertible reference types, and an `IllegalStateException` for a caret position outside the text.

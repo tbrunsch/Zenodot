@@ -11,7 +11,7 @@ All items are implemented.
 
 ## Next: documentation of the core
 
-The [Introduction](Introduction.md) is written. The next parts are `IntroductionCore.md`, `IntroductionJava.md` and
+The [Introduction](../../zenodot-documentation/docs/Introduction.md) is written. The next parts are `IntroductionCore.md`, `IntroductionJava.md` and
 `IntroductionSecurity.md`, each after a review of its area. The review for the core includes the error handling of the
 minimal `Evaluator`, which also executes texts with syntax errors.
 
@@ -19,9 +19,9 @@ minimal `Evaluator`, which also executes texts with syntax errors.
 
 | Item | Theme | Note |
 |---|---|---|
-| Architecture documentation | Docs | The first part, the [Introduction](Introduction.md), is done. Detailed document about the architecture, core ideas and concepts. Starts with the split between the core and the Java layer and the core helpers for writing new helpers, the extension mechanism of both layers, and a simplified view of the core and of the Java framework. Then introduces further concepts, with the reasons why the architecture looks as it does. Visualizations wherever they help. Builds on [Architecture](Architecture.md). |
-| User documentation | Docs | One detailed document on how to build upon the core, one on how to use the Java layer. Builds on the [Extension Guide](ExtensionGuide.md). |
-| Samples | Docs | Cover all parts of the concept and show every aspect of the user documentation. Ideally each sample is an executable unit test. Samples that would become too large on their own build upon other samples. |
+| Architecture documentation | Docs | The first part, the [Introduction](../../zenodot-documentation/docs/Introduction.md), is done. Detailed document about the architecture, core ideas and concepts. Starts with the split between the core and the Java layer and the core helpers for writing new helpers, the extension mechanism of both layers, and a simplified view of the core and of the Java framework. Then introduces further concepts, with the reasons why the architecture looks as it does. Visualizations wherever they help. Builds on [Architecture](../../zenodot-documentation/docs/Architecture.md). |
+| User documentation | Docs | One detailed document on how to build upon the core, one on how to use the Java layer. Builds on the [Extension Guide](../../zenodot-documentation/docs/ExtensionGuide.md). |
+| Samples | Docs | In the module `zenodot-documentation`. Cover all parts of the concept and show every aspect of the user documentation. Ideally each sample is an executable unit test. Samples that would become too large on their own build upon other samples. |
 
 ## P3: fuller scripts and tag management
 

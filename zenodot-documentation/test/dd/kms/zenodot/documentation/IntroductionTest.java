@@ -1,4 +1,4 @@
-package dd.kms.zenodot.tests.v2;
+package dd.kms.zenodot.documentation;
 
 import dd.kms.zenodot.v2.core.parser.Diagnostic;
 import dd.kms.zenodot.v2.java.api.CodeParser;
@@ -22,7 +22,7 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The example script of {@code zenodot-core/docs/Introduction.md} and what the document says about it
+ * The example script of {@code docs/Introduction.md} and what the document says about it
  */
 public class IntroductionTest
 {

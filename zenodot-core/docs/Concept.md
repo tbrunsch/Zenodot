@@ -5,7 +5,7 @@ change them later. The design is implemented in the modules `zenodot-core`, `zen
 `directory-completions-v2`.
 
 Related documents: [Findings](Findings.md) (facts collected while designing), [Backlog](Backlog.md) (postponed items),
-[Architecture](Architecture.md) (structure of the implementation), [Extension Guide](ExtensionGuide.md).
+[Architecture](../../zenodot-documentation/docs/Architecture.md) (structure of the implementation), [Extension Guide](../../zenodot-documentation/docs/ExtensionGuide.md).
 
 ## Goals
 
@@ -592,7 +592,7 @@ Syntax and evaluation parts are separate packages of `zenodot-core`, so a DSL au
   after analysis, because the core `Evaluator` has no analysis runs.
 
 Sketch of a DSL grammar from the design phase; the implemented API is shown in the
-[Extension Guide](ExtensionGuide.md#a-dsl-without-java):
+[Extension Guide](../../zenodot-documentation/docs/ExtensionGuide.md#a-dsl-without-java):
 
 ```java
 Grammar g = Grammar.builder()

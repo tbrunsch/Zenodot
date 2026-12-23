@@ -166,4 +166,4 @@ what is harmless instead of forbidding what is dangerous.
 
 - [Architecture](Architecture.md): how it is implemented
 - [Extension Guide](ExtensionGuide.md): how to add syntax, completions and tags
-- [Concept](Concept.md): which decisions were made, and why
+- [Concept](../../zenodot-core/docs/Concept.md): which decisions were made, and why

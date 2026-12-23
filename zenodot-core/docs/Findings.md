@@ -5,7 +5,7 @@ Facts collected while designing Zenodot v2, so they need not be rediscovered. Ea
 - **verified**: checked in code, by a compiler run, or in the cited source.
 - **from memory**: not checked; check before relying on it.
 
-See [Concept](Concept.md), [Backlog](Backlog.md), [Architecture](Architecture.md) and [Extension Guide](ExtensionGuide.md).
+See [Concept](Concept.md), [Backlog](Backlog.md), [Architecture](../../zenodot-documentation/docs/Architecture.md) and [Extension Guide](../../zenodot-documentation/docs/ExtensionGuide.md).
 
 ## Parser frameworks (as of 2026-12-21)
 
@@ -515,4 +515,4 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   throws an exception. This showed that the `?.` example of the Extension Guide lacked the check. A missing handler was
   reported as an error in the text, although it is a bug of the extension.
 - Test counts of the last full run: `zenodot-core` 32, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
-  23,100 (4 skipped as in the old suite), `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.
+  23,094 (4 skipped as in the old suite), `zenodot-documentation` 6, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.
