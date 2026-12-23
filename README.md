@@ -41,6 +41,7 @@ Version 1.0 is a rework of the parser in new modules with the root package `dd.k
   - `zenodot-java-types`: Java types with type arguments, used by `zenodot-java`.
   - `zenodot-java`: Java expressions and code. It replaces the module `zenodot`.
   - `custom-hierarchy-v2` and `directory-completions-v2`: the extensions for `zenodot-java`.
+  - `zenodot-documentation`: the documentation of these modules and its examples.
 
 The modules of version 0.5 are still part of the project. The rest of this document describes version 0.5; most of it also applies to version 1.0. The main differences:
 
@@ -63,7 +64,7 @@ String code = "int sum = 0; for (int i = 1; i <= 10; i++) { sum += i % 2 == 0 ? 
 System.out.println("Result: " + parser.evaluate(code));	// prints 30
 ```
 
-More documentation is in `zenodot-core/docs`. Start with the [introduction](zenodot-core/docs/Introduction.md), which explains the ideas. There are also the [architecture](zenodot-core/docs/Architecture.md), the [extension guide](zenodot-core/docs/ExtensionGuide.md) and the [changelog](changelog.md).
+More documentation is in the module `zenodot-documentation`, together with its examples as unit tests. Start with the [introduction](zenodot-documentation/docs/Introduction.md), which explains the ideas. There are also the [architecture](zenodot-documentation/docs/Architecture.md), the [extension guide](zenodot-documentation/docs/ExtensionGuide.md) and the [changelog](changelog.md).
 
 # Target
 Zenodot has been developed to complement the traditional IDE-based debugging. The traditional debugging steps are as follows:

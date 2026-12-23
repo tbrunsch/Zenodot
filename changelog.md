@@ -17,7 +17,7 @@ Zenodot 1.0 is a rework of the parser. It consists of new modules with the root 
   - `switch` statements in the classic and the arrow form, and switch expressions with `yield`. Labels can be numbers, characters, strings and enum constants (unqualified or qualified); patterns are not supported. Jump statements without a target (`break` outside of a loop or switch, `yield` outside of a switch expression, `return` inside a switch expression) are reported at the statement.
   - Added support for method references (`::`), the postfix operators `++` and `--`, the conditional operator `? :`, lambdas with code blocks, comments, and hexadecimal, octal and binary number literals with underscores.
   - Access listeners are called before every access of a script and can deny it, e.g. to allow only the constructs on a list. Classes, fields, methods and constructors can be tagged, and Zenodot reports every construct a text uses with its tags. A denied access ends the run; scripts cannot catch it.
-  - Extensions can add syntax, node handlers, code completions and tags via `ZenodotExtension`. See `zenodot-core/docs/ExtensionGuide.md`.
+  - Extensions can add syntax, node handlers, code completions and tags via `ZenodotExtension`. See `zenodot-documentation/docs/ExtensionGuide.md`.
   - Code always has static typing. The evaluation mode of the settings (`ParserSettingsBuilder.evaluationMode()`) only applies to expressions.
   - Expressions that have no effect are no statements, as in Java: `x == 5;` is a syntax error.
   - Execution limits: a timeout and a step limit (`ParserSettingsBuilder.timeout()`, `stepLimit()`) apply to every run, and an interrupted thread aborts the run. An abort is reported as `ExecutionAbortedException`; scripts cannot catch it.
@@ -32,6 +32,10 @@ Zenodot 1.0 is a rework of the parser. It consists of new modules with the root 
   - Completion suggests names where nothing has been typed yet, e.g. in `f(|)`, `return |;` and `{ | }`, and members after `x.|` if another line follows.
   - Completion after a field that is `null` suggests the members of its declared type instead of failing.
   - Compiling an expression with dynamic typing does not execute it anymore.
+  - Method references also match a functional interface if a parameter can be cast, and the cast is checked at runtime. So `map(String::length)` works for a stream with unknown elements.
+  - Lambdas implement only the functional method of their interface (plus `toString`, `hashCode` and `equals`), but no default methods.
+  - Number literals follow Java, so `010` is 8.
+  - Unchanged, although Java rejects it: casts that unbox and narrow, e.g. `(int) doubleObject`, `instanceof` with inconvertible reference types, and an `IllegalStateException` for a caret position outside the text.
   - `CompiledExpression.evaluate()` throws an `IllegalArgumentException` if the object does not have the type the text has been compiled for.
   - A call of a void method is a valid expression and returns `null`.
   - The message of a `ParseException` contains line and column if the text has several lines.
