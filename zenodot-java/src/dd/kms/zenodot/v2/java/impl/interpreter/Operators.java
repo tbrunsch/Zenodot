@@ -270,6 +270,10 @@ final class Operators
 		boolean convertible = targetClass == null || isAssignable(sourceClass, targetClass)
 			|| isConstantExpression(node) && isNarrowableConstant(object, sourceClass, targetClass);
 		if (!convertible) {
+			Class<?> declaredClass = value.getDeclaredClass();
+			if (sourceClass != declaredClass && isAssignable(declaredClass, targetClass)) {
+				return JavaHandlers.failedCast(ctx, node, sourceClass, targetClass);
+			}
 			throw ctx.typeError(node, "Cannot assign a value of type '" + typeName(sourceClass) + "' to type '" + typeName(targetClass) + "'", value);
 		}
 		if (object == Value.INDETERMINATE || targetClass == null) {

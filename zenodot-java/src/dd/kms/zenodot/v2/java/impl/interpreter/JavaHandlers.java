@@ -339,17 +339,15 @@ final class JavaHandlers
 			}
 		}
 		JavaType arrayType = JavaTypes.of(arrayClass);
-		if (!known) {
+		if (!known || !ctx.isExecuteSideEffects()) {
+			// an analysis must not allocate memory of a size the script chooses
 			return Value.indeterminate(arrayType);
 		}
 		try {
 			Class<?> componentClass = Types.getArrayClass(elementClass, node.getDimensions() - dimensions.length);
 			return Value.of(Array.newInstance(componentClass, dimensions), arrayType);
-		} catch (RuntimeException e) {
-			if (ctx.isExecution()) {
-				throw new Signals.ScriptException(node, e);
-			}
-			return Value.indeterminate(arrayType);
+		} catch (RuntimeException | OutOfMemoryError e) {
+			throw new Signals.ScriptException(node, e);
 		}
 	}
 
@@ -393,6 +391,10 @@ final class JavaHandlers
 		Value operand = ctx.evaluateObject(node.getOperand(), Expectation.castTo(targetClass));
 		Class<?> sourceClass = ctx.getEffectiveType(operand).toClass();
 		if (!isCastable(sourceClass, targetClass) && !isUnboxingAndPrimitiveCast(sourceClass, targetClass)) {
+			if (isCastable(operand.getDeclaredClass(), targetClass)) {
+				// valid Java, but the cast fails for this object
+				return failedCast(ctx, node, sourceClass, targetClass);
+			}
 			throw ctx.typeError(node, "Cannot cast '" + JavaTypes.of(sourceClass).getName() + "' to '" + JavaTypes.of(targetClass).getName() + "'", operand);
 		}
 		JavaType targetType = JavaTypes.of(targetClass);
@@ -411,6 +413,18 @@ final class JavaHandlers
 			}
 			return Value.indeterminate(targetType);
 		}
+	}
+
+	/**
+	 * Handles a cast or an assignment that is valid for the declared type of a value, but not for its runtime type. Like
+	 * in Java, it throws a {@link ClassCastException} during the execution, which the script can catch.
+	 */
+	static Value failedCast(Context ctx, Node node, @Nullable Class<?> runtimeClass, Class<?> targetClass) {
+		if (ctx.isExecution()) {
+			String message = "Cannot cast '" + JavaTypes.of(runtimeClass).getName() + "' to '" + JavaTypes.of(targetClass).getName() + "'";
+			throw new Signals.ScriptException(node, new ClassCastException(message));
+		}
+		return Value.indeterminate(JavaTypes.of(targetClass));
 	}
 
 	/**

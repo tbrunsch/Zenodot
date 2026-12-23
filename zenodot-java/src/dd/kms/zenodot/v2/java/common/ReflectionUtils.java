@@ -138,8 +138,15 @@ public class ReflectionUtils
 		return bestClass;
 	}
 
+	/**
+	 * @throws NullPointerException	if {@code value} is {@code null} and {@code targetClass} is primitive (unboxing)
+	 * @throws ClassCastException	if the value cannot be converted
+	 */
 	public static <T> T convertTo(Object value, Class<T> targetClass, boolean allowNarrowing) {
 		if (value == null) {
+			if (targetClass.isPrimitive() && targetClass != void.class) {
+				throw new NullPointerException("Cannot convert null to '" + targetClass + "'");
+			}
 			return null;
 		}
 		if (targetClass.isInstance(value)) {
