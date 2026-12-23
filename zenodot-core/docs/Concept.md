@@ -378,6 +378,8 @@ Decided on 2026-12-22.
 - Completion inside a body that has not run yet (loop or lambda body) uses declared types. In expressions, mixed typing
   works as today: side-effect-free prefixes are evaluated, except static fields (see
   [Accesses and tags](#accesses-and-tags)).
+- Completion also works where nothing has been typed yet, e.g. in `f(|)`, `return |;` and `{ | }`, and if another line
+  follows: `h.|` (decided on 2026-12-23). Therefore, the parser knows the caret position.
 - A compiled expression or code block is the syntax tree plus its resolution caches. The analysis of an evaluated text
   shares its resolution cache with the execution that follows, like a compiled text (decided on 2026-12-22).
 - `evaluate(thisValue, variables)` of a compiled text takes other variables than those of the parser, so several threads

@@ -333,12 +333,15 @@ ratings, e.g. an array index or the operand of a unary operator).
 
 ### Code completion
 
-1. The interpreter looks for the completion target: the innermost node at the caret that has a completion provider
+1. The text is parsed with the caret position. If nothing has been typed at the caret yet, e.g. in `f(|)`, the parser
+   returns an empty token of type `TokenType.CARET` there. The grammar handles it like any other unexpected token, so it
+   creates an empty name or an `ErrorNode` at the caret. Where no operand or name can follow, the caret is skipped.
+2. The interpreter looks for the completion target: the innermost node at the caret that has a completion provider
    (`NameNode`, `LiteralNode`, `ThisNode`, `ErrorNode`, `IncompleteOperatorNode` and nodes of extensions).
-2. A completion run evaluates the tree as an analysis. When a handler reaches the target, it calls
+3. A completion run evaluates the tree as an analysis. When a handler reaches the target, it calls
    `completeIfTarget(node, qualifier, expectation)`; the context asks the providers and ends the run with the
    completions.
-3. If the run does not reach the target, the errors before the caret are reported; incomplete errors and errors after
+4. If the run does not reach the target, the errors before the caret are reported; incomplete errors and errors after
    the caret are ignored.
 
 The handler passes what only it knows: the qualifier (`text` in `text.len`) and the expectation (the parameter types

@@ -269,6 +269,15 @@ ctx.completeIfTarget(nameNode, qualifier, ctx.getExpectation());
 before it reports an error for that node. If `nameNode` is the target, the run ends there with the completions of the
 providers registered for its class. The `?.` handler does not need this call, because `accessMember` makes it.
 
+During completion, `parser.peek()` returns an empty token of type `TokenType.CARET` if nothing has been typed at the caret
+yet:
+
+- `parser.parseExpression()` creates an `ErrorNode` for it, which Zenodot completes like a Java name.
+- A parselet that expects a name creates an empty `NameNode` at the start of the token, as for any other unexpected token.
+  A parselet that declines must not decline a caret token there.
+- After a name that a symbol may follow, call `parser.skipCaret()` before `parser.accept(symbol)` or `parser.isAt(symbol)`.
+  After an expression and in `parser.expect(symbol)`, the parser does this itself.
+
 For a node class of your own, register a provider:
 
 ```java
