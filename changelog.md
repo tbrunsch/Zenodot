@@ -16,7 +16,7 @@ Zenodot 1.0 is a rework of the parser. It consists of new modules with the root 
   - Generics: types that follow from the receiver are known, e.g. `channels.get(0).getMean()` and `channels.sort((a, b) -> …)` for a `List<Channel>`. Type variables of methods and of the diamond operator are inferred, e.g. for `map(c -> c.getName())`, `Arrays.asList(1, 2)` and `new ArrayList<>(channels)`. If a type is not clear, the value is treated as `Object`.
   - `switch` statements in the classic and the arrow form, and switch expressions with `yield`. Labels can be numbers, characters, strings and enum constants (unqualified or qualified); patterns are not supported. Jump statements without a target (`break` outside of a loop or switch, `yield` outside of a switch expression, `return` inside a switch expression) are reported at the statement.
   - Added support for method references (`::`), the postfix operators `++` and `--`, the conditional operator `? :`, lambdas with code blocks, comments, and hexadecimal, octal and binary number literals with underscores.
-  - Access listeners are called before every access of a script and can deny it, e.g. to allow only the constructs on a list. Classes, fields, methods and constructors can be tagged, and Zenodot reports every construct a text uses with its tags.
+  - Access listeners are called before every access of a script and can deny it, e.g. to allow only the constructs on a list. Classes, fields, methods and constructors can be tagged, and Zenodot reports every construct a text uses with its tags. A denied access ends the run; scripts cannot catch it.
   - Extensions can add syntax, node handlers, code completions and tags via `ZenodotExtension`. See `zenodot-core/docs/ExtensionGuide.md`.
   - Code always has static typing. The evaluation mode of the settings (`ParserSettingsBuilder.evaluationMode()`) only applies to expressions.
   - Expressions that have no effect are no statements, as in Java: `x == 5;` is a syntax error.
@@ -30,6 +30,7 @@ Zenodot 1.0 is a rework of the parser. It consists of new modules with the root 
   - Texts that are nested too deeply are reported as a `ParseException` instead of a `StackOverflowError`.
   - Completions show a variadic parameter as in Java, e.g. `format(String, Object...)` instead of `format(String, Object[]...)`.
   - Compiling an expression with dynamic typing does not execute it anymore.
+  - `CompiledExpression.evaluate()` throws an `IllegalArgumentException` if the object does not have the type the text has been compiled for.
 
 API changes:
 
