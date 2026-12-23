@@ -73,7 +73,7 @@ final class RunState
 	boolean							unresolvedUntilRuntime;
 
 	/**
-	 * The direct tags of the constructs accessed in this run. Looking them up for a method searches the methods it
+	 * The direct tags of the constructs accessed in this run, for methods per class they are called on. Looking them up for a method searches the methods it
 	 * overrides, which is too expensive for every access in a loop. Lambdas may access constructs in other threads.
 	 */
 	final Map<Object, Set<String>>	tagsByConstruct		= new ConcurrentHashMap<>();
@@ -83,7 +83,7 @@ final class RunState
 		this.settings = settings;
 		this.text = text;
 		this.cache = cache;
-		this.classDataProvider = new ClassDataProvider(settings.getImports(), thisClass);
+		this.classDataProvider = new ClassDataProvider(settings.getImports(), thisClass, config::findClass);
 		this.budget = ExecutionBudget.start(settings.getExecutionLimits());
 		this.tolerant = tolerant;
 		this.collectConstructUses = collectConstructUses;

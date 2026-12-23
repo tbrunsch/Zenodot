@@ -1,5 +1,6 @@
 package dd.kms.zenodot.v2.java.impl.interpreter;
 
+import dd.kms.zenodot.v2.core.access.AccessKind;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.eval.ExecutionAbortedError;
 import dd.kms.zenodot.v2.core.nodes.ErrorNode;
@@ -72,7 +73,9 @@ final class Members
 		if (field == null) {
 			throw fieldNotFound(ctx, nameNode, target, name);
 		}
-		ctx.recordConstruct(nameNode, getConstruct(field));
+		if (!ctx.isAssignmentTarget()) {
+			recordField(ctx, nameNode, field, AccessKind.READ);
+		}
 		return readField(ctx, nameNode, field, target);
 	}
 
@@ -89,9 +92,20 @@ final class Members
 		return ctx.error(nameNode, exists ? "Field '" + name + "' is not visible" : "Unknown field '" + name + "'");
 	}
 
-	static Object getConstruct(GeneralizedField field) {
-		Field wrappedField = field.getWrappedField();
-		return wrappedField != null ? wrappedField : field;
+	/**
+	 * The {@code length} of an array is no field for reflection, and it reveals nothing worth protecting, so it is not
+	 * reported
+	 */
+	private static void recordField(Context ctx, Node node, GeneralizedField field, AccessKind kind) {
+		if (field.getWrappedField() != null) {
+			ctx.recordConstruct(node, field.getWrappedField(), kind);
+		}
+	}
+
+	private static void beforeFieldAccess(Context ctx, Node node, GeneralizedField field, AccessKind kind, @Nullable Object instance, Object... writtenValue) {
+		if (field.getWrappedField() != null) {
+			ctx.beforeAccess(node, field.getWrappedField(), kind, instance, writtenValue);
+		}
 	}
 
 	/**
@@ -131,7 +145,7 @@ final class Members
 			}
 			throw nullTarget(ctx, node, "field '" + field.getName() + "'");
 		}
-		ctx.beforeAccess(node, getConstruct(field), targetObject, new Object[0]);
+		beforeFieldAccess(ctx, node, field, AccessKind.READ, targetObject);
 		try {
 			ReflectionUtils.tryMakeAccessible(field);
 			return Value.of(field.get(targetObject), fieldType, setter);
@@ -148,13 +162,14 @@ final class Members
 	private static Value.Setter createFieldSetter(Context ctx, Node node, GeneralizedField field, @Nullable Object targetObject) {
 		boolean executeSideEffects = ctx.isExecuteSideEffects();
 		return value -> {
+			recordField(ctx, node, field, AccessKind.WRITE);
 			if (!executeSideEffects || value == Value.INDETERMINATE || targetObject == Value.INDETERMINATE) {
 				return;
 			}
 			if (targetObject == null && !Modifier.isStatic(field.getModifiers())) {
 				throw new NullPointerException("Cannot set field '" + field.getName() + "' of null");
 			}
-			ctx.beforeAccess(node, getConstruct(field), targetObject, new Object[]{ value });
+			beforeFieldAccess(ctx, node, field, AccessKind.WRITE, targetObject, new Object[]{ value });
 			ReflectionUtils.tryMakeAccessible(field);
 			field.set(targetObject, Conversions.convert(value, field.getType()));
 		};
@@ -215,7 +230,7 @@ final class Members
 	 * Arrays have a public method {@code clone()} that returns their own type (JLS 10.7), which reflection does not know
 	 */
 	private static Value cloneArray(Context ctx, NameNode nameNode, Value target) {
-		ctx.recordConstruct(nameNode, ARRAY_CLONE);
+		ctx.recordConstruct(nameNode, ARRAY_CLONE, AccessKind.CALL);
 		ctx.checkIsInstanceOfDeclaredType(nameNode, target);
 		JavaType arrayType = getTargetType(ctx, target);
 		Object array = target.getObject();
@@ -225,7 +240,7 @@ final class Members
 		if (array == null) {
 			throw nullTarget(ctx, nameNode, "method '" + nameNode.getName() + "'");
 		}
-		ctx.beforeAccess(nameNode, ARRAY_CLONE, array, new Object[0]);
+		ctx.beforeAccess(nameNode, ARRAY_CLONE, AccessKind.CALL, array, new Object[0]);
 		int length = Array.getLength(array);
 		Object clone = Array.newInstance(array.getClass().getComponentType(), length);
 		System.arraycopy(array, 0, clone, 0, length);
@@ -242,7 +257,7 @@ final class Members
 	static Value callMethod(Context ctx, Node callNode, NameNode nameNode, @Nullable JavaType targetType, List<Method> methods, @Nullable Object callerObject, List<Node> argumentNodes) {
 		Arguments arguments = evaluateArguments(ctx, callNode, JavaExecutable.ofAll(methods), targetType, argumentNodes, callerObject);
 		GeneralizedExecutable selectedMethod = selectMethod(ctx, callNode, nameNode, arguments);
-		ctx.recordConstruct(nameNode, selectedMethod.getWrappedExecutable());
+		ctx.recordConstruct(nameNode, selectedMethod.getWrappedExecutable(), AccessKind.CALL, targetType == null ? null : targetType.toClass());
 		List<Value> argumentValues = arguments.completeLambdas(ctx, selectedMethod);
 
 		JavaType returnType = arguments.getResultType(selectedMethod);
@@ -307,7 +322,7 @@ final class Members
 		Arguments arguments = evaluateArguments(ctx, callNode, JavaExecutable.ofAll(constructors), type, argumentNodes, null);
 		GeneralizedExecutable selectedConstructor = selectExecutable(ctx, callNode, typeNode, arguments,
 			"No constructor matches the given arguments", "Ambiguous constructor call");
-		ctx.recordConstruct(typeNode, selectedConstructor.getWrappedExecutable());
+		ctx.recordConstruct(typeNode, selectedConstructor.getWrappedExecutable(), AccessKind.CALL);
 		List<Value> argumentValues = arguments.completeLambdas(ctx, selectedConstructor);
 		JavaType resultType = arguments.getResultType(selectedConstructor);
 		if (!ctx.isExecuteSideEffects() || containsIndeterminate(argumentValues)) {
@@ -533,26 +548,11 @@ final class Members
 		} catch (RuntimeException e) {
 			throw new Signals.ScriptException(callNode, e);
 		}
-		Executable wrappedExecutable = executable.getWrappedExecutable();
-		ctx.beforeAccess(nameNode, wrappedExecutable, instance, arguments);
 		try {
-			return Executables.invoke(wrappedExecutable, instance, arguments);
-		} catch (InvocationTargetException e) {
-			Throwable cause = e.getCause();
-			if (cause instanceof NodeException) {
-				/*
-				 * an error in a lambda or method reference called by the invoked code, e.g. an access blocked by an
-				 * access listener: it is no exception of the script, so the script must not be able to catch it
-				 */
-				throw (NodeException) cause;
-			}
-			if (cause instanceof ExecutionAbortedError) {
-				// an abort in a lambda called by the invoked code: the script must not be able to catch it
-				throw (ExecutionAbortedError) cause;
-			}
-			throw new Signals.ScriptException(callNode, cause);
-		} catch (IllegalAccessException | AccessDeniedException e) {
-			throw ctx.error(nameNode, "Cannot access " + executable + ": " + e.getMessage(), e);
+			return Executables.call(ctx, nameNode, executable, instance, arguments);
+		} catch (NodeException | ExecutionAbortedError e) {
+			// from this access or from a lambda the invoked code calls: scripts must not be able to catch it
+			throw e;
 		} catch (Throwable t) {
 			throw new Signals.ScriptException(callNode, t);
 		}

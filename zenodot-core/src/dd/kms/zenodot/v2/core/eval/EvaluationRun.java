@@ -1,6 +1,7 @@
 package dd.kms.zenodot.v2.core.eval;
 
 import dd.kms.zenodot.v2.core.access.Access;
+import dd.kms.zenodot.v2.core.access.AccessKind;
 import dd.kms.zenodot.v2.core.access.AccessListener;
 import dd.kms.zenodot.v2.core.access.ConstructUse;
 import dd.kms.zenodot.v2.core.common.Nullable;
@@ -20,6 +21,8 @@ public final class EvaluationRun<C>
 	private final Evaluator<C>		evaluator;
 	private final String			text;
 	private final ExecutionBudget	budget;
+	@Nullable
+	private volatile EvaluationException	denial;
 
 	EvaluationRun(Evaluator<C> evaluator, String text, ExecutionBudget budget) {
 		this.evaluator = evaluator;
@@ -35,6 +38,7 @@ public final class EvaluationRun<C>
 	 */
 	@SuppressWarnings("unchecked")
 	public Object evaluate(Node node, C context) throws EvaluationException {
+		throwIfStopped();
 		budget.step(text, node);
 		if (node instanceof ErrorNode) {
 			throw new EvaluationException(node, ((ErrorNode) node).getMessage());
@@ -47,24 +51,37 @@ public final class EvaluationRun<C>
 	}
 
 	/**
+	 * A denied access and an abort end the run, even if a node evaluator or the code it calls has caught the exception
+	 */
+	void throwIfStopped() throws EvaluationException {
+		if (denial != null) {
+			throw denial;
+		}
+		budget.throwIfStopped();
+	}
+
+	/**
 	 * Informs the access listeners before the script accesses {@code construct}, e.g. a function name of the DSL.
-	 * A listener blocks the access by throwing an exception.
+	 * A listener blocks the access by throwing an exception. This ends the run.
 	 *
 	 * @param instance	the object the construct is accessed on, or {@code null}
 	 * @throws EvaluationException if a listener blocks the access. The cause is the exception of the listener.
 	 */
-	public void beforeAccess(Node node, Object construct, @Nullable Object instance, Object[] arguments) throws EvaluationException {
+	public void beforeAccess(Node node, Object construct, AccessKind kind, @Nullable Object instance, Object[] arguments) throws EvaluationException {
+		// the code called before can have taken long
+		budget.checkTimeout(text, node);
 		List<AccessListener> listeners = evaluator.getAccessListeners();
 		if (listeners.isEmpty()) {
 			return;
 		}
-		ConstructUse use = new ConstructUse(node.getStart(), node.getEnd(), construct, evaluator.getTags().getTags(construct, false));
+		ConstructUse use = new ConstructUse(node.getStart(), node.getEnd(), construct, kind, evaluator.getTags().getTags(construct, false));
 		Access access = new Access(use, evaluator.getTags(), instance, Collections.unmodifiableList(Arrays.asList(arguments)));
 		for (AccessListener listener : listeners) {
 			try {
 				listener.beforeAccess(access);
-			} catch (Exception e) {
-				throw new EvaluationException(node, "Access to " + construct + " has been denied: " + e.getMessage(), e);
+			} catch (Throwable t) {
+				denial = new EvaluationException(node, "Access to " + construct + " has been denied: " + t.getMessage(), t);
+				throw denial;
 			}
 		}
 	}

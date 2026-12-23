@@ -1,5 +1,6 @@
 package dd.kms.zenodot.v2.java.api.eval;
 
+import dd.kms.zenodot.v2.core.access.AccessKind;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.parselets.NameNode;
@@ -173,15 +174,16 @@ public interface EvaluationContext
 
 	/**
 	 * Records that {@code node} refers to {@code construct} (a package name, class, field, method,
-	 * constructor or node class) for the report of construct uses after analysis. Zenodot records the node class
-	 * of every node an extension handles; a handler only calls this for other constructs.
+	 * constructor or node class) for the report of construct uses after analysis. {@code kind} says what the script does
+	 * with it. Zenodot records the node class
+	 * of every node an extension handles as {@link AccessKind#CALL}; a handler only calls this for other constructs.
 	 */
-	void recordConstruct(Node node, Object construct);
+	void recordConstruct(Node node, Object construct, AccessKind kind);
 
 	/**
 	 * In runs with side effects, informs the access listeners before {@code construct} is accessed. A listener may
-	 * block the access by throwing an exception. Zenodot calls this for the node class of every node an extension
+	 * block the access by throwing an exception, which ends the run. Zenodot calls this for the node class of every node an extension
 	 * handles; a handler only calls this for other constructs, e.g. to pass details as arguments.
 	 */
-	void beforeAccess(Node node, Object construct, @Nullable Object instance, Object[] arguments);
+	void beforeAccess(Node node, Object construct, AccessKind kind, @Nullable Object instance, Object[] arguments);
 }

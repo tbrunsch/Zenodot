@@ -32,6 +32,8 @@ final class Declarations
 	private static final Set<String>			METHOD_MODIFIERS	= ImmutableSet.of("public", "protected", "private", "static", "final", "strictfp");
 	private static final Set<String>			VARIABLE_MODIFIERS	= ImmutableSet.of("public", "protected", "private", "static", "final", "transient", "volatile");
 
+	private static final int					MAX_NUM_MODIFIERS	= 50;
+
 	/**
 	 * The keywords that start the declaration of a type, and the error messages. {@code record} is no keyword, and
 	 * {@code @interface} consists of two tokens.
@@ -276,8 +278,11 @@ final class Declarations
 		}
 	}
 
+	/**
+	 * Skips at most {@link #MAX_NUM_MODIFIERS}, because this look-ahead is repeated for each statement
+	 */
 	private static void skipModifiersAndAnnotations(Parser parser) {
-		while (true) {
+		for (int i = 0; i < MAX_NUM_MODIFIERS; i++) {
 			if (isAtModifier(parser)) {
 				parser.next();
 				continue;

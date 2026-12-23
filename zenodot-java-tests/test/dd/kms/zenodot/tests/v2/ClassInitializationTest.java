@@ -5,6 +5,7 @@ import dd.kms.zenodot.v2.java.api.CodeParser;
 import dd.kms.zenodot.v2.java.api.EvaluationException;
 import dd.kms.zenodot.v2.java.api.ExpressionParser;
 import dd.kms.zenodot.v2.java.api.Parsers;
+import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
 import org.junit.jupiter.api.Test;
 
@@ -43,6 +44,13 @@ public class ClassInitializationTest
 		String text = CLASS_NAME + ".val";
 		denyingExpressionParser.getCompletions(text, text.length(), null);
 		assertFalse(INITIALIZED.get(), "initialized by code completion");
+
+		for (EvaluationMode mode : EvaluationMode.values()) {
+			ExpressionParser parser = Parsers.createExpressionParser(ParserSettingsBuilder.create().evaluationMode(mode).build());
+			String fieldPrefix = CLASS_NAME + ".obj";
+			assertFalse(parser.getCompletions(fieldPrefix, fieldPrefix.length(), null).isEmpty());
+			assertFalse(INITIALIZED.get(), "initialized by code completion for a field with a reference type");
+		}
 
 		// execution without access to a member
 		CodeParser allowingParser = createParser(access -> {});
@@ -89,5 +97,6 @@ class ClassInitializationTarget
 		ClassInitializationTest.INITIALIZED.set(true);
 	}
 
-	public static int	value	= 5;
+	public static int		value	= 5;
+	public static Object	object	= "value";
 }

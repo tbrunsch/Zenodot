@@ -1,6 +1,7 @@
 package dd.kms.zenodot.v2.java.impl.interpreter;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.primitives.Primitives;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.eval.ExecutionAbortedError;
 import dd.kms.zenodot.v2.core.eval.Scope;
@@ -32,7 +33,6 @@ import dd.kms.zenodot.v2.java.syntax.JavaGrammar;
 import dd.kms.zenodot.v2.java.syntax.nodes.MethodCallNode;
 import dd.kms.zenodot.v2.java.syntax.nodes.NewObjectNode;
 import dd.kms.zenodot.v2.java.syntax.nodes.TypeNode;
-import dd.kms.zenodot.v2.java.types.GenericTypes;
 import dd.kms.zenodot.v2.java.types.JavaType;
 import dd.kms.zenodot.v2.java.types.JavaTypes;
 
@@ -60,8 +60,8 @@ public final class Interpreter
 	 */
 	public Interpreter(ParserSettings settings, Variables variables, boolean code) {
 		this.settings = code ? withStaticTyping(settings) : settings;
-		// cached per settings object, so the original settings are the key: the configuration does not depend on the mode
-		this.config = ResolverConfiguration.get(settings);
+		// the original settings: the configuration does not depend on the mode, and the copy would create its own
+		this.config = settings.getConfiguration();
 		this.variables = variables;
 	}
 
@@ -187,14 +187,18 @@ public final class Interpreter
 		}
 
 		/**
-		 * The type arguments of the type the text has been compiled for apply to {@code thisObject}, too
+		 * {@code this} keeps the type the text has been compiled for. Otherwise, the execution could select other overloads
+		 * than the analysis, whose accesses {@link #getConstructs()} reports.
+		 *
+		 * @throws IllegalArgumentException if {@code thisObject} does not have that type
 		 */
 		@Nullable
 		public Object execute(@Nullable Object thisObject) throws ParseException {
-			Value thisValue = thisObject == null
-				? thisValue(null)
-				: Value.of(thisObject, GenericTypes.getRuntimeType(thisType, thisObject.getClass()));
-			return Interpreter.this.execute(parseResult, source, thisValue, expectation, cache);
+			Class<?> thisClass = thisType.toClass();
+			if (thisObject != null && thisClass != null && !Primitives.wrap(thisClass).isInstance(thisObject)) {
+				throw new IllegalArgumentException("The text has been compiled for '" + thisType.getName() + "', but 'this' is a '" + thisObject.getClass().getName() + "'");
+			}
+			return Interpreter.this.execute(parseResult, source, Value.of(thisObject, thisType), expectation, cache);
 		}
 
 		@Nullable
@@ -360,11 +364,7 @@ public final class Interpreter
 		Context ctx = createRootContext(run, Policy.execution(settings.getEvaluationMode()), thisValue);
 		Node root = parseResult.getRoot();
 		try {
-			Value result = source.code ? ctx.evaluate(root, expectation) : ctx.evaluateObject(root, expectation);
-			assert !result.isIndeterminate() : "Unknown result of an execution";
-			return result.getKind() == Value.Kind.OBJECT ? result.getObject() : null;
-		} catch (Signals.ReturnSignal returnSignal) {
-			Value result = returnSignal.value;
+			Value result = evaluateRoot(ctx, root, source, expectation);
 			assert !result.isIndeterminate() : "Unknown result of an execution";
 			return result.getKind() == Value.Kind.OBJECT ? result.getObject() : null;
 		} catch (Signals.ScriptException e) {
@@ -381,6 +381,17 @@ public final class Interpreter
 			throw new ExecutionAbortedException(e);
 		} finally {
 			run.budget.finish();
+		}
+	}
+
+	private static Value evaluateRoot(Context ctx, Node root, Source source, Expectation expectation) {
+		try {
+			return source.code ? ctx.evaluate(root, expectation) : ctx.evaluateObject(root, expectation);
+		} catch (Signals.ReturnSignal returnSignal) {
+			return returnSignal.value;
+		} finally {
+			// an abort or a denied access replaces any result or exception, in case the called code has swallowed it
+			ctx.budget.throwIfStopped();
 		}
 	}
 

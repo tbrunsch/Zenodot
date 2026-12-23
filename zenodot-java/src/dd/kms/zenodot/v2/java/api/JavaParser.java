@@ -8,7 +8,6 @@ import dd.kms.zenodot.v2.java.api.result.ConstructReport;
 import dd.kms.zenodot.v2.java.api.result.ExecutableArgumentInfo;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
 import dd.kms.zenodot.v2.java.impl.interpreter.Interpreter;
-import dd.kms.zenodot.v2.java.impl.interpreter.ResolverConfiguration;
 import dd.kms.zenodot.v2.java.types.JavaType;
 import dd.kms.zenodot.v2.java.types.JavaTypes;
 
@@ -141,7 +140,7 @@ public abstract class JavaParser
 	 * The tags and tag relations of the settings
 	 */
 	public Tags getTags() {
-		return ResolverConfiguration.get(settings).getTags();
+		return settings.getConfiguration().getTags();
 	}
 
 	final Interpreter.Source source(String text) {

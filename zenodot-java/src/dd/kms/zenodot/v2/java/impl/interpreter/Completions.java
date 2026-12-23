@@ -206,14 +206,14 @@ final class Completions
 
 	/**
 	 * Returns the runtime type of the field's value if runtime types are used and the value is known, else
-	 * its declared type
+	 * its declared type. A static field is not read, because that may run the static initializer of its class.
 	 */
 	@Nullable
 	private static Class<?> getFieldValueType(Context ctx, GeneralizedField field, Value target) throws IllegalAccessException {
 		Class<?> declaredType = Members.getFieldType(field, Members.getTargetType(ctx, target)).toClass();
 		boolean isStatic = Modifier.isStatic(field.getModifiers());
 		Object targetObject = isStatic ? null : target.getObject();
-		if (!ctx.isEvaluateValues() || !ctx.isUseRuntimeTypes() || declaredType.isPrimitive() || targetObject == Value.INDETERMINATE || (!isStatic && targetObject == null)) {
+		if (isStatic || !ctx.isEvaluateValues() || !ctx.isUseRuntimeTypes() || declaredType.isPrimitive() || targetObject == Value.INDETERMINATE || targetObject == null) {
 			return declaredType;
 		}
 		ReflectionUtils.tryMakeAccessible(field);

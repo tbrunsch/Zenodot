@@ -1,9 +1,11 @@
 package dd.kms.zenodot.v2.java.api.settings;
 
 import com.google.common.collect.ImmutableList;
+import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.eval.ExecutionLimits;
 import dd.kms.zenodot.v2.java.api.ZenodotExtension;
 import dd.kms.zenodot.v2.java.common.AccessModifier;
+import dd.kms.zenodot.v2.java.impl.interpreter.ResolverConfiguration;
 
 import java.util.List;
 
@@ -20,6 +22,8 @@ public final class ParserSettings
 	private final AccessModifier			minimumMethodAccessModifier;
 	private final boolean					considerAllClassesForClassCompletions;
 	private final List<ZenodotExtension>	extensions;
+	@Nullable
+	private ResolverConfiguration			configuration;
 
 	ParserSettings(EvaluationMode evaluationMode, CompletionMode completionMode, Imports imports, ExecutionLimits executionLimits, AccessModifier minimumFieldAccessModifier, AccessModifier minimumMethodAccessModifier, boolean considerAllClassesForClassCompletions, List<ZenodotExtension> extensions) {
 		this.evaluationMode = evaluationMode;
@@ -66,5 +70,16 @@ public final class ParserSettings
 
 	public List<ZenodotExtension> getExtensions() {
 		return extensions;
+	}
+
+	/**
+	 * Internal: what the extensions have configured. It is created when the first parser with these settings is created,
+	 * and shared by all of them.
+	 */
+	public synchronized ResolverConfiguration getConfiguration() {
+		if (configuration == null) {
+			configuration = new ResolverConfiguration(this);
+		}
+		return configuration;
 	}
 }

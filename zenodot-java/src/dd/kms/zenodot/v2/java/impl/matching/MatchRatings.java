@@ -6,7 +6,6 @@ import dd.kms.zenodot.v2.java.api.matching.StringMatch;
 import dd.kms.zenodot.v2.java.api.matching.TypeMatch;
 import dd.kms.zenodot.v2.java.impl.common.Conversions;
 
-import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
@@ -14,6 +13,8 @@ import java.util.regex.Pattern;
  */
 public class MatchRatings
 {
+	private static volatile WildcardPattern	LAST_WILDCARD_PATTERN;
+
 	public static MatchRating create(StringMatch stringMatch, TypeMatch typeMatch, boolean accessDiscouraged) {
 		return new dd.kms.zenodot.v2.java.impl.matching.MatchRatingImpl(stringMatch, typeMatch, accessDiscouraged);
 	}
@@ -33,7 +34,7 @@ public class MatchRatings
 				return StringMatch.FULL_IGNORE_CASE;
 			} else if (actual.startsWith(expected)) {
 				return StringMatch.PREFIX;
-			} else if (WildcardPatternGenerator.generate(expected).matcher(actual).matches()) {
+			} else if (getWildcardPattern(expected).matcher(actual).matches()) {
 				return StringMatch.WILDCARD;
 			} else if (actualLowerCase.startsWith(expectedLowerCase)) {
 				return StringMatch.PREFIX_IGNORE_CASE;
@@ -87,17 +88,28 @@ public class MatchRatings
 			: TypeMatch.INHERITANCE;	// ArrayList -> List
 	}
 
-	private static class WildcardPatternGenerator
-	{
-		private static String	WILDCARD_STRING;	// caches last wildcard string
-		private static Pattern	PATTERN;
+	/**
+	 * Rating the completions for one text compares many names with the same string, so the last pattern is kept
+	 */
+	private static Pattern getWildcardPattern(String wildcardString) {
+		WildcardPattern lastPattern = LAST_WILDCARD_PATTERN;
+		if (lastPattern == null || !lastPattern.wildcardString.equals(wildcardString)) {
+			lastPattern = LAST_WILDCARD_PATTERN = new WildcardPattern(wildcardString);
+		}
+		return lastPattern.pattern;
+	}
 
-		static Pattern generate(String wildcardString) {
-			if (!Objects.equals(wildcardString, WILDCARD_STRING)) {
-				WILDCARD_STRING = wildcardString;
-				PATTERN = RegexUtils.createRegexForWildcardString(wildcardString);
-			}
-			return PATTERN;
+	/**
+	 * Immutable, because several threads can request completions
+	 */
+	private static final class WildcardPattern
+	{
+		final String	wildcardString;
+		final Pattern	pattern;
+
+		WildcardPattern(String wildcardString) {
+			this.wildcardString = wildcardString;
+			this.pattern = RegexUtils.createRegexForWildcardString(wildcardString);
 		}
 	}
 }

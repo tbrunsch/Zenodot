@@ -51,6 +51,10 @@ public final class Parser
 	private final Grammar			grammar;
 	private final String			text;
 	private final List<Diagnostic>	errors				= new ArrayList<>();
+	/**
+	 * The same errors, to find duplicates quickly
+	 */
+	private final Set<Diagnostic>	errorSet			= new HashSet<>();
 
 	/**
 	 * The errors reported by {@link #reportUnexpected(Token, String)} with what was expected, and the errors about
@@ -98,6 +102,14 @@ public final class Parser
 	 */
 	public int getPosition() {
 		return position;
+	}
+
+	/**
+	 * The end of a node that starts at {@code start} and whose last token has just been parsed. If nothing has been
+	 * consumed, e.g. because the block after {@code try} is missing, then {@link #getPosition()} is before the start.
+	 */
+	public int endOf(int start) {
+		return Math.max(start, position);
 	}
 
 	/**
@@ -423,7 +435,7 @@ public final class Parser
 	}
 
 	private boolean addError(Diagnostic diagnostic) {
-		if (errors.contains(diagnostic)) {
+		if (!errorSet.add(diagnostic)) {
 			return false;
 		}
 		errors.add(diagnostic);
@@ -506,7 +518,7 @@ public final class Parser
 
 	public void reset(Mark mark) {
 		while (errors.size() > mark.numberOfErrors) {
-			errors.remove(errors.size() - 1);
+			errorSet.remove(errors.remove(errors.size() - 1));
 		}
 		setPosition(mark.position);
 	}

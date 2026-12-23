@@ -1,5 +1,6 @@
 package dd.kms.zenodot.v2.java.impl.interpreter;
 
+import dd.kms.zenodot.v2.core.access.AccessKind;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.parselets.NameNode;
@@ -119,7 +120,7 @@ final class Types
 			}
 			if (importedClasses.size() == 1) {
 				Class<?> clazz = importedClasses.get(0).getImportedClass();
-				ctx.recordConstruct(namePart, clazz);
+				ctx.recordConstruct(namePart, clazz, AccessKind.REFERENCE);
 				return Value.ofType(JavaTypes.of(clazz));
 			}
 			return tryPackage(ctx, namePart, name);
@@ -127,16 +128,16 @@ final class Types
 		if (qualifier.getKind() == Value.Kind.TYPE) {
 			Class<?> innerClass = ClassDataProvider.getMemberType(qualifier.getDeclaredClass(), name);
 			if (innerClass != null) {
-				ctx.recordConstruct(namePart, innerClass);
+				ctx.recordConstruct(namePart, innerClass, AccessKind.REFERENCE);
 				return Value.ofType(JavaTypes.of(innerClass));
 			}
 			return null;
 		}
 		if (qualifier.getKind() == Value.Kind.PACKAGE) {
 			String packageName = qualifier.getPackageName();
-			Class<?> clazz = ClassDataProvider.getClassInPackage(packageName, name);
+			Class<?> clazz = ctx.run.classDataProvider.getClassInPackage(packageName, name);
 			if (clazz != null) {
-				ctx.recordConstruct(namePart, clazz);
+				ctx.recordConstruct(namePart, clazz, AccessKind.REFERENCE);
 				return Value.ofType(JavaTypes.of(clazz));
 			}
 			return tryPackage(ctx, namePart, packageName + "." + name);
@@ -169,7 +170,7 @@ final class Types
 		if (!ClassDataProvider.packageExists(packageName)) {
 			return null;
 		}
-		ctx.recordConstruct(namePart, new PackageRef(packageName));
+		ctx.recordConstruct(namePart, new PackageRef(packageName), AccessKind.REFERENCE);
 		return Value.ofPackage(packageName);
 	}
 

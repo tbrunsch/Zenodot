@@ -15,6 +15,7 @@ import dd.kms.zenodot.v2.java.api.completion.StringLiteralCompletionProvider;
 import dd.kms.zenodot.v2.java.api.eval.NodeHandler;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
 import dd.kms.zenodot.v2.java.common.ReflectionUtils;
+import dd.kms.zenodot.v2.java.impl.utils.ClassUtils;
 import dd.kms.zenodot.v2.java.syntax.JavaGrammar;
 
 import java.lang.reflect.Executable;
@@ -24,15 +25,15 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The grammar and the semantic configuration (handlers, completion providers, tags) of a parser. Created
- * once per {@link ParserSettings} from the Java defaults and the extensions.
+ * once per {@link ParserSettings} from the Java defaults and the extensions, see
+ * {@link ParserSettings#getConfiguration()}.
  */
 public final class ResolverConfiguration implements ResolverBuilder
 {
-	private static final Map<ParserSettings, ResolverConfiguration>	CONFIGURATIONS	= Collections.synchronizedMap(new WeakHashMap<>());
-
-	public static ResolverConfiguration get(ParserSettings settings) {
-		return CONFIGURATIONS.computeIfAbsent(settings, ResolverConfiguration::new);
-	}
+	/**
+	 * Class names in scripts are arbitrary, so the cache must not grow without limit
+	 */
+	private static final int	MAX_NUM_CACHED_CLASSES	= 10_000;
 
 	private final Map<Class<? extends Node>, NodeHandler<?>>						handlers					= new HashMap<>();
 	private final ListMultimap<Class<? extends Node>, CompletionProvider<?>>		completionProviders			= ArrayListMultimap.create();
@@ -47,11 +48,17 @@ public final class ResolverConfiguration implements ResolverBuilder
 	private final Set<Class<? extends Node>>					javaNodeClasses;
 	private final Map<Class<? extends Node>, Boolean>			extensionNodeClasses	= new ConcurrentHashMap<>();
 
+	/**
+	 * The classes by qualified name, empty if there is none. Without it, each run searches the class path for every simple
+	 * name in all packages imported on demand.
+	 */
+	private final Map<String, Optional<Class<?>>>				classesByName			= new ConcurrentHashMap<>();
+
 	private final Grammar	grammar;
 	private final Tags		tags;
 	private boolean			frozen;
 
-	private ResolverConfiguration(ParserSettings settings) {
+	public ResolverConfiguration(ParserSettings settings) {
 		GrammarBuilder grammarBuilder = JavaGrammar.builder();
 		JavaHandlers.register(this);
 		javaNodeClasses = new HashSet<>(handlers.keySet());
@@ -69,6 +76,14 @@ public final class ResolverConfiguration implements ResolverBuilder
 
 	public Tags getTags() {
 		return tags;
+	}
+
+	@Nullable
+	Class<?> findClass(String className) {
+		if (classesByName.size() > MAX_NUM_CACHED_CLASSES) {
+			classesByName.clear();
+		}
+		return classesByName.computeIfAbsent(className, name -> Optional.ofNullable(ClassUtils.getClassUnchecked(name))).orElse(null);
 	}
 
 	List<AccessListener> getAccessListeners() {

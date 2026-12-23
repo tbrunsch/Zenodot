@@ -315,6 +315,8 @@ final class Lambdas
 		} finally {
 			callBudget.finish();
 			CALL_BUDGET.remove();
+			// like at the end of a run
+			callBudget.throwIfStopped();
 		}
 	}
 

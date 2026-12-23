@@ -1,6 +1,8 @@
 package dd.kms.zenodot.v2.java.impl.interpreter;
 
+import dd.kms.zenodot.v2.core.access.AccessKind;
 import dd.kms.zenodot.v2.core.common.Nullable;
+import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.java.common.AccessDeniedException;
 import dd.kms.zenodot.v2.java.common.GeneralizedExecutable;
 import dd.kms.zenodot.v2.java.common.ReflectionUtils;
@@ -214,10 +216,25 @@ final class Executables
 	}
 
 	/**
-	 * Invokes a method or constructor. Exceptions thrown by the invoked code are thrown as
-	 * {@link InvocationTargetException}.
+	 * Calls a method or constructor after informing the access listeners. This is the only place where scripts call Java
+	 * code. Throws the exceptions of the called code.
 	 */
-	static Object invoke(Executable executable, @Nullable Object instance, Object[] arguments) throws InvocationTargetException, IllegalAccessException, InstantiationException, AccessDeniedException {
+	static Object call(Context ctx, Node nameNode, GeneralizedExecutable executable, @Nullable Object instance, Object[] arguments) throws Throwable {
+		Executable wrappedExecutable = executable.getWrappedExecutable();
+		ctx.beforeAccess(nameNode, wrappedExecutable, AccessKind.CALL, instance, arguments);
+		try {
+			return invoke(wrappedExecutable, instance, arguments);
+		} catch (InvocationTargetException e) {
+			throw e.getCause();
+		} catch (IllegalAccessException | AccessDeniedException e) {
+			throw ctx.error(nameNode, "Cannot access " + executable + ": " + e.getMessage(), e);
+		} finally {
+			// replaces a result or exception
+			ctx.budget.checkTimeout(ctx.run.text, nameNode);
+		}
+	}
+
+	private static Object invoke(Executable executable, @Nullable Object instance, Object[] arguments) throws InvocationTargetException, IllegalAccessException, InstantiationException, AccessDeniedException {
 		Executable accessibleExecutable = makeAccessible(executable);
 		try {
 			return accessibleExecutable instanceof Method

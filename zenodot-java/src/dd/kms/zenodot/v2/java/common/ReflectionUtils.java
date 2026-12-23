@@ -1,4 +1,7 @@
 package dd.kms.zenodot.v2.java.common;
+import dd.kms.zenodot.v2.java.types.GenericTypes;
+import dd.kms.zenodot.v2.java.types.JavaType;
+import dd.kms.zenodot.v2.java.types.JavaTypes;
 
 import java.lang.reflect.*;
 import java.util.*;
@@ -74,40 +77,50 @@ public class ReflectionUtils
 			&& method.getParameterCount() == 0;
 	}
 
+	/**
+	 * Returns the methods that {@code method} overrides or implements
+	 */
 	public static Collection<Method> getBaseMethods(Method method) {
+		return getBaseMethods(method, method.getDeclaringClass());
+	}
+
+	/**
+	 * Returns the methods that {@code method} overrides or implements in {@code clazz}, its class or a subclass of it. A
+	 * subclass can implement further interfaces with inherited methods.
+	 */
+	public static Collection<Method> getBaseMethods(Method method, Class<?> clazz) {
 		Set<Method> baseMethods = new LinkedHashSet<>();
-		addBaseMethods(method, baseMethods);
+		addBaseMethods(method, clazz, clazz, baseMethods, new HashSet<>());
 		return baseMethods;
 	}
 
-	private static void addBaseMethods(Method method, Set<Method> baseMethods) {
-		Class<?> declaringClass = method.getDeclaringClass();
-		Class<?> superClass = declaringClass.getSuperclass();
-		if (superClass != null) {
-			addBaseMethods(method, superClass, baseMethods);
+	private static void addBaseMethods(Method method, Class<?> clazz, Class<?> type, Set<Method> baseMethods, Set<Class<?>> visitedTypes) {
+		if (!visitedTypes.add(type)) {
+			return;
 		}
-		Class<?>[] interfaces = declaringClass.getInterfaces();
-		for (Class<?> implementedInterface : interfaces) {
-			addBaseMethods(method, implementedInterface, baseMethods);
-		}
-	}
-
-	private static void addBaseMethods(Method method, Class<?> superType, Set<Method> baseMethods) {
-		String methodName = method.getName();
-		Method[] declaredMethods = superType.getDeclaredMethods();
-		for (Method declaredMethod : declaredMethods) {
-			if (!Objects.equals(declaredMethod.getName(), methodName)) {
-				continue;
-			}
-			if (isOverriddenBy(declaredMethod, method)) {
-				if (baseMethods.add(declaredMethod)) {
-					addBaseMethods(declaredMethod, baseMethods);
+		if (type != clazz && type != method.getDeclaringClass()) {
+			for (Method declaredMethod : type.getDeclaredMethods()) {
+				if (declaredMethod.getName().equals(method.getName()) && isOverriddenBy(declaredMethod, method, clazz)) {
+					baseMethods.add(declaredMethod);
 				}
 			}
+		}
+		if (type.getSuperclass() != null) {
+			addBaseMethods(method, clazz, type.getSuperclass(), baseMethods, visitedTypes);
+		}
+		for (Class<?> superInterface : type.getInterfaces()) {
+			addBaseMethods(method, clazz, superInterface, baseMethods, visitedTypes);
 		}
 	}
 
 	public static boolean isOverriddenBy(Executable baseExecutable, Executable potentialOverride) {
+		return isOverriddenBy(baseExecutable, potentialOverride, potentialOverride.getDeclaringClass());
+	}
+
+	/**
+	 * @param potentialSubClass	the class of {@code potentialOverride} or a subclass that inherits it
+	 */
+	private static boolean isOverriddenBy(Executable baseExecutable, Executable potentialOverride, Class<?> potentialSubClass) {
 		Class<?> executableClass = baseExecutable.getClass();
 		if (!Objects.equals(executableClass, potentialOverride.getClass())) {
 			return false;
@@ -155,7 +168,6 @@ public class ReflectionUtils
 		}
 
 		Class<?> baseClass = baseExecutable.getDeclaringClass();
-		Class<?> potentialSubClass = potentialOverride.getDeclaringClass();
 		if (Objects.equals(baseClass, potentialSubClass) || !baseClass.isAssignableFrom(potentialSubClass)) {
 			return false;
 		}
@@ -174,9 +186,19 @@ public class ReflectionUtils
 			return false;
 		}
 
-		Class<?>[] baseMethodParameters = baseExecutable.getParameterTypes();
-		Class<?>[] potentialOverrideParameters = potentialOverride.getParameterTypes();
-		return Arrays.equals(baseMethodParameters, potentialOverrideParameters);
+		return Arrays.equals(baseExecutable.getParameterTypes(), potentialOverride.getParameterTypes())
+			|| Arrays.equals(getParameterTypes(baseExecutable, potentialSubClass), potentialOverride.getParameterTypes());
+	}
+
+	/**
+	 * Returns the parameter types that the method of a super type has in {@code clazz}, e.g. {@code String} for
+	 * {@code Consumer.accept(T)} in {@code class Printer implements Consumer<String>}
+	 */
+	private static Class<?>[] getParameterTypes(Executable baseExecutable, Class<?> clazz) {
+		JavaType type = JavaTypes.withUnknownArguments(clazz);
+		return Arrays.stream(baseExecutable.getGenericParameterTypes())
+			.map(parameterType -> GenericTypes.getMemberType(type, baseExecutable.getDeclaringClass(), parameterType).toClass())
+			.toArray(Class<?>[]::new);
 	}
 
 	private static boolean isInnerClassOf(Class<?> clazz, Class<?> potentialEnclosingClass) {

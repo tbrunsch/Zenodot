@@ -1,5 +1,6 @@
 package dd.kms.zenodot.v2.java.impl.interpreter;
 
+import dd.kms.zenodot.v2.core.access.AccessKind;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.parselets.NameNode;
@@ -257,7 +258,7 @@ final class MethodReferences
 		}
 		for (Match match : matches) {
 			if (match.executable != null) {
-				ctx.recordConstruct(name, match.executable.getWrappedExecutable());
+				ctx.recordConstruct(name, match.executable.getWrappedExecutable(), AccessKind.CALL, target.clazz);
 			}
 		}
 		Class<?> returnType = functionalMethod.getReturnType();
@@ -541,13 +542,7 @@ final class MethodReferences
 			}
 			Object[] argumentArray = Executables.createArgumentArray(executable, argumentList, argumentTypes);
 			NameNode name = Objects.requireNonNull(target.node).getName();
-			Executable wrappedExecutable = executable.getWrappedExecutable();
-			ctx.beforeAccess(name, wrappedExecutable, instance, argumentArray);
-			try {
-				result = Executables.invoke(wrappedExecutable, instance, argumentArray);
-			} catch (InvocationTargetException e) {
-				throw e.getCause();
-			}
+			result = Executables.call(ctx, name, executable, instance, argumentArray);
 		}
 		return returnType == void.class ? null : Conversions.convert(result, returnType);
 	}

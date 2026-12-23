@@ -18,7 +18,7 @@ import java.util.Map;
  * Each call of {@link #evaluate(ParseResult, Object)} is one {@link EvaluationRun} with its own
  * {@link ExecutionBudget}. Node evaluators evaluate child nodes with {@link EvaluationRun#evaluate(Node, Object)},
  * which takes a step of the budget, and report accesses with
- * {@link EvaluationRun#beforeAccess(Node, Object, Object, Object[])}.
+ * {@link EvaluationRun#beforeAccess}.
  */
 public final class Evaluator<C>
 {
@@ -47,7 +47,13 @@ public final class Evaluator<C>
 	public Object evaluate(ParseResult parseResult, C context) throws EvaluationException {
 		ExecutionBudget budget = ExecutionBudget.start(limits);
 		try {
-			return new EvaluationRun<>(this, parseResult.getText(), budget).evaluate(parseResult.getRoot(), context);
+			EvaluationRun<C> run = new EvaluationRun<>(this, parseResult.getText(), budget);
+			try {
+				return run.evaluate(parseResult.getRoot(), context);
+			} finally {
+				// replaces any other result or exception
+				run.throwIfStopped();
+			}
 		} finally {
 			budget.finish();
 		}

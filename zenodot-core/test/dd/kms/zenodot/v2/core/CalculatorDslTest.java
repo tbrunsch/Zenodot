@@ -1,5 +1,6 @@
 package dd.kms.zenodot.v2.core;
 
+import dd.kms.zenodot.v2.core.access.AccessKind;
 import dd.kms.zenodot.v2.core.access.Tags;
 import dd.kms.zenodot.v2.core.eval.AbortReason;
 import dd.kms.zenodot.v2.core.eval.EvaluationException;
@@ -119,7 +120,7 @@ class CalculatorDslTest
 			throw new EvaluationException(node, "sqrt requires 1 argument");
 		}
 		Object argument = run.evaluate(node.getArguments().get(0), scope);
-		run.beforeAccess(callee, name, null, new Object[]{ argument });
+		run.beforeAccess(callee, name, AccessKind.CALL, null, new Object[]{ argument });
 		return Math.sqrt(((Number) argument).doubleValue());
 	}
 
@@ -197,6 +198,26 @@ class CalculatorDslTest
 		EvaluationException e = assertThrows(EvaluationException.class, () -> evaluator.evaluate(parseResult, new Scope<>()));
 		assertInstanceOf(SecurityException.class, e.getCause());
 		assertEquals(4, e.getNode().getStart());
+	}
+
+	/**
+	 * A node evaluator that catches the exception of a blocked access cannot continue the run
+	 */
+	@Test
+	void testBlockedAccessEndsRun() {
+		SecurityException denial = new SecurityException("sqrt is not allowed");
+		Evaluator<Scope<Object>> evaluator = evaluatorBuilder()
+			.accessListener(access -> { throw denial; })
+			.on(BinaryOperationNode.class, (node, scope, run) -> {
+				try {
+					return run.evaluate(node.getRight(), scope);
+				} catch (EvaluationException e) {
+					return 0.0;
+				}
+			})
+			.build();
+		EvaluationException e = assertThrows(EvaluationException.class, () -> evaluator.evaluate(Parser.parseExpression(GRAMMAR, "1 + sqrt(16)"), new Scope<>()));
+		assertSame(denial, e.getCause());
 	}
 
 	@Test

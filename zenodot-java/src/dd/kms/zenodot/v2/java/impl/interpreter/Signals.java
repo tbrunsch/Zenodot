@@ -1,6 +1,7 @@
 package dd.kms.zenodot.v2.java.impl.interpreter;
 
 import dd.kms.zenodot.v2.core.common.Nullable;
+import dd.kms.zenodot.v2.core.eval.ExecutionAbortedError;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.java.api.eval.NodeException;
 import dd.kms.zenodot.v2.java.api.eval.Value;
@@ -72,6 +73,17 @@ final class Signals
 		Throwable getThrown() {
 			return getCause();
 		}
+	}
+
+	/**
+	 * Returns what a script throws if Java code has thrown {@code thrown}. An error or an abort in a lambda that the Java
+	 * code has called is no exception of the script, so the script must not be able to catch it.
+	 */
+	static RuntimeException fromJavaCode(Node node, Throwable thrown) {
+		if (thrown instanceof ExecutionAbortedError) {
+			throw (ExecutionAbortedError) thrown;
+		}
+		return thrown instanceof NodeException ? (NodeException) thrown : new ScriptException(node, thrown);
 	}
 
 	/**

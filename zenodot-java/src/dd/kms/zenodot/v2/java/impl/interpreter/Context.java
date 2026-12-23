@@ -2,6 +2,7 @@ package dd.kms.zenodot.v2.java.impl.interpreter;
 
 import com.google.common.collect.ImmutableList;
 import dd.kms.zenodot.v2.core.access.Access;
+import dd.kms.zenodot.v2.core.access.AccessKind;
 import dd.kms.zenodot.v2.core.access.AccessListener;
 import dd.kms.zenodot.v2.core.access.ConstructUse;
 import dd.kms.zenodot.v2.core.access.Tags;
@@ -15,10 +16,12 @@ import dd.kms.zenodot.v2.java.api.completion.CompletionRequest;
 import dd.kms.zenodot.v2.java.api.eval.*;
 import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
+import dd.kms.zenodot.v2.java.common.ReflectionUtils;
 import dd.kms.zenodot.v2.java.types.JavaType;
 import dd.kms.zenodot.v2.java.types.JavaTypes;
 import dd.kms.zenodot.v2.java.types.TypeInference;
 
+import java.lang.reflect.Method;
 import java.util.*;
 
 /**
@@ -104,6 +107,13 @@ final class Context implements EvaluationContext
 	}
 
 	/**
+	 * Whether the current node is the target of an assignment with {@code =}, which does not read it
+	 */
+	boolean isAssignmentTarget() {
+		return assignmentTarget;
+	}
+
+	/**
 	 * Whether the current node is an assignment target whose value must not be read
 	 */
 	boolean isWriteOnly() {
@@ -119,9 +129,14 @@ final class Context implements EvaluationContext
 		}
 		if (run.config.isExtensionNodeClass(nodeClass)) {
 			// the handler of an extension need not report its node kind itself
-			recordConstruct(node, nodeClass);
-			beforeAccess(node, nodeClass, null, new Object[0]);
-			return evaluateExtensionNode(handler, node, nodeCtx);
+			recordConstruct(node, nodeClass, AccessKind.CALL);
+			beforeAccess(node, nodeClass, AccessKind.CALL, null, new Object[0]);
+			Value value = evaluateExtensionNode(handler, node, nodeCtx);
+			if (policy.execution && value.isIndeterminate()) {
+				// a bug of the extension that would only show up later, e.g. as a wrong result of the script
+				throw new IllegalStateException("The handler of " + nodeClass.getSimpleName() + " returned an unknown value in an execution");
+			}
+			return value;
 		}
 		return handler.evaluate(node, nodeCtx);
 	}
@@ -407,29 +422,37 @@ final class Context implements EvaluationContext
 	 * Constructs and tags
 	 */
 	@Override
-	public void recordConstruct(Node node, Object construct) {
+	public void recordConstruct(Node node, Object construct, AccessKind kind) {
+		recordConstruct(node, construct, kind, null);
+	}
+
+	/**
+	 * @param targetClass	the class whose method is called, see {@link #getTags(Object, Class)}
+	 */
+	void recordConstruct(Node node, Object construct, AccessKind kind, @Nullable Class<?> targetClass) {
 		if (!run.collectConstructUses || isPrimitiveType(construct)) {
 			return;
 		}
-		String key = node.getStart() + ":" + node.getEnd() + ":" + construct;
+		String key = node.getStart() + ":" + node.getEnd() + ":" + kind + ":" + construct;
 		if (!run.constructUses.containsKey(key)) {
-			run.constructUses.put(key, new ConstructUse(node.getStart(), node.getEnd(), construct, getTags(construct)));
+			run.constructUses.put(key, new ConstructUse(node.getStart(), node.getEnd(), construct, kind, getTags(construct, targetClass)));
 		}
 	}
 
 	@Override
-	public void beforeAccess(Node node, Object construct, @Nullable Object instance, Object[] arguments) {
+	public void beforeAccess(Node node, Object construct, AccessKind kind, @Nullable Object instance, Object[] arguments) {
 		List<AccessListener> listeners = run.config.getAccessListeners();
 		if (!policy.executeSideEffects || listeners.isEmpty()) {
 			return;
 		}
-		ConstructUse use = new ConstructUse(node.getStart(), node.getEnd(), construct, getTags(construct));
+		ConstructUse use = new ConstructUse(node.getStart(), node.getEnd(), construct, kind, getTags(construct, instance == null ? null : instance.getClass()));
 		Access access = new Access(use, run.config.getTags(), instance, Collections.unmodifiableList(Arrays.asList(arguments)));
 		for (AccessListener listener : listeners) {
 			try {
 				listener.beforeAccess(access);
-			} catch (Exception e) {
-				throw new Signals.AccessDenied(node, "Access to " + construct + " has been denied: " + e.getMessage(), e);
+			} catch (Throwable t) {
+				// the budget remembers it, so neither a finally block nor the called code can swallow it
+				throw budget.stop(new Signals.AccessDenied(node, "Access to " + construct + " has been denied: " + t.getMessage(), t));
 			}
 		}
 	}
@@ -442,8 +465,25 @@ final class Context implements EvaluationContext
 		return construct instanceof Class && ((Class<?>) construct).isPrimitive();
 	}
 
-	private Set<String> getTags(Object construct) {
+	/**
+	 * A method also has the tags of the methods it implements in {@code targetClass}: in
+	 * {@code class Both extends Impl implements Deletable}, the method {@code Impl.delete()} implements
+	 * {@code Deletable.delete()}, although {@code Impl} does not know that interface.
+	 */
+	private Set<String> getTags(Object construct, @Nullable Class<?> targetClass) {
 		Tags tags = run.config.getTags();
-		return tags.isEmpty() ? Collections.emptySet() : run.tagsByConstruct.computeIfAbsent(construct, c -> tags.getTags(c, false));
+		if (tags.isEmpty()) {
+			return Collections.emptySet();
+		}
+		if (!(construct instanceof Method) || targetClass == null || targetClass == ((Method) construct).getDeclaringClass()) {
+			return run.tagsByConstruct.computeIfAbsent(construct, c -> tags.getTags(c, false));
+		}
+		return run.tagsByConstruct.computeIfAbsent(Arrays.asList(construct, targetClass), key -> {
+			Set<String> result = new LinkedHashSet<>(tags.getTags(construct, false));
+			for (Method baseMethod : ReflectionUtils.getBaseMethods((Method) construct, targetClass)) {
+				result.addAll(tags.getTags(baseMethod, false));
+			}
+			return Collections.unmodifiableSet(result);
+		});
 	}
 }

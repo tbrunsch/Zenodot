@@ -50,6 +50,11 @@ final class OpenType implements JavaType
 	 */
 	boolean					isBeingSolved;
 
+	/**
+	 * How many type variables are being solved including this one, see {@link TypeInference}
+	 */
+	int						solvingDepth;
+
 	OpenType(@Nullable TypeVariable<?> declaration) {
 		this.declaration = declaration;
 	}

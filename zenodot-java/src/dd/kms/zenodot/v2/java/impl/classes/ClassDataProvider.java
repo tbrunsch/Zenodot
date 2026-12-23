@@ -21,6 +21,7 @@ import java.lang.reflect.Modifier;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -96,7 +97,13 @@ public class ClassDataProvider
 	private final List<StaticImport>		singleStaticImports		= new ArrayList<>();
 	private final List<StaticImport>		staticOnDemandImports	= new ArrayList<>();
 
-	public ClassDataProvider(Imports imports, @Nullable Class<?> thisClass) {
+	/**
+	 * Returns the class with a qualified name or {@code null}, see {@link ClassUtils#getClassUnchecked}
+	 */
+	private final Function<String, Class<?>>	classLookup;
+
+	public ClassDataProvider(Imports imports, @Nullable Class<?> thisClass, Function<String, Class<?>> classLookup) {
+		this.classLookup = classLookup;
 		String thisPackage = null;
 		if (thisClass != null) {
 			singleTypeImports.add(new ImportedClass(thisClass, "class of 'this'"));
@@ -237,7 +244,7 @@ public class ClassDataProvider
 		}
 		Map<Class<?>, ImportedClass> onDemandMatches = new LinkedHashMap<>();
 		for (OnDemandImport onDemandImport : onDemandImports) {
-			Class<?> clazz = onDemandImport.findClass(simpleName);
+			Class<?> clazz = findClass(onDemandImport, simpleName);
 			if (clazz != null) {
 				onDemandMatches.putIfAbsent(clazz, new ImportedClass(clazz, onDemandImport.source));
 			}
@@ -271,8 +278,17 @@ public class ClassDataProvider
 	 * Returns the top level class {@code className} in package {@code packageName}, or {@code null}
 	 */
 	@Nullable
-	public static Class<?> getClassInPackage(String packageName, String className) {
-		return ClassUtils.getClassUnchecked(packageName + "." + className);
+	public Class<?> getClassInPackage(String packageName, String className) {
+		return classLookup.apply(packageName + "." + className);
+	}
+
+	@Nullable
+	private Class<?> findClass(OnDemandImport onDemandImport, String simpleName) {
+		if (onDemandImport.packageName != null) {
+			return getClassInPackage(onDemandImport.packageName, simpleName);
+		}
+		Class<?> memberType = getMemberType(onDemandImport.memberTypeContainer, simpleName);
+		return memberType != null && onDemandImport.accepts(memberType) ? memberType : null;
 	}
 
 	/**
@@ -447,15 +463,6 @@ public class ClassDataProvider
 			this.memberTypeContainer = memberTypeContainer;
 			this.staticMemberTypesOnly = staticMemberTypesOnly;
 			this.source = source;
-		}
-
-		@Nullable
-		Class<?> findClass(String simpleName) {
-			if (packageName != null) {
-				return getClassInPackage(packageName, simpleName);
-			}
-			Class<?> memberType = getMemberType(memberTypeContainer, simpleName);
-			return memberType != null && accepts(memberType) ? memberType : null;
 		}
 
 		/**

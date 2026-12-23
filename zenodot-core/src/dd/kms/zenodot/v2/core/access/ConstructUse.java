@@ -11,12 +11,14 @@ public final class ConstructUse
 	private final int			start;
 	private final int			end;
 	private final Object		construct;
+	private final AccessKind	kind;
 	private final Set<String>	tags;
 
-	public ConstructUse(int start, int end, Object construct, Set<String> tags) {
+	public ConstructUse(int start, int end, Object construct, AccessKind kind, Set<String> tags) {
 		this.start = start;
 		this.end = end;
 		this.construct = construct;
+		this.kind = kind;
 		this.tags = tags;
 	}
 
@@ -34,6 +36,10 @@ public final class ConstructUse
 	 */
 	public Object getConstruct() {
 		return construct;
+	}
+
+	public AccessKind getKind() {
+		return kind;
 	}
 
 	/**

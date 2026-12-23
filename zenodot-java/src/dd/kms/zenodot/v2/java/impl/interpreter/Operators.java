@@ -37,6 +37,10 @@ final class Operators
 			ctx.checkIsInstanceOfDeclaredType(node, left);
 			ctx.checkIsInstanceOfDeclaredType(node, right);
 		}
+		if (resultType == String.class && !ctx.isExecuteSideEffects() && !(isPrintable(leftObject) && isPrintable(rightObject))) {
+			// calls toString() of an object of the host, which may do anything
+			return Value.indeterminate(JavaTypes.of(resultType));
+		}
 		Object result;
 		try {
 			result = computeBinary(operator, leftType, rightType, leftObject, rightObject);
@@ -44,19 +48,24 @@ final class Operators
 				// equal constants are the same object (JLS 3.10.5)
 				result = ((String) result).intern();
 			}
-		} catch (RuntimeException e) {
+		} catch (RuntimeException | OutOfMemoryError e) {
+			// a loop can double a string until it is too long
 			return handleException(ctx, node, JavaTypes.of(resultType), e);
 		}
 		return Value.of(result, JavaTypes.of(resultType));
+	}
+
+	private static boolean isPrintable(@Nullable Object object) {
+		return object == null || object instanceof String || Primitives.isWrapperType(object.getClass());
 	}
 
 	private static boolean isEqualityOperator(String operator) {
 		return operator.equals("==") || operator.equals("!=");
 	}
 
-	private static Value handleException(Context ctx, Node node, JavaType resultType, RuntimeException e) {
+	private static Value handleException(Context ctx, Node node, JavaType resultType, Throwable e) {
 		if (ctx.isExecution()) {
-			throw new Signals.ScriptException(node, e);
+			throw Signals.fromJavaCode(node, e);
 		}
 		// analysis: the exception will be thrown when executing
 		return Value.indeterminate(resultType);

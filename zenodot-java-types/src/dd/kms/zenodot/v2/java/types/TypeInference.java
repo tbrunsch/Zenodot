@@ -39,6 +39,12 @@ public final class TypeInference
 	 */
 	private static final int	MAX_NUM_CONDITIONS	= 100;
 
+	/**
+	 * Variables that depend on each other in a cycle can be solved in any order, and there are exponentially many. Real calls
+	 * need far less. Beyond this number, variables are unknown.
+	 */
+	private static final int	MAX_NUM_SOLVED_VARIABLES	= 1000;
+
 	/*
 	 * Opening type variables
 	 */
@@ -375,6 +381,7 @@ public final class TypeInference
 			return solve(openType, false);
 		}
 		openType.isBeingSolved = true;
+		openType.solvingDepth = 0;
 		try {
 			List<JavaType> bounds = new ArrayList<>();
 			for (JavaType upperBound : openType.upperBounds) {
@@ -468,6 +475,23 @@ public final class TypeInference
 	}
 
 	/**
+	 * The solutions found while one type variable is solved. The variables of nested calls depend on each other in several
+	 * ways, so the effort would grow exponentially with the depth without it. No conditions are added meanwhile.
+	 */
+	private static final class Solutions
+	{
+		final Map<OpenType, Optional<JavaType>>	solutions	= new IdentityHashMap<>();
+		int										depth;
+		int										numSolvedVariables;
+		/**
+		 * The lowest {@link OpenType#solvingDepth} of the variables that had no solution because they depend on themselves
+		 */
+		int										lowestCycle	= Integer.MAX_VALUE;
+	}
+
+	private static final ThreadLocal<Solutions>	SOLUTIONS	= new ThreadLocal<>();
+
+	/**
 	 * Returns the type argument that meets the conditions, or {@code null} if it is unknown
 	 */
 	@Nullable
@@ -475,22 +499,57 @@ public final class TypeInference
 		if (openType.solution != null) {
 			return openType.solution;
 		}
+		Solutions solutions = SOLUTIONS.get();
 		if (openType.isBeingSolved) {
+			if (solutions != null) {
+				solutions.lowestCycle = Math.min(solutions.lowestCycle, openType.solvingDepth);
+			}
 			return null;
 		}
-		openType.isBeingSolved = true;
+		if (solutions != null) {
+			Optional<JavaType> knownSolution = solutions.solutions.get(openType);
+			return knownSolution != null ? knownSolution.orElse(null) : solve(openType, fix, solutions);
+		}
+		solutions = new Solutions();
+		SOLUTIONS.set(solutions);
 		try {
-			JavaType solution = findSolution(openType, fix);
-			if (solution == null || !fitsUpperBounds(solution, openType)) {
-				return null;
+			return solve(openType, fix, solutions);
+		} finally {
+			SOLUTIONS.remove();
+		}
+	}
+
+	@Nullable
+	private static JavaType solve(OpenType openType, boolean fix, Solutions solutions) {
+		if (++solutions.numSolvedVariables > MAX_NUM_SOLVED_VARIABLES) {
+			return null;
+		}
+		int depth = ++solutions.depth;
+		int outerLowestCycle = solutions.lowestCycle;
+		solutions.lowestCycle = Integer.MAX_VALUE;
+		openType.isBeingSolved = true;
+		openType.solvingDepth = depth;
+		JavaType solution;
+		try {
+			solution = findSolution(openType, fix);
+			if (solution != null && !fitsUpperBounds(solution, openType)) {
+				solution = null;
 			}
-			if (fix) {
-				openType.solution = solution;
-			}
-			return solution;
 		} finally {
 			openType.isBeingSolved = false;
+			solutions.depth--;
 		}
+		if (solutions.lowestCycle >= depth) {
+			// independent of the variables that are still being solved
+			solutions.solutions.put(openType, Optional.ofNullable(solution));
+			solutions.lowestCycle = outerLowestCycle;
+		} else {
+			solutions.lowestCycle = Math.min(solutions.lowestCycle, outerLowestCycle);
+		}
+		if (fix && solution != null) {
+			openType.solution = solution;
+		}
+		return solution;
 	}
 
 	@Nullable

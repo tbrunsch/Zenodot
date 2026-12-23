@@ -32,6 +32,10 @@ public final class Access
 		return use.getConstruct();
 	}
 
+	public AccessKind getKind() {
+		return use.getKind();
+	}
+
 	/**
 	 * The tags assigned to the construct (including inherited ones), possibly empty
 	 */
@@ -55,6 +59,9 @@ public final class Access
 		return instance;
 	}
 
+	/**
+	 * The arguments of a call, or the value that is written
+	 */
 	public List<Object> getArguments() {
 		return arguments;
 	}

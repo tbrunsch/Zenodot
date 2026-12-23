@@ -703,7 +703,7 @@ public final class JavaGrammar
 		Token openingBrace = parser.expect("{");
 		List<Node> statements = parser.parseStatementsUntil("}");
 		parser.expect("}");
-		return new BlockNode(openingBrace.getStart(), parser.getPosition(), statements);
+		return new BlockNode(openingBrace.getStart(), parser.endOf(openingBrace.getStart()), statements);
 	}
 
 	static Node parseDeclarationOrExpressionStatement(Parser parser) {
@@ -748,7 +748,7 @@ public final class JavaGrammar
 			parser.reportError(expression.getStart(), expression.getEnd(), "Not a statement");
 		}
 		parser.expect(";");
-		return new ExpressionStatementNode(start, Math.max(start, parser.getPosition()), expression);
+		return new ExpressionStatementNode(start, parser.endOf(start), expression);
 	}
 
 	/**

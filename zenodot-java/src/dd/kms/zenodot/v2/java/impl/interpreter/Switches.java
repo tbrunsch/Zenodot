@@ -1,6 +1,7 @@
 package dd.kms.zenodot.v2.java.impl.interpreter;
 
 import com.google.common.primitives.Primitives;
+import dd.kms.zenodot.v2.core.access.AccessKind;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.nodes.ErrorNode;
 import dd.kms.zenodot.v2.core.nodes.Node;
@@ -482,7 +483,7 @@ final class Switches
 			.filter(field -> field.getName().equals(constantName))
 			.findFirst()
 			.orElseThrow(() -> ctx.error(label, "'" + constantName + "' is not a constant of '" + enumName + "'"));
-		ctx.recordConstruct(name, Members.getConstruct(constant));
+		ctx.recordConstruct(name, constant.getWrappedField(), AccessKind.REFERENCE);
 		return constantName;
 	}
 

@@ -9,16 +9,20 @@ import java.util.concurrent.atomic.AtomicLong;
 /**
  * Enforces the {@link ExecutionLimits} of one run, e.g. of a run of the {@link Evaluator} or of the Java
  * interpreter, or of one call of a script lambda after its run. The evaluation calls {@link #step(String, Node)}
- * before every node. Once a limit has been reached, every further step throws again, so a swallowed
- * {@link ExecutionAbortedError} comes back at the next node. Steps may be taken by several threads, e.g. when a
+ * before every node.<br>
+ * <br>
+ * The budget remembers what has stopped the run: a limit, or a failure the evaluation passes to {@link #stop}, e.g. a
+ * denied access. Every further step throws it again, and {@link #throwIfStopped()} does so at the end of the run. So
+ * neither the script nor the code it calls can swallow it. Steps may be taken by several threads, e.g. when a
  * script calls a lambda in a parallel stream.
  */
 public final class ExecutionBudget
 {
 	/**
-	 * Reading the clock costs more than counting a step, so the timeout is only checked every this many steps
+	 * Reading the clock costs more than counting a step, so the timeout is only checked every this many steps and after
+	 * calls (see {@link #checkTimeout})
 	 */
-	private static final int	CLOCK_CHECK_INTERVAL	= 1024;
+	private static final int	CLOCK_CHECK_INTERVAL	= 16;
 
 	public static ExecutionBudget start(ExecutionLimits limits) {
 		return new ExecutionBudget(limits);
@@ -31,7 +35,7 @@ public final class ExecutionBudget
 	private final boolean					counting;
 	private final AtomicLong				steps			= new AtomicLong();
 	@Nullable
-	private volatile AbortReason			abortReason;
+	private volatile Throwable				stopCause;
 	private volatile boolean				finished;
 
 	private ExecutionBudget(ExecutionLimits limits) {
@@ -73,15 +77,53 @@ public final class ExecutionBudget
 	 * thread has been interrupted.
 	 */
 	public void step(String text, Node node) {
-		AbortReason reason = abortReason;
-		if (reason == null) {
-			reason = checkLimits();
-			if (reason == null) {
-				return;
-			}
-			abortReason = reason;
+		throwIfStopped();
+		AbortReason reason = checkLimits();
+		if (reason != null) {
+			throw abort(reason, text, node);
 		}
-		throw new ExecutionAbortedError(reason, text, node.getStart(), describe(reason));
+	}
+
+	/**
+	 * Called after code outside of the script has been called, e.g. a Java method. Such a call takes only one step, but
+	 * can take any time.
+	 */
+	public void checkTimeout(String text, Node node) {
+		throwIfStopped();
+		if (isTimeoutExceeded()) {
+			throw abort(AbortReason.TIMEOUT, text, node);
+		}
+	}
+
+	private ExecutionAbortedError abort(AbortReason reason, String text, Node node) {
+		return stop(new ExecutionAbortedError(reason, text, node.getStart(), describe(reason)));
+	}
+
+	/**
+	 * Stops the run because of {@code cause}, an unchecked exception or error, and returns it. If the run has already been
+	 * stopped, then the first cause remains the one that is thrown again.
+	 */
+	public synchronized <T extends Throwable> T stop(T cause) {
+		if (!(cause instanceof RuntimeException || cause instanceof Error)) {
+			throw new IllegalArgumentException("Checked exceptions cannot be thrown by each step", cause);
+		}
+		if (stopCause == null) {
+			stopCause = cause;
+		}
+		return cause;
+	}
+
+	/**
+	 * Throws what has stopped the run, if anything
+	 */
+	public void throwIfStopped() {
+		Throwable cause = stopCause;
+		if (cause instanceof RuntimeException) {
+			throw (RuntimeException) cause;
+		}
+		if (cause != null) {
+			throw (Error) cause;
+		}
 	}
 
 	@Nullable
@@ -97,10 +139,11 @@ public final class ExecutionBudget
 		if (step > stepLimit) {
 			return AbortReason.STEP_LIMIT;
 		}
-		if (step % CLOCK_CHECK_INTERVAL == 1 && System.nanoTime() - startNanos > timeoutNanos) {
-			return AbortReason.TIMEOUT;
-		}
-		return null;
+		return step % CLOCK_CHECK_INTERVAL == 1 && isTimeoutExceeded() ? AbortReason.TIMEOUT : null;
+	}
+
+	private boolean isTimeoutExceeded() {
+		return timeoutNanos != Long.MAX_VALUE && System.nanoTime() - startNanos > timeoutNanos;
 	}
 
 	private String describe(AbortReason reason) {

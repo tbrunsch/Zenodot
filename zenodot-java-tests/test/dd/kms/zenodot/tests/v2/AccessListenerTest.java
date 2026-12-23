@@ -61,6 +61,24 @@ public class AccessListenerTest
 	}
 
 	@Test
+	public void testAccessKinds() throws Exception {
+		List<String> accesses = new ArrayList<>();
+		ParserSettings settings = createSettings(access -> accesses.add(access.getKind() + " " + access.getConstruct() + " " + access.getArguments()))
+			.minimumFieldAccessModifier(AccessModifier.PACKAGE_PRIVATE)
+			.build();
+		CodeParser parser = Parsers.createCodeParser(settings);
+		String field = "int " + TestClass.class.getName() + ".size";
+		String code = "size = 1; size += 2; size++; return size;";
+		assertEquals(4, parser.evaluate(code, new TestClass()));
+		assertEquals(Arrays.asList("WRITE " + field + " [1]",
+			"READ " + field + " []", "WRITE " + field + " [3]",
+			"READ " + field + " []", "WRITE " + field + " [4]",
+			"READ " + field + " []"), accesses);
+		List<String> uses = parser.getConstructs(code + " count(); String s;", new TestClass()).getUses().stream().map(use -> use.getStart() + " " + use.getKind()).collect(Collectors.toList());
+		assertEquals(Arrays.asList("0 WRITE", "10 READ", "10 WRITE", "21 READ", "21 WRITE", "36 READ", "42 CALL", "51 REFERENCE"), uses);
+	}
+
+	@Test
 	public void testAllowList() throws Exception {
 		Set<Object> allowedConstructs = ImmutableSet.of(TestClass.class.getDeclaredMethod("count"));
 		CodeParser parser = createParser(access -> {
@@ -162,6 +180,7 @@ public class AccessListenerTest
 	static class TestClass
 	{
 		private final List<String>	elements	= new ArrayList<>(Arrays.asList("a", "b", "c"));
+		int							size;
 
 		int count() {
 			return elements.size();

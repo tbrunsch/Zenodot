@@ -1,5 +1,6 @@
 package dd.kms.zenodot.v2.java.impl.interpreter;
 
+import dd.kms.zenodot.v2.core.access.AccessKind;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.parselets.NameNode;
 import dd.kms.zenodot.v2.java.api.completion.CompletionRequest;
@@ -105,7 +106,7 @@ final class ImportDeclarations
 			ctx.run.classDataProvider.addSingleStaticImport(clazz, name, source);
 		}
 		if (memberType != null) {
-			ctx.recordConstruct(memberName, memberType);
+			ctx.recordConstruct(memberName, memberType, AccessKind.REFERENCE);
 			importClass(ctx, memberName, memberType, source);
 		}
 	}
@@ -129,7 +130,7 @@ final class ImportDeclarations
 		for (StaticImport staticImport : staticImports) {
 			GeneralizedField field = Members.findField(ctx, Value.ofType(JavaTypes.of(staticImport.getImportingClass())), name);
 			if (field != null) {
-				importsByField.putIfAbsent(Members.getConstruct(field), staticImport);
+				importsByField.putIfAbsent(field.getWrappedField(), staticImport);
 			}
 		}
 		if (importsByField.isEmpty()) {

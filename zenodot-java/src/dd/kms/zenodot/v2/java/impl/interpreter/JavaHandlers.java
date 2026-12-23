@@ -29,7 +29,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.BiFunction;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -1092,14 +1094,9 @@ final class JavaHandlers
 		if (iterableObject == null) {
 			throw new Signals.ScriptException(node.getIterable(), new NullPointerException("Cannot iterate over null"));
 		}
-		Iterator<?> iterator = iterableClass.isArray() ? arrayIterator(iterableObject) : ((Iterable<?>) iterableObject).iterator();
-		while (iterator.hasNext()) {
-			Object element;
-			try {
-				element = Conversions.convert(iterator.next(), variableClass);
-			} catch (RuntimeException e) {
-				throw new Signals.ScriptException(node, e);
-			}
+		Iterator<?> iterator = callJava(ctx, node, () -> iterableClass.isArray() ? arrayIterator(iterableObject) : Objects.requireNonNull(((Iterable<?>) iterableObject).iterator(), "The iterator is null"));
+		while (callJava(ctx, node, iterator::hasNext)) {
+			Object element = callJava(ctx, node, () -> Conversions.convert(iterator.next(), variableClass));
 			Context iterationCtx = ctx.withNewScope();
 			iterationCtx.declareVariable(node.getName(), name, Value.of(element, variableType), node.isFinal());
 			if (!executeIteration(iterationCtx, node.getBody())) {
@@ -1201,6 +1198,19 @@ final class JavaHandlers
 			throw new Signals.ScriptException(node, thrown == null ? new NullPointerException("Cannot throw null") : (Throwable) thrown);
 		}
 		return Value.VOID;
+	}
+
+	/**
+	 * Calls an iterator, whose code can throw anything and take any time
+	 */
+	private static <T> T callJava(Context ctx, Node node, Supplier<T> call) {
+		try {
+			return call.get();
+		} catch (Throwable t) {
+			throw Signals.fromJavaCode(node, t);
+		} finally {
+			ctx.budget.checkTimeout(ctx.run.text, node);
+		}
 	}
 
 	private static Value tryStatement(TryNode node, Context ctx) {
