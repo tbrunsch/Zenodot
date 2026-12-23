@@ -380,6 +380,9 @@ Decided on 2026-12-22.
   [Accesses and tags](#accesses-and-tags)).
 - A compiled expression or code block is the syntax tree plus its resolution caches. The analysis of an evaluated text
   shares its resolution cache with the execution that follows, like a compiled text (decided on 2026-12-22).
+- `evaluate(thisValue, variables)` of a compiled text takes other variables than those of the parser, so several threads
+  can evaluate it with values of their own (decided on 2026-12-23). Their names, types and `final` flags must be those used
+  for compiling, because the text has been analysed with them.
 
 ### Type model
 
@@ -561,14 +564,16 @@ Decided on 2026-12-22. An agent script must not be able to block the host, e.g. 
   (package `core.eval`). The minimal `Evaluator` for DSLs uses them too: each `evaluate` call is an `EvaluationRun`
   with its own budget, and `EvaluationRun.evaluate` takes a step before each node.
 - **Scope**: every run gets the full limits: analysis, execution and completion runs, because the completion of
-  expressions under dynamic typing executes them. `evaluate` and `execute` run an analysis before the execution (except for
-  expressions under dynamic typing), so in theory they can take twice the timeout; in practice the analysis evaluates each
+  expressions under dynamic typing executes them. `evaluate` runs an analysis before the execution (except for
+  expressions under dynamic typing), so in theory it can take twice the timeout; in practice the analysis evaluates each
   node about once and takes little time. A common budget for both runs was implemented first and dropped: it needed a budget for the
   whole call, which the interpreter does not model. A script lambda called after the run that created it gets its
   own budget per call; while the run is active, it counts against the run.
 - **Report**: `ExecutionAbortedException` (subclass of `EvaluationException`) with the reason `TIMEOUT`, `STEP_LIMIT`
   or `INTERRUPTED` and the position of the node about to be evaluated. A lambda called after its run throws the
-  unchecked `ExecutionAbortedError` instead, because its functional method cannot throw a checked exception.
+  unchecked `ExecutionAbortedError` instead, because its functional method cannot throw a checked exception. This also
+  applies to method references. If such a call fails otherwise, e.g. because a listener blocks an access, it throws the
+  unchecked `LambdaExecutionException` with the `ParseException` as cause. Exceptions of the script are not wrapped.
 - **Not catchable**: the abort is an `Error`, so a script's `catch` and ordinary `catch (Exception e)` in Java code
   between the interpreter and the host do not catch it. Once a limit is reached, every further step aborts again.
 - **Not covered**: a Java method that blocks or runs long. Zenodot checks only between steps; interrupting the thread
@@ -605,6 +610,9 @@ for `this`. Methods for a text whose `this` is only known by its class end with 
 overloads, they would be chosen by mistake if the value is a `Class` or `null` (decided on 2026-12-23). The API may be
 changed wherever this makes it better; compatibility with the old API is not required.
 
+A call of a void method is a valid expression, e.g. `device.setValue(3)` (decided on 2026-12-23). `evaluate` returns `null`,
+and the result type of the compiled text is `void.class`. A part of an expression still needs a value.
+
 A text that is nested too deeply is a `SyntaxException` if parsing or analysis fails, and an `EvaluationException` if
 only the execution does. A failed array creation, including an `OutOfMemoryError`, is an exception of the script.
 
@@ -622,8 +630,10 @@ Exceptions (decided on 2026-12-22): the API throws one of three checked exceptio
 - All errors (decided on 2026-12-22): `ParseException.getErrors()` lists all errors of the run that threw, so that an
   agent can fix them in one round. The entries are the core's `Diagnostic` (kind `SYNTAX`, `SEMANTIC` or
   `EVALUATION`, range, message, cause), sorted in the reporting order, so the first entry is the reported error. Code
-  completion lists only the errors before the caret. The message of the exception stays unchanged; the host formats
-  the list. There is no separate method to check a text: `compile` throws with the full list.
+  completion lists only the errors before the caret. The message of the exception only describes the reported error; the
+  host formats the list. If the text has several lines, the message also contains line and column.
+  `ParseException.getTextPosition()` returns them, and `TextPosition.of(text, position)` for the other errors.
+  There is no separate method to check a text: `compile` throws with the full list.
 - Only an analysis finds several errors: it records the first error of each statement and continues with the next.
   An execution stops at its first error, so the list has one entry if the execution fails after a successful analysis
   or if no analysis runs (expressions without syntax errors under dynamic typing).

@@ -501,5 +501,9 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   before, a second parselet for a token could be put in front of the first one instead of replacing it
   (`DecliningParseletTest`). An operator consisting of letters at the end of a text, e.g. a postfix `percent`, was always
   reported as incomplete.
+- Review of the whole implementation, step 5: API (2026-12-23). A method reference called after its run had no budget of its
+  own, so each lambda it called got the full limits again. A blocked access in such a call reached the host as the internal
+  `NodeException`. The settings builder accepted `java.util.*` as package, primitive types as imports, class names as
+  constructs, and a negative timeout until `build()` (`ApiTest`).
 - Test counts of the last full run: `zenodot-core` 24, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
   22,958 (4 skipped as in the old suite), `custom-hierarchy-v2-tests` 67, `directory-completions-v2-tests` 196.

@@ -43,6 +43,11 @@ first part of the documentation below.
 |---|---|---|
 | Memory limit | Security | Nothing limits the memory a script allocates, e.g. by a growing list. An `OutOfMemoryError` of an array creation is an exception of the script, but other threads of the host may run out of memory at the same time. |
 | Cache the method lookup | Extras | About half of the time of a method call is spent in `Members.getMethods` (sampled on 2026-12-23, see Findings). |
+| Typed results | Extras | `evaluate` returns `Object`. A variant with an expected type, e.g. `evaluate(text, thisValue, Double.class)`, could convert the result and report a wrong type as error. |
+| Lambda parser with type arguments | Extras | `createLambdaParser` takes the parameter types as classes. With a `JavaType` such as `Function<Channel, Double>`, the parameters and the result would have type arguments. |
+| Sorted completions | Extras | `getCompletions` returns the completions unsorted; the host sorts them with `Parsers.COMPLETION_COMPARATOR`. |
+| Loops in extension statements | Extras | `EvaluationContext` offers no targets for `break` and `continue`, no resolution of type nodes and no conversion for assignments, so an extension cannot add a statement like `repeat (3) { … }` with the behaviour of Java's loops. |
+| Helper classes in public packages | Docs | Some public packages contain classes that only the implementation uses. Move them. |
 | Two classes `EvaluationException` | Docs | `zenodot-core` has an unchecked one for DSLs, `zenodot-java` a checked one. Both layers also have their own code for calling the access listeners. Decide with the introduction to the core. |
 | Watchdog for blocking calls | Security | The execution limits are only checked between steps, so the timeout does not stop a Java method that blocks or runs long. A watchdog thread could interrupt the thread at the deadline. Only if a host needs it; until then the host interrupts the thread itself. |
 | `synchronized` | Java 8 | Small: run the body in a Java `synchronized` block. |

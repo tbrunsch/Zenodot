@@ -105,7 +105,8 @@ the label of a `case` with `NO_LAMBDA`, so that in `case 1 + B -> 10;` the `->` 
   `ParseException` (see Concept, "Public API"). Node handlers raise semantic errors as `NodeException`; the
   interpreter converts them. `Context.evaluateExtensionNode` turns other runtime exceptions in handlers of extensions into
   exceptions of the script. A `NodeException` raised in a lambda or method reference that Java code calls (e.g. a
-  blocked access inside `forEach`) is passed through unwrapped, so the script cannot catch it.
+  blocked access inside `forEach`) is passed through unwrapped, so the script cannot catch it. If the run has ended,
+  `Lambdas.invoke` converts it into a `LambdaExecutionException`.
 
 ## Resolution and evaluation (`zenodot-java`)
 
