@@ -58,14 +58,14 @@ first part of the documentation below.
 | Local and anonymous classes | Script | Needs types declared in the script (type model) and, for classes that are not interfaces, bytecode generation. |
 | Full compilation units (class declarations) | Script | Same as above. |
 | Generic methods in scripts | Java 8 | `<T> T first(List<T> list)` is an error that says to use concrete types or `Object`. Type parameters could be erased to their bounds, but `TypeInference` needs a `java.lang.reflect.Executable`, so the result would be an `Object`. |
-| Constant variables | Java 8 | `final int x = 5; byte b = x;` is rejected; Java accepts it because `x` is a constant variable (JLS 4.12.4). Narrowing currently considers only literals and operators on them. |
+| Constant variables and conditionals | Java 8 | `final int x = 5; byte b = x;` and `byte b = true ? 1 : 2;` are rejected; Java accepts it because `x` is a constant variable (JLS 4.12.4). Narrowing currently considers only literals and operators on them. |
+| Overload resolution with type arguments | Java 8 | Overloads are selected by classes (`OverloadResolver`, `MatchRatings`), while type arguments are inferred with `JavaType`. Cases such as `submit(() -> 5)` need additional rules (`Members.preferBy…`). One resolution based on `JavaType` would replace them. |
 | Default methods of lambdas | Java 8 | A lambda implements only the functional method (plus `toString`, `hashCode`, `equals`). |
 | Extension methods | Extras | The host registers static methods, e.g. `ChannelUtils.mean(Channel)`, so that `channel.mean()` works. Lets a host offer a small, curated API. Fits `GeneralizedExecutable`; what is left to do is in Findings, [Implementation](Findings.md#implementation-2026-12), "Generalized executables". To decide: lookup rules (does a method of the class hide it?) and which parameter index string literal completions use. |
 | `??`, string interpolation, named arguments | Extras | Optional modules. |
 | Variables of an unknown type | Agents | `Foo s = …;` with an unknown `Foo` declares no variable, so every later use of `s` adds a follow-up error to `ParseException.getErrors()`. Avoiding them needs an "unknown" type that suppresses errors in all expressions using it. A failed initializer of a known type is already handled; one of a `var` declaration declares no variable. |
 | `var` in compiled expressions under dynamic typing | Java > 8 | Only for statements inside an expression: `ExpressionParser.compile("switch (1) { default -> { var x = source.m(); yield x; } }", …)` fails if `m` exists only in the runtime class of `source`; `Object x = source.m();` works, and so does `evaluate`, which skips the analysis (verified on 2026-12-23). The lenient analysis of `compile` cannot type the initializer and declares no variable. It could declare `x` with a type that is resolved at runtime. |
 | Suggestions in errors | Agents | Expected tokens and "did you mean …"; could reuse the completion providers. Also the declared type and a missing cast: `o.length()` for an `Object o` only gives "Unknown method 'length'". |
-| Completion without side effects | Security | Under dynamic typing, the completion of an expression executes the text up to the caret. Code is not affected, because it has static typing. |
 | `instanceof` completion after a name in code | Java 8 | In code, `names inst` is parsed as the declaration `names inst;`, so `instanceof` is not suggested. In expressions it is. |
 
 ## Skipped
@@ -80,6 +80,7 @@ Not planned for now; listed so that the reason is not rediscovered.
 | Unicode escapes outside literals | Translating them shifts the positions used by completion and errors. Inside literals they are supported. |
 | Definite assignment and checked exceptions | Compile-time checks that only reject invalid scripts (see Concept, compliance goal). |
 | Records and sealed types | Need class declarations and runtime classes of Java 16 or later. |
+| Completion without side effects under dynamic typing | Dynamic typing executes the text up to the caret by definition. Mixed typing, the default, completes with the runtime types of fields and executes no calls. |
 | Language level setting | Features of newer Java versions are always on (see Concept). |
 
 ## Not decided yet

@@ -491,5 +491,9 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     `toString()` of host objects.
   - The configurations were kept in a static `WeakHashMap` whose values referred to their keys, so they were never freed.
   - `Objects.isNull(null)` with four imported packages took 42 µs, now 10 µs; with a class import 9 µs before and after.
+- Review of the whole implementation, step 3: mixed typing (2026-12-23). In 66 expressions, mixed typing never gave a better
+  result than static typing for the evaluation, but it completes members of the runtime class. It needs two branches in
+  `Policy`. Two errors were fixed: no completions after a field that is `null`, and `numbers[5]` for a shorter array
+  was a `SemanticException` (`KnownValuesTest`).
 - Test counts of the last full run: `zenodot-core` 24, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
   22,958 (4 skipped as in the old suite), `custom-hierarchy-v2-tests` 67, `directory-completions-v2-tests` 196.

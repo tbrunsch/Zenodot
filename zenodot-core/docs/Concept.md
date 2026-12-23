@@ -359,6 +359,10 @@ Decided on 2026-12-22.
     are only known at runtime.
   - With a runtime type, another overload than in Java can be selected: `String.valueOf((Object) chars)`. Mixed typing also
     rejected valid code, e.g. an `x[5]` on a too short array inside a `try`.
+- Mixed typing stays the default for expressions (decided on 2026-12-23): it completes with the runtime types of fields
+  without executing calls, and needs little code. The current values must not matter for the text: completion after a field
+  that is `null` uses the declared type, and an exception the values cause, e.g. for an invalid index, is an
+  `EvaluationException`, although the analysis finds it.
 - What is lost: members of the runtime class need a cast, `((String) o).length()` for an `Object o`.
 - "Code" is the text of a `CodeParser`. Statements inside an expression, i.e. in the blocks of lambdas and switch
   expressions, have the mode of the expression. Otherwise, the typing would change in the middle of a text.
@@ -608,7 +612,7 @@ Exceptions (decided on 2026-12-22): the API throws one of three checked exceptio
 |---|---|---|
 | `SyntaxException` | The text does not follow the grammar. | `a.b(`, `xy[` |
 | `SemanticException` | The text is well-formed, but means nothing valid. | unknown method, type mismatch, ambiguous call, `break` outside of a loop |
-| `EvaluationException` | Execution failed; side effects may have happened. The cause is the thrown exception. | exception thrown by the script or by called code, access blocked by an access listener |
+| `EvaluationException` | Execution failed; side effects may have happened. The cause is the thrown exception. | exception thrown by the script or by called code, access blocked by an access listener; under mixed typing also exceptions the current values will cause, before anything is executed |
 | `ExecutionAbortedException` (subclass of `EvaluationException`) | Execution has been aborted, see [Execution limits](#execution-limits). | timeout, step limit, interrupted thread |
 
 - The reported error is still the one that starts furthest left; the class tells its kind.
