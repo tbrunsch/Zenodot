@@ -74,6 +74,15 @@ public final class Grammar
 		return state.symbols.get(text);
 	}
 
+	/**
+	 * Returns the token type of a contextual keyword (see {@link GrammarBuilder#contextualKeyword(String)}), or
+	 * {@code null} if {@code text} is none
+	 */
+	@Nullable
+	public TokenType findContextualKeyword(String text) {
+		return state.contextualKeywords.contains(text) ? state.symbols.get(text) : null;
+	}
+
 	public Map<String, TokenType> getSymbols() {
 		return state.symbols;
 	}

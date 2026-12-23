@@ -1,23 +1,27 @@
 package dd.kms.zenodot.v2.core.grammar;
 
 import dd.kms.zenodot.v2.core.common.Nullable;
+import dd.kms.zenodot.v2.core.nodes.Node;
+import dd.kms.zenodot.v2.core.parser.Parser;
 import dd.kms.zenodot.v2.core.tokens.TokenRule;
 import dd.kms.zenodot.v2.core.tokens.TokenRules;
 import dd.kms.zenodot.v2.core.tokens.TokenType;
 
 import java.util.*;
 import java.util.function.IntPredicate;
+import java.util.function.Supplier;
 
 /**
- * Builder for {@link Grammar}. Registering a parselet for a token that already has one replaces it. An
- * extension that wants to keep the old behavior for some cases can get the old parselet first (e.g.
- * {@link #getPrefixParselet(TokenType)}) and delegate to it.
+ * Builder for {@link Grammar}. A parselet registered for a token that already has one comes first. If it returns
+ * {@code null}, the old one is asked, so an extension can add cases to existing syntax. For infix parselets, this requires the
+ * same binding power; otherwise, the new parselet replaces the old one.
  */
 public final class GrammarBuilder
 {
 	final List<TokenRule>						triviaRules;
 	final List<TokenRule>						tokenRules;
 	final Map<String, TokenType>				symbols;
+	final Set<String>							contextualKeywords;
 	final Map<TokenType, PrefixParselet>		prefixParselets;
 	final Map<TokenType, InfixEntry>			infixEntries;
 	final Map<TokenType, StatementParselet>		statementParselets;
@@ -29,6 +33,7 @@ public final class GrammarBuilder
 		triviaRules = new ArrayList<>();
 		tokenRules = new ArrayList<>();
 		symbols = new LinkedHashMap<>();
+		contextualKeywords = new HashSet<>();
 		prefixParselets = new HashMap<>();
 		infixEntries = new HashMap<>();
 		statementParselets = new HashMap<>();
@@ -39,6 +44,7 @@ public final class GrammarBuilder
 		triviaRules = new ArrayList<>(that.triviaRules);
 		tokenRules = new ArrayList<>(that.tokenRules);
 		symbols = new LinkedHashMap<>(that.symbols);
+		contextualKeywords = new HashSet<>(that.contextualKeywords);
 		prefixParselets = new HashMap<>(that.prefixParselets);
 		infixEntries = new HashMap<>(that.infixEntries);
 		statementParselets = new HashMap<>(that.statementParselets);
@@ -65,7 +71,7 @@ public final class GrammarBuilder
 
 	/**
 	 * Returns the token type for the fixed text {@code text} (an operator, a keyword, a bracket, ...),
-	 * registering a token rule for it if necessary.
+	 * registering a token rule for it if necessary. A contextual keyword becomes a reserved one.
 	 */
 	public TokenType symbol(String text) {
 		return symbol(text, null);
@@ -77,7 +83,8 @@ public final class GrammarBuilder
 	 */
 	public TokenType symbol(String text, @Nullable IntPredicate forbiddenNextCharacter) {
 		TokenType type = symbols.get(text);
-		if (type != null && forbiddenNextCharacter == null) {
+		boolean isContextualKeyword = contextualKeywords.remove(text);
+		if (type != null && forbiddenNextCharacter == null && !isContextualKeyword) {
 			return type;
 		}
 		if (type == null) {
@@ -91,13 +98,29 @@ public final class GrammarBuilder
 		return type;
 	}
 
+	/**
+	 * Returns the token type for a word that is only a keyword where a parselet registered for it accepts the text. It
+	 * remains a name everywhere else: with the statement {@code unit "km";}, {@code int unit = 1;} is still valid if the
+	 * parselet returns {@code null} unless a string follows. The parselet gets the token with its normal type, usually an
+	 * identifier. If {@code keyword} has already been registered as symbol, then it remains a reserved keyword.
+	 */
+	public TokenType contextualKeyword(String keyword) {
+		return symbols.computeIfAbsent(keyword, k -> {
+			contextualKeywords.add(k);
+			return new TokenType(k);
+		});
+	}
+
 	public GrammarBuilder prefix(String symbol, PrefixParselet parselet) {
 		return prefix(symbol(symbol), parselet);
 	}
 
 	public GrammarBuilder prefix(TokenType tokenType, PrefixParselet parselet) {
 		registerSymbolsOf(parselet);
-		prefixParselets.put(tokenType, parselet);
+		PrefixParselet oldParselet = prefixParselets.get(tokenType);
+		prefixParselets.put(tokenType, oldParselet == null ? parselet : (parser, token) -> firstOf(parser,
+			() -> parselet.parse(parser, token),
+			() -> oldParselet.parse(parser, token)));
 		return this;
 	}
 
@@ -107,7 +130,11 @@ public final class GrammarBuilder
 
 	public GrammarBuilder infix(TokenType tokenType, int bindingPower, InfixParselet parselet) {
 		registerSymbolsOf(parselet);
-		infixEntries.put(tokenType, new InfixEntry(bindingPower, parselet));
+		InfixEntry oldEntry = infixEntries.get(tokenType);
+		boolean replace = oldEntry == null || oldEntry.getBindingPower() != bindingPower;
+		infixEntries.put(tokenType, new InfixEntry(bindingPower, replace ? parselet : (parser, left, token, power) -> firstOf(parser,
+			() -> parselet.parse(parser, left, token, power),
+			() -> oldEntry.getParselet().parse(parser, left, token, power))));
 		return this;
 	}
 
@@ -117,7 +144,10 @@ public final class GrammarBuilder
 
 	public GrammarBuilder statement(TokenType tokenType, StatementParselet parselet) {
 		registerSymbolsOf(parselet);
-		statementParselets.put(tokenType, parselet);
+		StatementParselet oldParselet = statementParselets.get(tokenType);
+		statementParselets.put(tokenType, oldParselet == null ? parselet : parser -> firstOf(parser,
+			() -> parselet.parse(parser),
+			() -> oldParselet.parse(parser)));
 		headerStatementTypes.remove(tokenType);
 		return this;
 	}
@@ -144,6 +174,20 @@ public final class GrammarBuilder
 		registerSymbolsOf(parselet);
 		defaultStatementParselet = parselet;
 		return this;
+	}
+
+	/**
+	 * Returns the result of {@code newParselet} or, if that is {@code null}, of {@code oldParselet}
+	 */
+	@Nullable
+	private static Node firstOf(Parser parser, Supplier<Node> newParselet, Supplier<Node> oldParselet) {
+		Parser.Mark mark = parser.mark();
+		Node node = newParselet.get();
+		if (node != null) {
+			return node;
+		}
+		parser.reset(mark);
+		return oldParselet.get();
 	}
 
 	private void registerSymbolsOf(Object parselet) {

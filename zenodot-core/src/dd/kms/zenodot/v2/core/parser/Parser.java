@@ -32,6 +32,8 @@ public final class Parser
 		Parser parser = new Parser(grammar, text);
 		// an expression has no header, also not inside the block body of a lambda
 		parser.headerEnded = true;
+		// neither are its statements at the top level of a text
+		parser.statementDepth = 1;
 		Node root = parser.parseExpression();
 		parser.expectEndOfText();
 		return new ParseResult(text, root, parser.getErrors());
@@ -270,34 +272,78 @@ public final class Parser
 	 * still holds.
 	 */
 	public Node parseExpression(int minBindingPower) {
-		Token token = peek();
-		PrefixParselet prefixParselet = grammar.getPrefixParselet(token.getType());
-		Node left;
-		if (prefixParselet == null) {
-			left = missingExpression(token);
-		} else {
-			next();
-			left = prefixParselet.parse(this, token);
-		}
+		Node left = parsePrefix();
 		while (true) {
 			Token operatorToken = peek();
 			Node incompleteOperator = parseIncompleteOperator(left, operatorToken, minBindingPower);
 			if (incompleteOperator != null) {
 				return incompleteOperator;
 			}
-			InfixEntry infixEntry = grammar.getInfixEntry(operatorToken.getType());
-			if (infixEntry == null || infixEntry.getBindingPower() <= minBindingPower) {
+			Node node = parseInfix(left, operatorToken, minBindingPower);
+			if (node == null) {
 				return left;
 			}
-			next();
-			left = infixEntry.getParselet().parse(this, left, operatorToken, infixEntry.getBindingPower());
+			left = node;
 		}
+	}
+
+	private Node parsePrefix() {
+		Token token = peek();
+		TokenType keyword = grammar.findContextualKeyword(token.getText());
+		Node node = keyword == null ? null : parsePrefix(token, keyword);
+		if (node == null) {
+			node = parsePrefix(token, token.getType());
+		}
+		return node != null ? node : missingExpression(token);
+	}
+
+	@Nullable
+	private Node parsePrefix(Token token, TokenType type) {
+		PrefixParselet parselet = grammar.getPrefixParselet(type);
+		if (parselet == null) {
+			return null;
+		}
+		Mark mark = mark();
+		next();
+		return resetIfNull(parselet.parse(this, token), mark);
+	}
+
+	/**
+	 * Returns {@code null} if the expression ends before {@code token}
+	 */
+	@Nullable
+	private Node parseInfix(Node left, Token token, int minBindingPower) {
+		TokenType keyword = grammar.findContextualKeyword(token.getText());
+		Node node = keyword == null ? null : parseInfix(left, token, keyword, minBindingPower);
+		return node != null ? node : parseInfix(left, token, token.getType(), minBindingPower);
+	}
+
+	@Nullable
+	private Node parseInfix(Node left, Token token, TokenType type, int minBindingPower) {
+		InfixEntry entry = grammar.getInfixEntry(type);
+		if (entry == null || entry.getBindingPower() <= minBindingPower) {
+			return null;
+		}
+		Mark mark = mark();
+		next();
+		return resetIfNull(entry.getParselet().parse(this, left, token, entry.getBindingPower()), mark);
+	}
+
+	/**
+	 * A parselet returns {@code null} if the text is not what it is meant for
+	 */
+	@Nullable
+	private Node resetIfNull(@Nullable Node node, Mark mark) {
+		if (node == null) {
+			reset(mark);
+		}
+		return node;
 	}
 
 	/**
 	 * A word directly at the end of the text after an operand may be an infix operator consisting of letters
 	 * (e.g. {@code instanceof}) that is still being typed, even if it is already complete. Returns an
-	 * {@link IncompleteOperatorNode} in that case, otherwise {@code null}.
+	 * {@link IncompleteOperatorNode} in that case, otherwise {@code null}. A complete postfix operator is not incomplete.
 	 */
 	private Node parseIncompleteOperator(Node left, Token token, int minBindingPower) {
 		String word = token.getText();
@@ -312,12 +358,19 @@ public final class Parser
 				candidates.add(operator);
 			}
 		}
-		if (candidates.isEmpty()) {
+		if (candidates.isEmpty() || candidates.contains(word) && isPostfixOperator(left, token, minBindingPower)) {
 			return null;
 		}
 		next();
 		reportError(token.getStart(), token.getEnd(), "Incomplete operator '" + word + "'", true);
 		return new IncompleteOperatorNode(left.getStart(), token.getEnd(), left, word, candidates);
+	}
+
+	private boolean isPostfixOperator(Node left, Token token, int minBindingPower) {
+		Mark mark = mark();
+		boolean isPostfixOperator = parseInfix(left, token, minBindingPower) != null && errors.size() == mark.numberOfErrors;
+		reset(mark);
+		return isPostfixOperator;
 	}
 
 	private Node missingExpression(Token token) {
@@ -334,13 +387,6 @@ public final class Parser
 	 */
 	public Node parseStatement() {
 		Token token = peek();
-		StatementParselet parselet = grammar.getStatementParselet(token.getType());
-		if (parselet == null) {
-			parselet = grammar.getDefaultStatementParselet();
-		}
-		if (parselet == null) {
-			throw new IllegalStateException("The grammar does not define how to parse statements");
-		}
 		if (!grammar.isHeaderStatement(token.getType())) {
 			headerEnded = true;
 		}
@@ -349,11 +395,31 @@ public final class Parser
 		ParseRestriction enclosingRestriction = restriction;
 		restriction = null;
 		try {
-			return parselet.parse(this);
+			TokenType keyword = grammar.findContextualKeyword(token.getText());
+			Node node = keyword == null ? null : parseStatement(grammar.getStatementParselet(keyword));
+			if (node == null) {
+				node = parseStatement(grammar.getStatementParselet(token.getType()));
+			}
+			if (node == null) {
+				node = parseStatement(grammar.getDefaultStatementParselet());
+			}
+			if (node == null) {
+				throw new IllegalStateException("The grammar does not define how to parse the statement at " + token);
+			}
+			return node;
 		} finally {
 			statementDepth--;
 			restriction = enclosingRestriction;
 		}
+	}
+
+	@Nullable
+	private Node parseStatement(@Nullable StatementParselet parselet) {
+		if (parselet == null) {
+			return null;
+		}
+		Mark mark = mark();
+		return resetIfNull(parselet.parse(this), mark);
 	}
 
 	/**
@@ -513,13 +579,14 @@ public final class Parser
 	 * Backtracking
 	 */
 	public Mark mark() {
-		return new Mark(position, errors.size());
+		return new Mark(position, errors.size(), headerEnded);
 	}
 
 	public void reset(Mark mark) {
 		while (errors.size() > mark.numberOfErrors) {
 			errorSet.remove(errors.remove(errors.size() - 1));
 		}
+		headerEnded = mark.headerEnded;
 		setPosition(mark.position);
 	}
 
@@ -527,9 +594,6 @@ public final class Parser
 		cachedPosition = -1;
 	}
 
-	/**
-	 * A parser state to return to with {@link #reset(Mark)}
-	 */
 	private static final class Expectation
 	{
 		final Token		foundToken;
@@ -541,12 +605,17 @@ public final class Parser
 		}
 	}
 
+	/**
+	 * A parser state to return to with {@link #reset(Mark)}
+	 */
 	public static final class Mark
 	{
-		private final int	position;
-		private final int	numberOfErrors;
+		private final int		position;
+		private final int		numberOfErrors;
+		private final boolean	headerEnded;
 
-		private Mark(int position, int numberOfErrors) {
+		private Mark(int position, int numberOfErrors, boolean headerEnded) {
+			this.headerEnded = headerEnded;
 			this.position = position;
 			this.numberOfErrors = numberOfErrors;
 		}

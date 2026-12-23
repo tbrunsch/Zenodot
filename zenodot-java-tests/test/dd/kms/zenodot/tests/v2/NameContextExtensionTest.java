@@ -1,11 +1,13 @@
 package dd.kms.zenodot.tests.v2;
 
+import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.grammar.GrammarBuilder;
 import dd.kms.zenodot.v2.core.nodes.AbstractNode;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.parselets.NameNode;
 import dd.kms.zenodot.v2.core.parser.Parser;
 import dd.kms.zenodot.v2.core.tokens.Token;
+import dd.kms.zenodot.v2.core.tokens.TokenType;
 import dd.kms.zenodot.v2.java.api.CodeParser;
 import dd.kms.zenodot.v2.java.api.ParseException;
 import dd.kms.zenodot.v2.java.api.Parsers;
@@ -41,7 +43,7 @@ public class NameContextExtensionTest
 	private static final List<String>					UNITS	= Arrays.asList("meter", "second");
 
 	/**
-	 * {@code unit name;}
+	 * {@code unit name;}, where {@code unit} is only a keyword at the start of this statement
 	 */
 	static final class UnitNode extends AbstractNode
 	{
@@ -66,14 +68,19 @@ public class NameContextExtensionTest
 	{
 		@Override
 		public void configure(GrammarBuilder grammar, ResolverBuilder resolver) {
-			grammar.statement("unit", UnitExtension::parse);
+			grammar.statement(grammar.contextualKeyword("unit"), UnitExtension::parse);
 			resolver.handler(UnitNode.class, UnitExtension::evaluate);
 			resolver.completionProvider(NameNode.class, UnitExtension::complete);
 		}
 
+		@Nullable
 		private static Node parse(Parser parser) {
 			Token unitToken = parser.next();
 			Token nameToken = parser.peek();
+			if (!nameToken.is(JavaTokens.IDENTIFIER) && !nameToken.is(TokenType.END_OF_TEXT)) {
+				// e.g. "unit = 5;"
+				return null;
+			}
 			NameNode name;
 			if (nameToken.is(JavaTokens.IDENTIFIER)) {
 				parser.next();
@@ -119,6 +126,13 @@ public class NameContextExtensionTest
 	@Test
 	public void testJavaNamesAreCompletedAsBefore() throws ParseException {
 		assertEquals("length()", getCompletions("unit meter; \"abc\".len").get(0));
+	}
+
+	@Test
+	public void testKeywordRemainsName() throws ParseException {
+		CodeParser parser = Parsers.createCodeParser(ParserSettingsBuilder.create().extension(new UnitExtension()).build());
+		assertEquals(7, parser.evaluate("unit meter; int unit = 1; unit = unit + 2; unit++; unit second; Function<Integer, Integer> f = unit2 -> unit2 + 3; return f.apply(unit);".replace("Function", "java.util.function.Function")));
+		assertEquals(3, parser.evaluate("int unit(int i) { return i; } unit(2); return unit(3);"));
 	}
 
 	private static List<String> getCompletions(String code) throws ParseException {
