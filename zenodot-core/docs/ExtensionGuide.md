@@ -183,7 +183,8 @@ private static Node parse(Parser parser, Node left, Token operator, int bindingP
   a keyword.
 - Binding powers decide precedence. `JavaGrammar` defines them, from `ASSIGNMENT` (10) to `MEMBER_ACCESS` (150). An
   infix parselet parses its right operand with `parser.parseExpression(bindingPower)` for left associativity and
-  `bindingPower - 1` for right associativity; `OperatorParselets.binary()` and `binaryRightAssociative()` do that.
+  `bindingPower - 1` for right associativity; `OperatorParselets.binary()` and `binaryRightAssociative()` do that. The levels
+  are 10 apart, so an extension can add a level in between, e.g. `JavaGrammar.ADDITIVE + 5`.
 - A prefix parselet (`grammar.prefix(...)`) starts an expression, a statement parselet (`grammar.statement(...)`) a
   statement. A token can have a prefix and an infix parselet at the same time (`-` in Java). A header statement
   (`grammar.headerStatement(...)`, e.g. Java's `import`) is only valid at the start of a text; its parselet checks
@@ -236,16 +237,18 @@ private static Value evaluate(SafeNavigationNode node, EvaluationContext ctx) {
 	// the result may be null, so primitive results are boxed
 	JavaType type = member.getDeclaredType();
 	JavaType resultType = type.isPrimitive() ? JavaTypes.of(Primitives.wrap(type.toClass())) : type;
-	return ctx.createValue(targetIsNull ? null : member.getObject(), resultType);
+	return targetIsNull ? ctx.createValue(null, resultType) : member.withoutSetter().withDeclaredType(resultType);
 }
 ```
 
 The same handler runs in every run: analysis, execution and completion. The context tells it what to compute:
 
 - Evaluate children with `ctx.evaluate(...)` or `ctx.evaluateObject(...)` (which rejects types, packages and void).
-- `ctx.isEvaluateValues()`: whether values are computed. If not, or if a child value is `Value.INDETERMINATE`, return
+- `ctx.isEvaluateValues()`: whether values are computed. If not, or if a child value is not known (`isIndeterminate()`), return
   `Value.indeterminate(type)` or use `ctx.createValue(...)`, which does that for you. The declared type must always
   be right: completion and overload resolution depend on it.
+- `value.getObject()` throws an `IllegalStateException` if the value is not known, so a forgotten check shows up at once. To
+  pass a value on without looking at it, use `value.withDeclaredType(type)` or `value.getObjectOrIndeterminate()`.
 - `ctx.isExecuteSideEffects()`: only then may the handler call methods, assign or change state.
 - `ctx.typesOnly()` gives a context that computes no values, for parts that may not run (the member of a null target
   above, the branch of a condition that is not taken).
@@ -256,6 +259,15 @@ The same handler runs in every run: analysis, execution and completion. The cont
   must not fail; its exception then reaches the caller of the API.
 - `ctx.accessMember(...)` does what `.` does in Java for an already evaluated target, including completion of the
   name. Other helpers: `lookupVariable`, `declareVariable`, `withNewScope`, `getThis`.
+
+A handler belongs to a node class, not to a parselet: one parselet can create different nodes, and several parselets can
+create the same node. Hence, both are registered separately.
+
+- Each node class of an extension needs a handler. If it is missing, evaluating the node throws an `IllegalStateException` that
+  names the node class.
+- An extension can also replace the handler of a node class it does not own, e.g. that of `MethodCallNode`. It should get the
+  existing one with `resolver.getHandler(nodeClass)` first and call it for all cases it does not change. If two extensions
+  replace the same handler without doing so, the one that was added last wins.
 
 ### Completion
 
@@ -405,7 +417,7 @@ No extension is needed for this:
 - Parselets report errors and continue; they never throw.
 - Nodes are immutable, contain no semantics, and list all children in text order.
 - Handlers respect the context: no side effects unless `isExecuteSideEffects()`, a correct declared type in every
-  run, `Value.INDETERMINATE` for unknown values.
+  run, `Value.indeterminate(type)` for unknown values.
 - Handlers do not fail if values are not computed. Under static typing, this is the case in every analysis.
 - Handlers call `completeIfTarget` for nodes that can be completed before they throw an error for them.
 - Handlers evaluate child nodes with `ctx.evaluate(...)`. Every call counts as a step for the execution limits (see

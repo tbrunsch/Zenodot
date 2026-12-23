@@ -511,5 +511,8 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   because completion after `(String) |` needs that. Now only the caret makes it a cast. In `(value)|`, completion still
   reports the unknown class `value`. At first, the Java grammar had to skip the caret at 7 places, e.g. for `next |(1)`. Now
   the parser does so after names and literals, and only primitive types need a call, because `int` is a keyword.
+- Unknown values (2026-12-23): `Value.getObject()` returned the placeholder `Value.INDETERMINATE` as an ordinary object. Now it
+  throws an exception. This showed that the `?.` example of the Extension Guide lacked the check. A missing handler was
+  reported as an error in the text, although it is a bug of the extension.
 - Test counts of the last full run: `zenodot-core` 32, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
-  23,098 (4 skipped as in the old suite), `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.
+  23,100 (4 skipped as in the old suite), `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.
