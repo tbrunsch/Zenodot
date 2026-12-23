@@ -9,34 +9,11 @@ Script, Java 8, Java > 8, Extras, Tags, Agents, Docs.
 
 All items are implemented.
 
-## Next: typing of code
+## Next: introduction
 
-Decided on 2026-12-23: generics come before the documentation, because static typing rejects much valid Java without
-them. Both stages are implemented, see Concept, [Generics](Concept.md#generics). Next: drop dynamic typing for code,
-then the introduction.
-
-| Item | Theme | Note |
-|---|---|---|
-| Drop dynamic typing for code | Script | Decided on 2026-12-23, see below. Expressions keep all modes. |
-
-**Drop dynamic typing for code**
-
-- **Reasons**: static typing with generics runs all 25 scripts that were collected for this decision, and dynamic typing
-  gives a wrong result for one of them (`String.valueOf((Object) chars)`). Scripts are written as Java, which has static
-  typing. With static typing only, a script is always checked before it runs, completion never executes code, and the
-  uses reported by `getConstructs` do not miss members that are only known at runtime. Tests and documentation need
-  fewer cases.
-- **What is lost**: members of the runtime class need a cast: `((String) o).length()` for an `Object o`.
-- **To decide**: what a `CodeParser` does if the settings select dynamic typing. Proposal: static typing, like for mixed
-  typing today, so that a host can use the same settings for expressions and code. The alternative is an exception.
-- **Code**: `Interpreter.getEvaluationMode` returns static typing for code. `MethodReferences.create` reads the mode from
-  the settings and must not do so for code; no test covers this yet. The lenient analysis stays, because expressions
-  need it.
-- **Tried in a copy** (2026-12-23): 8 tests of `zenodot-java-tests` fail, all of which use dynamic typing for code on
-  purpose. Those that test the behaviour of dynamic typing should use expressions instead, where possible.
-- **Documentation**: Concept ([Typing](Concept.md#typing) and the sections about `switch` and execution limits), Architecture
-  (runs and policies), Extension Guide, Javadocs of `CodeParser` and `EvaluationMode`, README and changelog. The item about
-  `var` in compiled code below becomes obsolete.
+Generics and static typing for code came before the documentation, because they change what it describes. Both are
+implemented, see Concept, [Generics](Concept.md#generics) and [Typing](Concept.md#typing). Next: the introduction, the
+first part of the documentation below.
 
 ## P2: documentation and samples
 
@@ -86,9 +63,9 @@ then the introduction.
 | Extension methods | Extras | The host registers static methods, e.g. `ChannelUtils.mean(Channel)`, so that `channel.mean()` works. Lets a host offer a small, curated API. Fits `GeneralizedExecutable`; what is left to do is in Findings, [Implementation](Findings.md#implementation-2026-12), "Generalized executables". To decide: lookup rules (does a method of the class hide it?) and which parameter index string literal completions use. |
 | `??`, string interpolation, named arguments | Extras | Optional modules. |
 | Variables of an unknown type | Agents | `Foo s = …;` with an unknown `Foo` declares no variable, so every later use of `s` adds a follow-up error to `ParseException.getErrors()`. Avoiding them needs an "unknown" type that suppresses errors in all expressions using it. A failed initializer of a known type is already handled; one of a `var` declaration declares no variable. |
-| `var` in compiled code under dynamic typing | Java > 8 | `CodeParser.compile("var x = source.m(); return x;", …)` fails with "Cannot resolve symbol 'x'" if `m` exists only in the runtime class of `source`; `Object x = source.m();` works, and so does `evaluate`, which skips the analysis (verified on 2026-12-22). The lenient analysis of `compile` cannot type the initializer and declares no variable. It could declare `x` with a type that is resolved at runtime. Obsolete if dynamic typing for code is dropped. |
-| Suggestions in errors | Agents | Expected tokens and "did you mean …"; could reuse the completion providers. |
-| Completion without side effects | Security | Under dynamic typing, completion executes the code up to the caret. |
+| `var` in compiled expressions under dynamic typing | Java > 8 | Only for statements inside an expression: `ExpressionParser.compile("switch (1) { default -> { var x = source.m(); yield x; } }", …)` fails if `m` exists only in the runtime class of `source`; `Object x = source.m();` works, and so does `evaluate`, which skips the analysis (verified on 2026-12-23). The lenient analysis of `compile` cannot type the initializer and declares no variable. It could declare `x` with a type that is resolved at runtime. |
+| Suggestions in errors | Agents | Expected tokens and "did you mean …"; could reuse the completion providers. Also the declared type and a missing cast: `o.length()` for an `Object o` only gives "Unknown method 'length'". |
+| Completion without side effects | Security | Under dynamic typing, the completion of an expression executes the text up to the caret. Code is not affected, because it has static typing. |
 | `instanceof` completion after a name in code | Java 8 | In code, `names inst` is parsed as the declaration `names inst;`, so `instanceof` is not suggested. In expressions it is. |
 
 ## Skipped

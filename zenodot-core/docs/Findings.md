@@ -150,8 +150,8 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   types, `IllegalStateException` for a caret outside the text.
 - Number literals follow Java. Verified with Zenodot 1 (`zenodot/target/classes`): `010`, `0x1F` and `1_000` are
   parse errors there; in v2 they are 8, 31 and 1000.
-- Under dynamic typing, `compile` runs an analysis without side effects; `evaluate` and `execute` without syntax
-  errors execute directly, as in Zenodot 1.
+- For expressions under dynamic typing, `compile` runs an analysis without side effects; `evaluate` and `execute` without
+  syntax errors execute directly, as in Zenodot 1.
 - Code is executed in a child scope of the user variables: a local may shadow a user variable, a duplicate local is a
   semantic error.
 - The core does not use Guava; `zenodot-java` and the extensions do.
@@ -440,5 +440,19 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     to 50% longer for generic calls, e.g. 61 to 63 instead of 45 to 49 µs for the stream, because it infers the types on
     each execution.
   - 21 mutations of central places were tried in copies; `GenericMethodsTest` or `ExtensionExceptionTest` failed each time.
+- Static typing for code (2026-12-23), see Concept, [Typing](Concept.md#typing). Findings above about mixed and dynamic
+  typing of code are from the time before:
+  - `MethodReferences.create` read the mode from the settings, so an ambiguous method reference in code was accepted if the
+    settings selected dynamic typing. The run now has the mode (`RunState.evaluationMode`). Checking
+    `Context.isUseRuntimeTypes` in addition would have been wrong: the body of a lambda is analysed types-only, where it is
+    always false, so an ambiguous method reference in the lambda of an expression under dynamic typing was rejected.
+  - A `CodeParser` with a copy of the settings would have needed the smallest change. But the `ResolverConfiguration` is
+    cached per settings object, so each parser would have configured all extensions again.
+  - Expressions can contain statements, in the blocks of lambdas and switch expressions. So the lenient analysis and the
+    cache keys in `Switches` still need the cases for dynamic typing, and `var` in compiled expressions still has the
+    limitation in the Backlog.
+  - Tests that only use code run once instead of once per mode. Tests for dynamic typing use expressions.
+  - Three mutations were tried in copies (mode from the settings, additional check of `isUseRuntimeTypes`, dynamic typing for
+    code); `MethodReferenceTest` or `CodeExecutionTest` failed each time.
 - Test counts of the last full run: `zenodot-core` 24, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
-  23,128 (4 skipped as in the old suite), `custom-hierarchy-v2-tests` 67, `directory-completions-v2-tests` 196.
+  22,952 (4 skipped as in the old suite), `custom-hierarchy-v2-tests` 67, `directory-completions-v2-tests` 196.

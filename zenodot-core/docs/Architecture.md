@@ -145,7 +145,9 @@ what the handlers compute:
 | Completion, dynamic typing | yes | yes | yes |
 | Analysis of parts that may not run: loop and catch bodies, branches not taken, lambda bodies, methods | no | no | no |
 
-Mixed typing only exists for expressions: for code, `Interpreter.getEvaluationMode` replaces it by static typing.
+Code always has static typing: `Interpreter.getEvaluationMode` ignores the mode of the settings for it. Whoever needs the
+mode during a run must read it from `RunState.evaluationMode`, not from the settings. The rows for mixed and dynamic typing
+only apply to expressions, including the statements in their lambda and switch blocks.
 
 Completion computes values in all modes, because completion providers get the values of the previous arguments.
 
@@ -155,8 +157,8 @@ assignments are side effects. Static fields are only read in runs with side effe
 initialize its class (see [Constructs, tags and access listeners](#constructs-tags-and-access-listeners)). A value that is not computed is `Value.INDETERMINATE`; its declared type is still known.
 
 `Interpreter.evaluate` first runs an analysis and reports its errors; only a text without errors is executed. So an
-error at the end of the text prevents the side effects at its beginning. Under dynamic typing, a text without syntax
-errors is executed directly, as in Zenodot 1.
+error at the end of the text prevents the side effects at its beginning. Under dynamic typing, an expression
+without syntax errors is executed directly, as in Zenodot 1.
 
 Parser and handlers are recursive. `Interpreter` turns a `StackOverflowError` of a deeply nested text into an error of
 that text.
@@ -355,12 +357,12 @@ See also the list in [Findings](Findings.md#implementation-2026-12).
   checked at runtime. Reason: type arguments are not always known (`String s = list.get(0)` for a list passed as `this`).
 - Method references match functional interfaces leniently: if no method matches strictly, a parameter that can be cast
   is accepted, and the cast is checked at runtime. So `map(String::length)` works for a stream with unknown elements,
-  although `apply` takes an `Object`. Several lenient matches are ambiguous under static and mixed typing; dynamic typing selects by the
-  runtime classes of the arguments on each invocation.
+  although `apply` takes an `Object`. Several lenient matches are ambiguous under static and mixed typing;
+  dynamic typing selects by the runtime classes of the arguments on each invocation.
 - Lambdas implement only the functional method of their interface (plus `toString`, `hashCode` and `equals`); default
   methods are not supported. Lambda parameters without declared types get their types from the receiver of the call.
-- Compiling under dynamic typing runs an analysis without side effects; members that the declared type does not have
-  are resolved when the compiled expression is executed.
+- Compiling an expression under dynamic typing runs an analysis without side effects; members that the declared type does
+  not have are resolved when the compiled expression is executed.
 - Values declared with an interface also have the public methods of `Object`, e.g. `list.toString()` (JLS 9.2).
 - Number literals follow Java: hexadecimal, octal and binary literals and underscores. Zenodot 1 only knew decimal
   literals, so `010` is now 8 instead of an error.

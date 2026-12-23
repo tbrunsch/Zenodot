@@ -79,8 +79,8 @@ ParserSettings settings = ParserSettingsBuilder.create()
 	.build();
 ```
 
-Do not compare `access.getConstruct()` with a set of methods instead: under dynamic typing (and mixed typing in
-expressions), `list.size()` calls the method of the runtime class, e.g. `ArrayList.size()`, which is not equal to
+Do not compare `access.getConstruct()` with a set of methods instead: in expressions under mixed and dynamic
+typing, `list.size()` calls the method of the runtime class, e.g. `ArrayList.size()`, which is not equal to
 `List.size()`. Overriding methods inherit the tag.
 
 - `parser.getConstructs(text, thisValue)` and `compiledExpression.getConstructs()` return a `ConstructReport`. Its uses
@@ -88,9 +88,10 @@ expressions), `list.size()` calls the method of the runtime class, e.g. `ArrayLi
   user types or to check a script against an allow list before it runs. Nothing is executed. The report also contains
   classes and packages (`String` in `String.valueOf(n)`, but not primitive types); the listener only gets members and
   node classes, because naming a class has no effect at runtime.
-- `report.isComplete()` is false if the text has errors (`getErrors()`) or if dynamic typing resolves a member only at
-  runtime. Uses may be missing then, so a host that checks scripts in advance must reject them. Under mixed and dynamic
-  typing, the execution may also select another overload than the report shows. The listener sees every access as it
+- `report.isComplete()` is false if the text has errors (`getErrors()`) or if a member of an expression is only
+  resolved at runtime (dynamic typing). Uses may be missing then, so a host that checks texts in advance must reject them.
+  For expressions under mixed and dynamic typing, the execution may also select another overload than the report shows.
+  Code always has static typing, so its execution uses the overloads of the report. The listener sees every access as it
   happens; the report is an additional check, no replacement.
 - A blocked access fails the evaluation with an `EvaluationException` whose cause is the listener's exception. The
   script cannot catch it.

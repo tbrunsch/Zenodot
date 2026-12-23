@@ -261,8 +261,8 @@ Decided and implemented on 2026-12-22. The Java rules are in Findings, [Java syn
   block or `throw`), and switch expressions with `yield`. Several labels per case. Mixing `:` and `->` in one switch
   is an error. Patterns (Java 21: type patterns, `case null`, guards, record patterns) are not supported (see
   Backlog).
-- **Selector**: `char`, `byte`, `short`, `int`, their wrappers, `String` and enums; under dynamic typing the runtime
-  class counts. A `null` selector throws a `NullPointerException`.
+- **Selector**: `char`, `byte`, `short`, `int`, their wrappers, `String` and enums; in expressions under dynamic typing the
+  runtime class counts. A `null` selector throws a `NullPointerException`.
 - **Labels**: any expression whose type fits the selector, evaluated when the switch runs, in text order until one
   matches. In valid Java, labels are constants, so the result is the same; invalid scripts such as `case foo():` are
   accepted. Enum constants are written unqualified or, as in Java 21, qualified. Duplicate labels are reported when
@@ -286,8 +286,8 @@ Decided and implemented on 2026-12-22. The Java rules are in Findings, [Java syn
   - The execution knows only the value of the executed case, so it needs the type determined from all results. The
     analysis stores it in the resolution cache, which an execution after the analysis and all executions of a compiled
     text share. The key contains everything the type depends on, including the declared types of the variables the
-    cases read: under dynamic typing, `var x = s.m();` in a loop may be an `int` in one and a `long` in the next
-    iteration.
+    cases read: in an expression under dynamic typing, `var x = s.m();` in a loop may be an `int` in one and a `long` in
+    the next iteration.
 - **Exhaustiveness**: a switch expression without `default` must cover all constants of its enum; otherwise the
   analysis reports a `SemanticException` that names the missing constants. At runtime, a switch expression where no
   case matches throws an `IncompatibleClassChangeError`, as in Java 14 to 20.
@@ -352,12 +352,18 @@ Decided on 2026-12-22.
 
 ### Typing
 
-- Static, dynamic and mixed typing remain settings for expressions.
-- Code has static typing, or dynamic typing if it is selected; with mixed typing in the settings, code has static
-  typing. Dynamic typing for code will be dropped (decided on 2026-12-23, see [Backlog](Backlog.md)), because static typing
-  with generics can handle typical scripts. Reasons: scripts are written as Java, which has static typing. Mixed typing rejected valid code, e.g. an
-  `x[5]` on a too short array inside a `try`, and with a runtime type another overload than in Java can be selected:
-  `String.valueOf((Object) chars)`. Expressions keep all modes, because they are used to inspect objects.
+- Static, dynamic and mixed typing remain settings for expressions, because they are used to inspect objects.
+- Code always has static typing (decided and implemented on 2026-12-23). Reasons:
+  - Scripts are written as Java, which has static typing, and static typing with generics can handle typical scripts.
+  - A script is always checked before it runs, completion never executes code, and `getConstructs` misses no members that
+    are only known at runtime.
+  - With a runtime type, another overload than in Java can be selected: `String.valueOf((Object) chars)`. Mixed typing also
+    rejected valid code, e.g. an `x[5]` on a too short array inside a `try`.
+- What is lost: members of the runtime class need a cast, `((String) o).length()` for an `Object o`.
+- "Code" is the text of a `CodeParser`. Statements inside an expression, i.e. in the blocks of lambdas and switch
+  expressions, have the mode of the expression. Otherwise, the typing would change in the middle of a text.
+- A `CodeParser` ignores the mode of the settings and does not reject dynamic typing, so that a host can use the same
+  settings for expressions and code.
 - Under dynamic and mixed typing, members and overloads are resolved again on each execution and cached per call site
   and runtime class. A missing member inside a loop is a runtime error of that iteration.
 - A cast or an assignment that is possible for the declared type, but fails for the value, is a `ClassCastException`
@@ -392,7 +398,7 @@ is `Channel` for this receiver, so `getMean()` is found without a cast.
   unknown.
 - **Wrong elements**: a `List<Integer>` can contain a `String`, because nobody checks the elements. As in Java, the
   script can read it as an `Object`, but using it as an `Integer` is a `ClassCastException` that the script can catch.
-  Under dynamic typing the class of the element counts.
+  In expressions under dynamic typing the class of the element counts.
 - **Wildcards and bounds** follow Java. Elements of `List<? extends Channel>` are channels, those of
   `List<? super Channel>` objects, but a lambda for `Consumer<? super Channel>` receives channels. If a type parameter
   has several bounds (`T extends Number & Comparable<T>`), only the first one is considered.
@@ -475,7 +481,8 @@ of constructs (warn, ask for permission, block). Zenodot only delivers the infor
 - **Report after analysis**: `getConstructs()` lists every use, tagged or not, with its tags, including classes and
   packages, but not primitive types (`int` is nothing an allow list should have to name). A host can check a script against an allow list before it runs.
   The `ConstructReport` also contains the errors and says whether it is complete (decided on 2026-12-23): without that,
-  a host would accept a script whose uses are missing because of an error or because dynamic typing resolves them later.
+  a host would accept a script whose uses are missing because of an error or because an expression under dynamic typing
+  resolves them later.
 - **Allow list**: a tag, e.g. "allowed", not a set of constructs. Overriding methods inherit the tag, so it also covers
   the method of the runtime class (decided on 2026-12-23).
 - **Access listeners**: called before every access in a run with side effects, tagged or not: field reads and
@@ -543,10 +550,10 @@ Decided on 2026-12-22. An agent script must not be able to block the host, e.g. 
 - **Layer**: `ExecutionLimits`, `ExecutionBudget`, `ExecutionAbortedError` and `AbortReason` are in `zenodot-core`
   (package `core.eval`). The minimal `Evaluator` for DSLs uses them too: each `evaluate` call is an `EvaluationRun`
   with its own budget, and `EvaluationRun.evaluate` takes a step before each node.
-- **Scope**: every run gets the full limits: analysis, execution and completion runs, because completion under
-  dynamic typing executes code. `evaluate` and `execute` run an analysis before the execution (except under dynamic
-  typing), so in theory they can take twice the timeout; in practice the analysis evaluates each node about once and
-  takes little time. A common budget for both runs was implemented first and dropped: it needed a budget for the
+- **Scope**: every run gets the full limits: analysis, execution and completion runs, because the completion of
+  expressions under dynamic typing executes them. `evaluate` and `execute` run an analysis before the execution (except for
+  expressions under dynamic typing), so in theory they can take twice the timeout; in practice the analysis evaluates each
+  node about once and takes little time. A common budget for both runs was implemented first and dropped: it needed a budget for the
   whole call, which the interpreter does not model. A script lambda called after the run that created it gets its
   own budget per call; while the run is active, it counts against the run.
 - **Report**: `ExecutionAbortedException` (subclass of `EvaluationException`) with the reason `TIMEOUT`, `STEP_LIMIT`
@@ -609,12 +616,12 @@ Exceptions (decided on 2026-12-22): the API throws one of three checked exceptio
   the list. There is no separate method to check a text: `compile` throws with the full list.
 - Only an analysis finds several errors: it records the first error of each statement and continues with the next.
   An execution stops at its first error, so the list has one entry if the execution fails after a successful analysis
-  or if no analysis runs (dynamic typing without syntax errors).
+  or if no analysis runs (expressions without syntax errors under dynamic typing).
 - Follow-up errors: if the initializer of a local variable fails, the analysis still declares the variable with its
   declared type, as javac does. `String s = unknown(); int n = s.length();` then gives one error instead of two. A
   variable whose type cannot be resolved stays undeclared (see Backlog).
-- Under dynamic typing, members are resolved at runtime. A member that is missing then is a `SemanticException`,
-  although side effects may have happened before.
+- In expressions under dynamic typing, members are resolved at runtime. A member that is missing then is a
+  `SemanticException`, although side effects may have happened before.
 - Internally, node handlers raise errors as the unchecked `NodeException` (`EvaluationContext.error`); the
   interpreter turns them into the exceptions above.
 - Exceptions in handlers of extensions (decided on 2026-12-23): a runtime exception in the handler of an added node class
