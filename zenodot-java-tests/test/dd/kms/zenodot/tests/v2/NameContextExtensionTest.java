@@ -77,7 +77,7 @@ public class NameContextExtensionTest
 		private static Node parse(Parser parser) {
 			Token unitToken = parser.next();
 			Token nameToken = parser.peek();
-			if (!nameToken.is(JavaTokens.IDENTIFIER) && !nameToken.is(TokenType.END_OF_TEXT)) {
+			if (!nameToken.is(JavaTokens.IDENTIFIER) && !nameToken.is(TokenType.CARET)) {
 				// e.g. "unit = 5;"
 				return null;
 			}

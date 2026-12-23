@@ -309,7 +309,7 @@ public class ScriptMethodTest
 		List<String> texts = getCompletions("int before = 1; int f() { return b^; } int after = 1;").stream().map(CodeCompletion::getTextToInsert).collect(Collectors.toList());
 		assertTrue(texts.contains("before"));
 		assertFalse(texts.contains("after"));
-		assertEquals(Collections.emptyList(), getCompletions("int f() { return ^; }"));
+		assertTrue(getCompletions("int f() { return ^; }").stream().anyMatch(c -> c.toString().equals("f()")));
 	}
 
 	@Test

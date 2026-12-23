@@ -211,6 +211,7 @@ public final class JavaGrammar
 
 	private static Node parseIdentifier(Parser parser, Token token) {
 		NameNode name = new NameNode(token.getStart(), token.getEnd(), token.getText());
+		parser.skipCaret();
 		if (parser.isAt("->") && !parser.isRestricted(NO_LAMBDA)) {
 			LambdaParameterNode parameter = new LambdaParameterNode(token.getStart(), token.getEnd(), null, name);
 			return parseLambdaBody(parser, token.getStart(), Collections.singletonList(parameter));
@@ -232,7 +233,8 @@ public final class JavaGrammar
 			Token next = parser.peek();
 			boolean isPrimitiveType = type.getDimensions() == 0 && isPrimitiveTypeName(type);
 			boolean isCast;
-			if (next.is(TokenType.END_OF_TEXT)) {
+			if (next.is(TokenType.CARET)) {
+				// completion after a cast; '(a)|' would also be possible, but there is nothing to complete
 				isCast = true;
 			} else if (parser.getGrammar().getPrefixParselet(next.getType()) == null) {
 				isCast = isPrimitiveType;
@@ -294,6 +296,7 @@ public final class JavaGrammar
 					type = null;
 				}
 				Token nameToken = parser.expect(JavaTokens.IDENTIFIER, "a parameter name");
+				parser.skipCaret();
 				NameNode name = new NameNode(nameToken.getStart(), nameToken.getEnd(), nameToken.getText());
 				parameters.add(new LambdaParameterNode(start, Math.max(start, nameToken.getEnd()), type, name));
 			} while (parser.accept(","));
@@ -407,6 +410,7 @@ public final class JavaGrammar
 			parser.reportUnexpected(next, "an identifier");
 			name = new NameNode(next.getStart(), next.getStart(), "");
 		}
+		parser.skipCaret();
 		if (parser.accept("(")) {
 			List<Node> arguments = Parselets.parseList(parser, ",", ")");
 			return new MethodCallNode(left.getStart(), parser.getPosition(), left, name, arguments);
@@ -543,10 +547,12 @@ public final class JavaGrammar
 		if (PRIMITIVE_TYPES.contains(first.getText()) && !first.is(JavaTokens.IDENTIFIER)) {
 			parser.next();
 			nameParts.add(new NameNode(first.getStart(), first.getEnd(), first.getText()));
+			parser.skipCaret();
 		} else if (first.is(JavaTokens.IDENTIFIER)) {
 			parser.next();
 			nameParts.add(new NameNode(first.getStart(), first.getEnd(), first.getText()));
 			while (true) {
+				parser.skipCaret();
 				if (parser.isAt("<")) {
 					List<Node> arguments = parseTypeArguments(parser, tentative);
 					if (arguments == null) {
@@ -730,7 +736,7 @@ public final class JavaGrammar
 			parser.next();
 			Token afterName = parser.peek();
 			parser.reset(afterType);
-			if (isFinal || afterName.is(TokenType.END_OF_TEXT) || Arrays.asList("=", ";", ",", "[").contains(afterName.getText())) {
+			if (isFinal || afterName.is(TokenType.END_OF_TEXT) || afterName.is(TokenType.CARET) || Arrays.asList("=", ";", ",", "[").contains(afterName.getText())) {
 				LocalVariableDeclarationNode declaration = parseDeclarators(parser, start, isFinal, type);
 				parser.expect(";");
 				return new LocalVariableDeclarationNode(start, parser.getPosition(), declaration.isFinal(), declaration.getType(), declaration.getDeclarators());
@@ -784,6 +790,9 @@ public final class JavaGrammar
 			}
 			if (parser.isAt(";")) {
 				// a yield statement without expression
+				return true;
+			}
+			if (next.is(TokenType.CARET)) {
 				return true;
 			}
 			if (parser.isAt("++") || parser.isAt("--")) {
@@ -872,6 +881,7 @@ public final class JavaGrammar
 		List<VariableDeclaratorNode> declarators = new ArrayList<>();
 		do {
 			Token nameToken = parser.expect(JavaTokens.IDENTIFIER, "a variable name");
+			parser.skipCaret();
 			NameNode name = new NameNode(nameToken.getStart(), nameToken.getEnd(), nameToken.getText());
 			int additionalDimensions = parseDimensions(parser);
 			Node initializer = null;

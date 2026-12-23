@@ -97,10 +97,17 @@ public final class Interpreter
 	}
 
 	private ParseResult parse(Source source) throws SyntaxException {
+		return parse(source, -1);
+	}
+
+	/**
+	 * @param caretPosition	the position at which the text is to be completed, otherwise -1
+	 */
+	private ParseResult parse(Source source, int caretPosition) throws SyntaxException {
 		try {
 			return source.code
-				? Parser.parseStatements(config.getGrammar(), source.text)
-				: Parser.parseExpression(config.getGrammar(), source.text);
+				? Parser.parseStatements(config.getGrammar(), source.text, caretPosition)
+				: Parser.parseExpression(config.getGrammar(), source.text, caretPosition);
 		} catch (StackOverflowError e) {
 			throw new SyntaxException(source.text, 0, NESTED_TOO_DEEPLY, e);
 		}
@@ -239,7 +246,7 @@ public final class Interpreter
 	 */
 	public List<CodeCompletion> complete(Source source, int caretPosition, Value thisValue, Expectation expectation) throws ParseException {
 		checkCaretPosition(source.text, caretPosition);
-		ParseResult parseResult = parse(source);
+		ParseResult parseResult = parse(source, caretPosition);
 		Node target = findCompletionTarget(parseResult.getRoot(), caretPosition);
 		Signals.CompletionFound result = runForCompletion(parseResult, source, thisValue, expectation, target, caretPosition, null, -1);
 		return result == null ? ImmutableList.of() : result.completions;
