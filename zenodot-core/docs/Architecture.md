@@ -145,9 +145,11 @@ what the handlers compute:
 | Completion, dynamic typing | yes | yes | yes |
 | Analysis of parts that may not run: loop and catch bodies, branches not taken, lambda bodies, methods | no | no | no |
 
-Code always has static typing: `Interpreter.getEvaluationMode` ignores the mode of the settings for it. Whoever needs the
-mode during a run must read it from `RunState.evaluationMode`, not from the settings. The rows for mixed and dynamic typing
-only apply to expressions, including the statements in their lambda and switch blocks.
+Code always has static typing: the `Interpreter` of a `CodeParser` uses a copy of the settings with that mode. So
+`ctx.getSettings().getEvaluationMode()` is always the mode of the run, for extensions as well. The `ResolverConfiguration`
+is cached per settings object and still belongs to the original settings, so the copy does not configure the extensions
+again. The rows for mixed and dynamic typing only apply to expressions, including the statements in their lambda and
+switch blocks.
 
 Completion computes values in all modes, because completion providers get the values of the previous arguments.
 

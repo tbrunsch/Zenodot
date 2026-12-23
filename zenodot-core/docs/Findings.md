@@ -443,16 +443,18 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
 - Static typing for code (2026-12-23), see Concept, [Typing](Concept.md#typing). Findings above about mixed and dynamic
   typing of code are from the time before:
   - `MethodReferences.create` read the mode from the settings, so an ambiguous method reference in code was accepted if the
-    settings selected dynamic typing. The run now has the mode (`RunState.evaluationMode`). Checking
+    settings selected dynamic typing. Now the settings of a run have the mode that applies. Checking
     `Context.isUseRuntimeTypes` in addition would have been wrong: the body of a lambda is analysed types-only, where it is
     always false, so an ambiguous method reference in the lambda of an expression under dynamic typing was rejected.
-  - A `CodeParser` with a copy of the settings would have needed the smallest change. But the `ResolverConfiguration` is
-    cached per settings object, so each parser would have configured all extensions again.
+  - For code, the `Interpreter` uses a copy of the settings with static typing. The `ResolverConfiguration` is cached per
+    settings object, so it must be looked up with the original settings. Otherwise each `CodeParser` would configure all
+    extensions again.
   - Expressions can contain statements, in the blocks of lambdas and switch expressions. So the lenient analysis and the
     cache keys in `Switches` still need the cases for dynamic typing, and `var` in compiled expressions still has the
     limitation in the Backlog.
   - Tests that only use code run once instead of once per mode. Tests for dynamic typing use expressions.
   - Three mutations were tried in copies (mode from the settings, additional check of `isUseRuntimeTypes`, dynamic typing for
-    code); `MethodReferenceTest` or `CodeExecutionTest` failed each time.
+    code); `MethodReferenceTest` or `CodeExecutionTest` failed each time. `EvaluationModeExtensionTest` fails if the
+    settings are not copied or if the configuration is looked up with the copy.
 - Test counts of the last full run: `zenodot-core` 24, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
-  22,952 (4 skipped as in the old suite), `custom-hierarchy-v2-tests` 67, `directory-completions-v2-tests` 196.
+  22,958 (4 skipped as in the old suite), `custom-hierarchy-v2-tests` 67, `directory-completions-v2-tests` 196.
