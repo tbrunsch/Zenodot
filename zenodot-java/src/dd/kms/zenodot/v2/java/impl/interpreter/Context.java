@@ -89,8 +89,31 @@ final class Context implements EvaluationContext
 			// the handler of an extension need not report its node kind itself
 			recordConstruct(node, nodeClass);
 			beforeAccess(node, nodeClass, null, new Object[0]);
+			return evaluateExtensionNode(handler, node, withExpectation(expectation));
 		}
 		return handler.evaluate(node, withExpectation(expectation));
+	}
+
+	/**
+	 * An exception in the handler of an extension is an exception of the script, which can catch it, e.g. the
+	 * {@link ClassCastException} of {@code (Channel) value.getObject()} for a wrong element of a {@code List<Channel>}.
+	 * If values are known outside of an execution, the execution will fail, so this is an error at the node. A handler
+	 * that fails without values has a bug, so its exception reaches the host.
+	 */
+	private static Value evaluateExtensionNode(NodeHandler<Node> handler, Node node, Context ctx) {
+		try {
+			return handler.evaluate(node, ctx);
+		} catch (NodeException | Signals.ControlFlowSignal | Signals.ScriptException | Signals.CompletionFound | Signals.CompletionFailed e) {
+			throw e;
+		} catch (RuntimeException e) {
+			if (ctx.isExecution()) {
+				throw new Signals.ScriptException(node, e);
+			}
+			if (ctx.isEvaluateValues()) {
+				throw ctx.error(node, e.getClass().getSimpleName() + ": " + e.getMessage(), e);
+			}
+			throw e;
+		}
 	}
 
 	@Override

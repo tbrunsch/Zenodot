@@ -14,14 +14,13 @@ final class Policy
 	static final Policy	TYPES_ONLY	= new Policy(false, false, false, false, false);
 
 	/**
-	 * Values without side effects (literals, variables, instance fields, array elements) are evaluated in all modes,
-	 * like in Zenodot 1, e.g. for completions that depend on previous arguments. Static typing only ignores
-	 * their runtime types. Static fields are not read: reading one may initialize its class, which runs code (see
-	 * {@link Members#readField}).
+	 * Static typing only needs types. The other modes use runtime types, so they evaluate values without side effects
+	 * (literals, variables, instance fields, array elements). Static fields are not read: reading one may initialize
+	 * its class, which runs code (see {@link Members#readField}).
 	 */
 	static Policy analysis(EvaluationMode mode) {
 		switch (mode) {
-			case STATIC_TYPING:		return new Policy(true, false, false, false, false);
+			case STATIC_TYPING:		return TYPES_ONLY;
 			case MIXED:				return new Policy(true, false, true, false, false);
 			case DYNAMIC_TYPING:	return new Policy(true, false, true, false, false);
 			default:				throw new IllegalArgumentException("Unsupported evaluation mode " + mode);
@@ -42,10 +41,15 @@ final class Policy
 	}
 
 	/**
-	 * Completion: like analysis, but under dynamic typing like execution
+	 * Completion: like analysis, but under dynamic typing like execution. Values without side effects are evaluated
+	 * under static typing as well, because completions can depend on previous arguments.
 	 */
 	static Policy completion(EvaluationMode mode) {
-		return mode == EvaluationMode.DYNAMIC_TYPING ? execution(mode) : analysis(mode);
+		switch (mode) {
+			case STATIC_TYPING:		return new Policy(true, false, false, false, false);
+			case DYNAMIC_TYPING:	return execution(mode);
+			default:				return analysis(mode);
+		}
 	}
 
 	final boolean	evaluateValues;

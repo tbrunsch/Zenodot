@@ -12,12 +12,11 @@ All items are implemented.
 ## Next: typing of code
 
 Decided on 2026-12-23: generics come before the documentation, because static typing rejects much valid Java without
-them. Stage 1 is implemented, see Concept, [Generics](Concept.md#generics). Order: exceptions in
-extensions, stage 2, then the decision about dynamic typing for code, then the introduction.
+them. Stage 1 is implemented, see Concept, [Generics](Concept.md#generics). Order: stage 2,
+then the decision about dynamic typing for code, then the introduction.
 
 | Item | Theme | Note |
 |---|---|---|
-| Exceptions in extensions | Script | Decided on 2026-12-23. A runtime exception in the handler of an extension reaches the host directly: the script cannot catch it, and it has no position (from reading the code; write a test first). `Context.evaluate` knows whether a node belongs to an extension and should turn the exception into one of the script, with the position of the node and the original exception as cause, but only during the execution. Then `(Channel) value.getObject()` in a handler does the right thing for wrong elements (see Concept, [Generics](Concept.md#generics)), and no public check is needed. Errors and signals of Zenodot must pass unchanged. |
 | Generics, stage 2 | Java 8 | Decided on 2026-12-23, see Concept, [Generics](Concept.md#generics): infer the type variables of methods from the expected type, the arguments and the results of lambdas. Until then, static typing needs a typed variable, a declared lambda parameter type or a cast. Design the details first. 9 candidate scripts are in Findings. `RunState.lambdaResultTypes` contains only classes and needs the type arguments. |
 | Drop dynamic typing for code | Script | Only if static typing with generics handles typical agent scripts. Expressions keep all modes. |
 

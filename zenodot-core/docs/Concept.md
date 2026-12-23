@@ -602,6 +602,14 @@ Exceptions (decided on 2026-12-22): the API throws one of three checked exceptio
   although side effects may have happened before.
 - Internally, node handlers raise errors as the unchecked `NodeException` (`EvaluationContext.error`); the
   interpreter turns them into the exceptions above.
+- Exceptions in handlers of extensions (decided on 2026-12-23): a runtime exception in the handler of an added node class
+  is an exception of the script during the execution, with the position of the node. The script can catch it, and
+  uncaught it is an `EvaluationException`. Hence, a handler can cast a value without a check. In an analysis or
+  completion that computes values, it is an error at the node, like a failing array access. Without values, a handler has
+  no reason to fail, so its exception is a bug and reaches the caller of the API unchanged. The handler of an extension
+  that replaces a handler of Zenodot is not covered.
+- The analysis under static typing only computes types, no values (decided on 2026-12-23). It does not need
+  them. With values, a handler could already fail in the analysis, where the script cannot catch the exception.
 
 ## Migration
 

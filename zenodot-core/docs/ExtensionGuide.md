@@ -239,6 +239,9 @@ The same handler runs in every run: analysis, execution and completion. The cont
   above, the branch of a condition that is not taken).
 - `ctx.error(node, message)` creates the error to throw for a semantic error (a `NodeException`). API users receive it
   as `SemanticException`. Its position is the node's start.
+- Other runtime exceptions need no handling: during the execution, they are exceptions of the script, which can catch
+  them. E.g., `(Channel) value.getObject()` can fail with a `ClassCastException`. If no values are computed, a handler
+  must not fail; its exception then reaches the caller of the API.
 - `ctx.accessMember(...)` does what `.` does in Java for an already evaluated target, including completion of the
   name. Other helpers: `lookupVariable`, `declareVariable`, `withNewScope`, `getThis`.
 
@@ -379,6 +382,7 @@ No extension is needed for this:
 - Nodes are immutable, contain no semantics, and list all children in text order.
 - Handlers respect the context: no side effects unless `isExecuteSideEffects()`, a correct declared type in every
   run, `Value.INDETERMINATE` for unknown values.
+- Handlers do not fail if values are not computed. Under static typing, this is the case in every analysis.
 - Handlers call `completeIfTarget` for nodes that can be completed before they throw an error for them.
 - Handlers evaluate child nodes with `ctx.evaluate(...)`. Every call counts as a step for the execution limits (see
   [Concept](Concept.md#execution-limits)), so a handler that loops, e.g. over the elements of a collection, is

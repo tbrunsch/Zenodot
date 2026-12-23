@@ -415,5 +415,7 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   - Speed compared to the version before (minimum of four JVMs, Java 17): loops, method calls and list access differ by
     less than 10%. A call of a lambda body takes 0.07 to 0.17 µs more, because its result is converted to the return type.
   - Each check for wrong elements and the other central places were removed in a copy; `GenericsTest` failed each time.
+- Exceptions in extensions (2026-12-23), see Concept, [Public API](Concept.md#public-api): before, a `ClassCastException` in
+  a handler reached the host in all modes, and the script could not catch it.
 - Test counts of the last full run: `zenodot-core` 24, `zenodot-java-types` 15, `zenodot-java` 4, `zenodot-java-tests`
-  23,068 (4 skipped as in the old suite), `custom-hierarchy-v2-tests` 67, `directory-completions-v2-tests` 196.
+  23,090 (4 skipped as in the old suite), `custom-hierarchy-v2-tests` 67, `directory-completions-v2-tests` 196.

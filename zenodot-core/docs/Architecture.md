@@ -99,7 +99,8 @@ the label of a `case` with `NO_LAMBDA`, so that in `case 1 + B -> 10;` the `->` 
   unknown `b`, the user learns about `b`). `ParseException.getErrors()` lists all of them in this order.
 - The API reports the error as `SyntaxException`, `SemanticException` or `EvaluationException`, all subclasses of
   `ParseException` (see Concept, "Public API"). Node handlers raise semantic errors as `NodeException`; the
-  interpreter converts them. A `NodeException` raised in a lambda or method reference that Java code calls (e.g. a
+  interpreter converts them. `Context.evaluateExtensionNode` turns other runtime exceptions in handlers of extensions into
+  exceptions of the script. A `NodeException` raised in a lambda or method reference that Java code calls (e.g. a
   blocked access inside `forEach`) is passed through unwrapped, so the script cannot catch it.
 
 ## Resolution and evaluation (`zenodot-java`)
@@ -134,15 +135,19 @@ what the handlers compute:
 
 | Run | evaluate values | execute side effects | use runtime types |
 |---|---|---|---|
-| Analysis, static typing | yes | no | no |
+| Analysis, static typing | no | no | no |
 | Analysis, mixed typing | yes | no | yes |
 | Analysis for `compile` and `getConstructs` under dynamic typing (lenient) | yes | no | yes |
 | Execution, static typing | yes | yes | no |
 | Execution, mixed and dynamic typing | yes | yes | yes |
-| Completion | like analysis; under dynamic typing like execution | | |
+| Completion, static typing | yes | no | no |
+| Completion, mixed typing | yes | no | yes |
+| Completion, dynamic typing | yes | yes | yes |
 | Analysis of parts that may not run: loop and catch bodies, branches not taken, lambda bodies, methods | no | no | no |
 
 Mixed typing only exists for expressions: for code, `Interpreter.getEvaluationMode` replaces it by static typing.
+
+Completion computes values in all modes, because completion providers get the values of the previous arguments.
 
 "Evaluate values" means side-effect-free values: literals, variables, instance fields, array elements. `new int[n]` is
 not evaluated in an analysis, because the script chooses the size. Method calls and
