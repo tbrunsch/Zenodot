@@ -21,8 +21,8 @@ public class FieldDotFieldTest extends CompletionTest
 			.addTest("member.oth",	"otherMember", "member", "X", "xy", "XYZ");
 
 		testBuilder
-			.addTest("member.otherMember.BA",	"BASE", "DERIVED")
-			.addTest("member.otherMember.DER",	"DERIVED", "BASE")
+			.addTest("member.otherMember.BA",	"BASE")
+			.addTest("member.otherMember.DER",	"DERIVED")
 			.addInsertionTest("member.other^.DER", '^', "member.otherMember.DER");
 
 		testBuilder

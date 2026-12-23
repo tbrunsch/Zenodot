@@ -135,6 +135,9 @@ final class Members
 	/*
 	 * Methods
 	 */
+	/**
+	 * Returns the methods of a class or interface. An interface also has the public methods of {@code Object} (JLS 9.2).
+	 */
 	static List<Method> getMethods(Context ctx, Class<?> clazz, @Nullable String name, boolean staticOnly, boolean considerMinimumAccessModifier) {
 		MethodScannerBuilder builder = MethodScannerBuilder.create()
 			.staticMode(staticOnly ? StaticMode.STATIC : StaticMode.BOTH)
@@ -142,7 +145,16 @@ final class Members
 		if (name != null) {
 			builder.name(name);
 		}
-		return builder.build().getMethods(clazz);
+		List<Method> methods = builder.build().getMethods(clazz);
+		if (staticOnly || !clazz.isInterface()) {
+			return methods;
+		}
+		List<Method> result = new ArrayList<>(methods);
+		builder.build().getMethods(Object.class).stream()
+			.filter(method -> Modifier.isPublic(method.getModifiers()))
+			.filter(method -> methods.stream().noneMatch(m -> m.getName().equals(method.getName()) && Arrays.equals(m.getParameterTypes(), method.getParameterTypes())))
+			.forEach(result::add);
+		return result;
 	}
 
 	/**
