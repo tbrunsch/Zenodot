@@ -44,6 +44,7 @@ Version 1.0 is a rework of the parser in new modules with the root package `dd.k
 The modules of version 0.5 are still part of the project. The rest of this document describes version 0.5; most of it also applies to version 1.0. The main differences:
 
   - Code blocks with local variables, loops, `if`, `switch`, `try`/`catch` and `return` can be executed and completed. They can start with `import` and `import static` declarations. Local variables can be declared with `var`.
+  - Code can declare methods, but no classes.
   - `switch` supports the classic form, the arrow form and switch expressions with `yield`, but no patterns.
   - The postfix operators `++` and `--`, the conditional operator `? :`, lambdas with code blocks and method references are supported.
   - Access listeners are called before every access of a script and can deny it; constructs can be tagged.
