@@ -75,6 +75,9 @@ No external parser framework is used: none found is maintained, runs on Java 8 a
   mode `NOLAMBDA` for this. A restriction holds for the expression and its operands, and is lifted in nested
   expressions (in parentheses, arguments, lambda bodies) and statements, so `case f(x -> x) ->` contains a lambda. A
   DSL can use it the same way, e.g. for a condition that ends with `:` in a language with named values `name: value`.
+- **Declining and contextual keywords** (decided on 2026-12-23): a parselet can return `null` if the text is not meant for
+  it. Then the parselet registered before it gets its turn. A contextual keyword is only a keyword where its parselet
+  accepts the text. So an extension does not make valid Java invalid.
 - Operators (unary and binary parselets, evaluation with Java's numeric promotion) are an optional package on top.
 
 ### Statements

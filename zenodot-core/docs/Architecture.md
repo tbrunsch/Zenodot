@@ -66,6 +66,10 @@ A grammar registers three kinds of parselets:
 - **Statement parselet**: parses a statement that starts with a token (`if`, `while`, `{`, ...). A default statement
   parselet handles everything else (declarations and expression statements in Java).
 
+A parselet can return `null` to decline the text. The parser then goes back to the token and tries the next candidate:
+first the parselets for a contextual keyword, then those for the type of the token, each with the last registered one
+first, and for statements finally the default parselet.
+
 The parser reads a prefix expression and then applies infix parselets as long as their binding power is higher than
 the one the current expression is parsed with. Example `a.b(1) + 2 * c` with the Java binding powers (`.` 150,
 `*` 120, `+` 110):

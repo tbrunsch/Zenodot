@@ -495,5 +495,11 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   result than static typing for the evaluation, but it completes members of the runtime class. It needs two branches in
   `Policy`. Two errors were fixed: no completions after a field that is `null`, and `numbers[5]` for a shorter array
   was a `SemanticException` (`KnownValuesTest`).
+- Review of the whole implementation, step 4: parselets (2026-12-23). A keyword of an extension was reserved everywhere: with
+  the statement `unit meter;`, `int unit = 1;` was a syntax error. Contextual keywords keep their token type; only the search
+  for a parselet treats them as keywords. A parselet declines by returning `null`. Since parselets did not return `null`
+  before, a second parselet for a token could be put in front of the first one instead of replacing it
+  (`DecliningParseletTest`). An operator consisting of letters at the end of a text, e.g. a postfix `percent`, was always
+  reported as incomplete.
 - Test counts of the last full run: `zenodot-core` 24, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
   22,958 (4 skipped as in the old suite), `custom-hierarchy-v2-tests` 67, `directory-completions-v2-tests` 196.

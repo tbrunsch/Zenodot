@@ -188,6 +188,12 @@ private static Node parse(Parser parser, Node left, Token operator, int bindingP
   statement. A token can have a prefix and an infix parselet at the same time (`-` in Java). A header statement
   (`grammar.headerStatement(...)`, e.g. Java's `import`) is only valid at the start of a text; its parselet checks
   `parser.isInHeader()` and reports a misplaced statement.
+- A word registered with `grammar.symbol` is reserved in the whole text. With
+  `grammar.statement(grammar.contextualKeyword("unit"), parselet)`, `unit` is only a keyword where the parselet accepts the
+  text, so `int unit = 1;` remains valid. The same works for `prefix` and `infix`.
+- A parselet returns `null` if the text is not what it is meant for, e.g. if `unit` is followed by `=`. The parser discards
+  everything the parselet has consumed and reported, and tries the parselet that was registered for the token before. So an
+  extension can add a case to existing syntax without copying it.
 - On errors, a parselet reports and continues: `parser.expect` reports a missing token and returns an empty token,
   `parser.parseExpression()` returns an `ErrorNode` for a missing expression. Never throw. The parser picks the
   leftmost error later. `parser.expect` and `parser.reportUnexpected(token, description)` record what was expected;
