@@ -21,6 +21,7 @@ Zenodot 1.0 is a rework of the parser. It consists of new modules with the root 
   - Errors: the reported error is the one that starts furthest left. At the same position a semantic error is preferred over a syntax error. `ParseException.getErrors()` lists all errors found by the analysis. Several expectations at the same token are merged into one syntax error.
   - The custom hierarchy uses the characters `[`, `#` and `]` by default instead of `{`, `#` and `}`.
   - Assignments of a reference value to a more specific type are accepted if a cast would be valid. The type is checked at runtime. Reason: generic types are not inferred.
+  - Completions show a variadic parameter as in Java, e.g. `format(String, Object...)` instead of `format(String, Object[]...)`.
   - Compiling an expression with dynamic typing does not execute it anymore.
 
 API changes:
@@ -31,6 +32,8 @@ API changes:
   - `ParseException` is abstract. The API throws `SyntaxException`, `SemanticException` or `EvaluationException` (with the subclass `ExecutionAbortedException`).
   - `ParseException.getExpression()` has been renamed to `getText()`.
   - New: `ExpressionParser.execute()`, `getCodeCompletions()`, `getCodeExecutableArgumentInfo()`, `compileCode()`, `getConstructs()`, `getTags()`, `ParseException.getErrors()`, `ParserSettingsBuilder.timeout()`, `stepLimit()` and `importStaticMembers()`.
+  - New: `GeneralizedExecutable`, which describes a method or constructor of a class or a method declared in the code.
+  - `CodeCompletionMethod.getMethod()` returns a `GeneralizedExecutable` instead of a `Method`, `ExecutableArgumentInfo.getApplicableExecutableOverloads()` a `Map<GeneralizedExecutable, Boolean>`, and `CallerContext.getExecutables()` a `Set<GeneralizedExecutable>`. `GeneralizedExecutable.getWrappedExecutable()` returns the `Method` or `Constructor`.
   - The constructor of `Imports` has a third parameter for the classes whose static members are imported.
 
 Dependency changes:
