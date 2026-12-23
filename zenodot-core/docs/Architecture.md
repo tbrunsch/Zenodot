@@ -1,7 +1,9 @@
 # Zenodot v2: Architecture
 
 How the implementation of the [Concept](Concept.md) is structured. The [Extension Guide](ExtensionGuide.md) shows how
-to add syntax, completions and tags.
+to add syntax, completions and tags. The [Introduction](Introduction.md) explains the ideas; read it first.
+
+This document is updated with every feature, the introduction only if one of its ideas or a limit changes.
 
 The diagrams are Mermaid diagrams; GitHub renders them, IntelliJ needs the Mermaid support of its Markdown plugin.
 
@@ -213,7 +215,7 @@ Each further step and the end of the run throw it again. So it does not matter i
 an iterator swallows the exception.
 
 A lambda whose
-budget is finished gets a new one for each call from outside (`Lambdas.invokeBody`). The core `Evaluator` does the
+budget is finished gets a new one for each call from outside (`Lambdas.invoke`). The core `Evaluator` does the
 same for DSLs: each `evaluate` call is an `EvaluationRun` with its own budget, and `EvaluationRun.evaluate` takes a step
 before each node.
 

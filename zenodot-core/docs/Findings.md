@@ -511,4 +511,4 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   because completion after `(String) |` needs that. Now only the caret makes it a cast. In `(value)|`, completion still
   reports the unknown class `value`.
 - Test counts of the last full run: `zenodot-core` 32, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
-  23,086 (4 skipped as in the old suite), `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.
+  23,092 (4 skipped as in the old suite), `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.
