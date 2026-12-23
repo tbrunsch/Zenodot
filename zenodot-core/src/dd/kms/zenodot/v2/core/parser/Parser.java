@@ -355,6 +355,14 @@ public final class Parser
 	}
 
 	/**
+	 * Returns whether the statement being parsed is not nested in another statement. Statements that are only valid at
+	 * the top level of a text use this to report when they are misplaced.
+	 */
+	public boolean isAtTopLevel() {
+		return statementDepth == 1;
+	}
+
+	/**
 	 * Parses statements until the end of the text or until one of the symbols {@code closingSymbols}, which is
 	 * not consumed. If a statement cannot be parsed at all, then its first token is skipped.
 	 */
