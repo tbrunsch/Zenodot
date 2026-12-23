@@ -3,7 +3,7 @@ package dd.kms.zenodot.v2.java.api;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
 
 /**
- * Creates expression parsers and lambda parsers that share settings and variables
+ * Creates expression parsers, code parsers and lambda parsers that share settings and variables
  */
 public final class ExpressionParserBuilder
 {
@@ -24,6 +24,10 @@ public final class ExpressionParserBuilder
 
 	public ExpressionParser createExpressionParser() {
 		return new ExpressionParser(settings, variables);
+	}
+
+	public CodeParser createCodeParser() {
+		return new CodeParser(settings, variables);
 	}
 
 	/**

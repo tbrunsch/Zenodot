@@ -68,6 +68,11 @@ final class RunState
 	final Map<String, ConstructUse>	constructUses		= new LinkedHashMap<>();
 
 	/**
+	 * Whether a lenient analysis has left a member to the execution, so that {@link #constructUses} may be incomplete
+	 */
+	boolean							unresolvedUntilRuntime;
+
+	/**
 	 * The direct tags of the constructs accessed in this run. Looking them up for a method searches the methods it
 	 * overrides, which is too expensive for every access in a loop. Lambdas may access constructs in other threads.
 	 */

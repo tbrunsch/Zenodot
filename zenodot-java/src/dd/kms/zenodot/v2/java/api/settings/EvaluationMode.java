@@ -1,5 +1,9 @@
 package dd.kms.zenodot.v2.java.api.settings;
 
+/**
+ * How types are determined. Static typing follows the rules of Java and is recommended for scripts written by AI
+ * agents. The other modes save casts when a person inspects objects with single expressions.
+ */
 public enum EvaluationMode
 {
 	/**
@@ -20,7 +24,8 @@ public enum EvaluationMode
 	DYNAMIC_TYPING,
 
 	/**
-	 * Hybrid between {@link #STATIC_TYPING} and {@link #DYNAMIC_TYPING}:
+	 * Only for expressions; a {@link dd.kms.zenodot.v2.java.api.CodeParser} uses {@link #STATIC_TYPING} instead. Hybrid
+	 * between {@link #STATIC_TYPING} and {@link #DYNAMIC_TYPING}:
 	 * <ul>
 	 *     <li>
 	 *         As with {@code STATIC_TYPING}, methods and assignments are not executed during code completion and when

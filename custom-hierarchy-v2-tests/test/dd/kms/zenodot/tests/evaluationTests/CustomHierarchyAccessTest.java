@@ -5,6 +5,7 @@ import dd.kms.zenodot.v2.core.access.AccessListener;
 import dd.kms.zenodot.v2.core.access.ConstructUse;
 import dd.kms.zenodot.v2.customhierarchy.CustomHierarchyExtension;
 import dd.kms.zenodot.v2.customhierarchy.HierarchyNode;
+import dd.kms.zenodot.v2.java.api.CodeParser;
 import dd.kms.zenodot.v2.java.api.EvaluationException;
 import dd.kms.zenodot.v2.java.api.ExpressionParser;
 import dd.kms.zenodot.v2.java.api.Parsers;
@@ -26,8 +27,8 @@ public class CustomHierarchyAccessTest
 
 	@Test
 	public void testHierarchyNodeIsReportedAsConstruct() {
-		ExpressionParser parser = createParser(access -> {});
-		List<ConstructUse> hierarchyUses = parser.getConstructs(EXPRESSION, false, null).stream()
+		CodeParser parser = createParser(access -> {});
+		List<ConstructUse> hierarchyUses = parser.getConstructs(EXPRESSION, null).getUses().stream()
 			.filter(use -> use.getConstruct() == HierarchyNode.class)
 			.collect(Collectors.toList());
 		assertEquals(1, hierarchyUses.size());
@@ -38,14 +39,14 @@ public class CustomHierarchyAccessTest
 	@Test
 	public void testListenerIsCalledForHierarchyNode() throws Exception {
 		List<Object> accessedConstructs = new ArrayList<>();
-		ExpressionParser parser = createParser(access -> accessedConstructs.add(access.getConstruct()));
+		ExpressionParser parser = createExpressionParser(access -> accessedConstructs.add(access.getConstruct()));
 		assertEquals(CustomHierarchy.ACTIVITY.toString(), parser.evaluate(EXPRESSION, null));
 		assertTrue(accessedConstructs.contains(HierarchyNode.class), accessedConstructs::toString);
 	}
 
 	@Test
 	public void testListenerCanDenyHierarchyNode() {
-		ExpressionParser parser = createParser(access -> {
+		ExpressionParser parser = createExpressionParser(access -> {
 			if (access.getConstruct() == HierarchyNode.class) {
 				throw new SecurityException("The hierarchy is not allowed");
 			}
@@ -54,7 +55,14 @@ public class CustomHierarchyAccessTest
 		assertInstanceOf(SecurityException.class, e.getCause());
 	}
 
-	private static ExpressionParser createParser(AccessListener listener) {
+	private static CodeParser createParser(AccessListener listener) {
+		return Parsers.createCodeParser(ParserSettingsBuilder.create()
+			.extension(CustomHierarchyExtension.create(CustomHierarchy.ROOT))
+			.extension((grammar, resolver) -> resolver.accessListener(listener))
+			.build());
+	}
+
+	private static ExpressionParser createExpressionParser(AccessListener listener) {
 		return Parsers.createExpressionParser(ParserSettingsBuilder.create()
 			.extension(CustomHierarchyExtension.create(CustomHierarchy.ROOT))
 			.extension((grammar, resolver) -> resolver.accessListener(listener))

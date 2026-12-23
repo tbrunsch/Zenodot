@@ -1,7 +1,6 @@
 package dd.kms.zenodot.v2.java.impl.interpreter;
 
 import com.google.common.collect.ImmutableList;
-import dd.kms.zenodot.v2.core.access.ConstructUse;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.eval.ExecutionAbortedError;
 import dd.kms.zenodot.v2.core.eval.Scope;
@@ -24,6 +23,7 @@ import dd.kms.zenodot.v2.java.api.eval.JavaTypes;
 import dd.kms.zenodot.v2.java.api.eval.NodeException;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
+import dd.kms.zenodot.v2.java.api.result.ConstructReport;
 import dd.kms.zenodot.v2.java.api.result.ExecutableArgumentInfo;
 import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
@@ -41,6 +41,12 @@ import java.util.*;
  */
 public final class Interpreter
 {
+	/**
+	 * Parser and handlers are recursive, so the depth of the syntax tree is limited by the stack of the thread. A long
+	 * chain such as {@code 1 + 1 + ...} is a deep tree as well.
+	 */
+	private static final String				NESTED_TOO_DEEPLY	= "The text is nested too deeply or contains too long a chain of operators or calls";
+
 	private final ParserSettings			settings;
 	private final ResolverConfiguration		config;
 	private final Variables					variables;
@@ -76,10 +82,29 @@ public final class Interpreter
 		return Value.indeterminate(JavaTypes.of(thisClass));
 	}
 
-	ParseResult parse(Source source) {
-		return source.code
-			? Parser.parseStatements(config.getGrammar(), source.text)
-			: Parser.parseExpression(config.getGrammar(), source.text);
+	private ParseResult parse(Source source) throws SyntaxException {
+		try {
+			return source.code
+				? Parser.parseStatements(config.getGrammar(), source.text)
+				: Parser.parseExpression(config.getGrammar(), source.text);
+		} catch (StackOverflowError e) {
+			throw new SyntaxException(source.text, 0, NESTED_TOO_DEEPLY, e);
+		}
+	}
+
+	/**
+	 * Code has static typing instead of mixed typing (see {@link dd.kms.zenodot.v2.java.api.CodeParser})
+	 */
+	private EvaluationMode getEvaluationMode(Source source) {
+		EvaluationMode mode = settings.getEvaluationMode();
+		return source.code && mode == EvaluationMode.MIXED ? EvaluationMode.STATIC_TYPING : mode;
+	}
+
+	/**
+	 * The policy of an analysis whose text is executed later or not at all
+	 */
+	private static Policy getAnalysisPolicy(EvaluationMode mode) {
+		return mode == EvaluationMode.DYNAMIC_TYPING ? Policy.lenientAnalysis() : Policy.analysis(mode);
 	}
 
 	/*
@@ -88,7 +113,7 @@ public final class Interpreter
 	@Nullable
 	public Object evaluate(Source source, Value thisValue, Expectation expectation) throws ParseException {
 		ParseResult parseResult = parse(source);
-		EvaluationMode mode = settings.getEvaluationMode();
+		EvaluationMode mode = getEvaluationMode(source);
 		// the execution uses what the analysis has resolved, like the executions of a compiled text
 		ResolutionCache cache = new ResolutionCache();
 		if (mode != EvaluationMode.DYNAMIC_TYPING || parseResult.hasSyntaxErrors()) {
@@ -103,29 +128,32 @@ public final class Interpreter
 	 */
 	public Compiled compile(Source source, Value thisValue, Expectation expectation) throws ParseException {
 		ParseResult parseResult = parse(source);
-		EvaluationMode mode = settings.getEvaluationMode();
-		Policy policy = mode == EvaluationMode.DYNAMIC_TYPING ? Policy.lenientAnalysis() : Policy.analysis(mode);
 		ResolutionCache cache = new ResolutionCache();
-		RunState analysis = analyse(parseResult, source, thisValue, policy, expectation, cache);
+		RunState analysis = analyse(parseResult, source, thisValue, getAnalysisPolicy(getEvaluationMode(source)), expectation, cache);
 		throwIfErrors(parseResult, analysis);
 		Class<?> resultType = analysis.resultType;
 		Class<?> lambdaResultType = analysis.lambdaResultTypes.get(parseResult.getRoot());
-		List<ConstructUse> constructUses = ImmutableList.copyOf(analysis.constructUses.values());
-		return new Compiled(parseResult, source, expectation, cache, resultType, lambdaResultType, constructUses);
+		return new Compiled(parseResult, source, expectation, cache, resultType, lambdaResultType, createConstructReport(analysis, ImmutableList.of()));
 	}
 
 	/**
-	 * Returns the uses of constructs in the text, tagged or not. The text is analysed without side effects. This
-	 * method cannot throw a {@link ParseException}, so an abort is thrown as {@link ExecutionAbortedError}.
+	 * Reports the uses of constructs in the text. The text is analysed without side effects. This method cannot throw a
+	 * {@link ParseException}, so an abort is thrown as {@link ExecutionAbortedError}.
 	 */
-	public List<ConstructUse> getConstructs(Source source, Value thisValue) {
-		ParseResult parseResult = parse(source);
+	public ConstructReport getConstructs(Source source, Value thisValue, Expectation expectation) {
 		try {
-			RunState analysis = analyse(parseResult, source, thisValue, Policy.analysis(settings.getEvaluationMode()), Expectation.NONE, new ResolutionCache());
-			return ImmutableList.copyOf(analysis.constructUses.values());
+			ParseResult parseResult = parse(source);
+			RunState analysis = analyse(parseResult, source, thisValue, getAnalysisPolicy(getEvaluationMode(source)), expectation, new ResolutionCache());
+			return createConstructReport(analysis, getSortedErrors(parseResult, analysis));
+		} catch (SyntaxException e) {
+			return new ConstructReport(ImmutableList.of(), e.getErrors(), false);
 		} catch (ExecutionAbortedException e) {
 			throw (ExecutionAbortedError) e.getCause();
 		}
+	}
+
+	private static ConstructReport createConstructReport(RunState analysis, List<Diagnostic> errors) {
+		return new ConstructReport(ImmutableList.copyOf(analysis.constructUses.values()), errors, analysis.unresolvedUntilRuntime);
 	}
 
 	public final class Compiled
@@ -138,16 +166,16 @@ public final class Interpreter
 		private final Class<?>					resultType;
 		@Nullable
 		private final Class<?>					lambdaResultType;
-		private final List<ConstructUse>		constructUses;
+		private final ConstructReport			constructs;
 
-		Compiled(ParseResult parseResult, Source source, Expectation expectation, ResolutionCache cache, @Nullable Class<?> resultType, @Nullable Class<?> lambdaResultType, List<ConstructUse> constructUses) {
+		Compiled(ParseResult parseResult, Source source, Expectation expectation, ResolutionCache cache, @Nullable Class<?> resultType, @Nullable Class<?> lambdaResultType, ConstructReport constructs) {
 			this.parseResult = parseResult;
 			this.source = source;
 			this.expectation = expectation;
 			this.cache = cache;
 			this.resultType = resultType;
 			this.lambdaResultType = lambdaResultType;
-			this.constructUses = constructUses;
+			this.constructs = constructs;
 		}
 
 		@Nullable
@@ -165,8 +193,8 @@ public final class Interpreter
 			return lambdaResultType;
 		}
 
-		public List<ConstructUse> getConstructs() {
-			return constructUses;
+		public ConstructReport getConstructs() {
+			return constructs;
 		}
 	}
 
@@ -257,7 +285,7 @@ public final class Interpreter
 	 */
 	@Nullable
 	private Signals.CompletionFound runForCompletion(ParseResult parseResult, Source source, Value thisValue, Expectation expectation, @Nullable Node target, int caretPosition, @Nullable Node argumentInfoCall, int argumentInfoIndex) throws ParseException {
-		Policy policy = Policy.completion(settings.getEvaluationMode());
+		Policy policy = Policy.completion(getEvaluationMode(source));
 		RunState run = new RunState(config, settings, source.text, new ResolutionCache(), thisValue.getDeclaredClass(), true, false, parseResult.getRoot(), target, caretPosition);
 		run.argumentInfoCall = argumentInfoCall;
 		run.argumentInfoIndex = argumentInfoIndex;
@@ -305,6 +333,8 @@ public final class Interpreter
 			run.addDiagnostic(Diagnostic.evaluationError(e.node.getStart(), e.node.getEnd(), describe(e.getThrown()), e.getThrown()));
 		} catch (Signals.ReturnSignal e) {
 			// only in execution runs for code completion: the run ends before the target has been reached
+		} catch (StackOverflowError e) {
+			run.addDiagnostic(Diagnostic.syntaxError(root.getStart(), root.getEnd(), NESTED_TOO_DEEPLY, false));
 		} catch (ExecutionAbortedError e) {
 			throw new ExecutionAbortedException(e);
 		} finally {
@@ -315,7 +345,7 @@ public final class Interpreter
 	@Nullable
 	private Object execute(ParseResult parseResult, Source source, Value thisValue, Expectation expectation, ResolutionCache cache) throws ParseException {
 		RunState run = new RunState(config, settings, source.text, cache, thisValue.getDeclaredClass(), false, false, parseResult.getRoot(), null, -1);
-		Context ctx = createRootContext(run, Policy.execution(settings.getEvaluationMode()), thisValue);
+		Context ctx = createRootContext(run, Policy.execution(getEvaluationMode(source)), thisValue);
 		Node root = parseResult.getRoot();
 		try {
 			Value result = source.code ? ctx.evaluate(root, expectation) : ctx.evaluateObject(root, expectation);
@@ -330,6 +360,9 @@ public final class Interpreter
 			throw new EvaluationException(source.text, error.getStart(), error.getMessage(), thrown, ImmutableList.of(error));
 		} catch (NodeException e) {
 			throw toParseException(source.text, e);
+		} catch (StackOverflowError e) {
+			// only possible if the analysis has been skipped (dynamic typing) or had more stack left
+			throw new EvaluationException(source.text, root.getStart(), NESTED_TOO_DEEPLY, e);
 		} catch (ExecutionAbortedError e) {
 			throw new ExecutionAbortedException(e);
 		} finally {
@@ -403,9 +436,14 @@ public final class Interpreter
 	}
 
 	private static void throwIfErrors(ParseResult parseResult, RunState run) throws ParseException {
-		List<Diagnostic> diagnostics = new ArrayList<>(parseResult.getSyntaxErrors());
-		diagnostics.addAll(run.diagnostics);
-		throwIfErrors(parseResult.getText(), diagnostics);
+		throwIfErrors(parseResult.getText(), getSortedErrors(parseResult, run));
+	}
+
+	private static List<Diagnostic> getSortedErrors(ParseResult parseResult, RunState run) {
+		List<Diagnostic> errors = new ArrayList<>(parseResult.getSyntaxErrors());
+		errors.addAll(run.diagnostics);
+		errors.sort(Diagnostics.REPORTING_ORDER);
+		return errors;
 	}
 
 	/**

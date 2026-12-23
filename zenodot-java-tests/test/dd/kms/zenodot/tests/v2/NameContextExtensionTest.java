@@ -6,7 +6,7 @@ import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.parselets.NameNode;
 import dd.kms.zenodot.v2.core.parser.Parser;
 import dd.kms.zenodot.v2.core.tokens.Token;
-import dd.kms.zenodot.v2.java.api.ExpressionParser;
+import dd.kms.zenodot.v2.java.api.CodeParser;
 import dd.kms.zenodot.v2.java.api.ParseException;
 import dd.kms.zenodot.v2.java.api.Parsers;
 import dd.kms.zenodot.v2.java.api.ResolverBuilder;
@@ -122,8 +122,8 @@ public class NameContextExtensionTest
 	}
 
 	private static List<String> getCompletions(String code) throws ParseException {
-		ExpressionParser parser = Parsers.createExpressionParser(ParserSettingsBuilder.create().extension(new UnitExtension()).build());
-		return parser.getCodeCompletions(code, code.length(), null).stream()
+		CodeParser parser = Parsers.createCodeParser(ParserSettingsBuilder.create().extension(new UnitExtension()).build());
+		return parser.getCompletions(code, code.length(), null).stream()
 			.sorted(Parsers.COMPLETION_COMPARATOR)
 			.map(CodeCompletion::toString)
 			.collect(Collectors.toList());

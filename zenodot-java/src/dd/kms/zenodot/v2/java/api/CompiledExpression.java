@@ -1,10 +1,8 @@
 package dd.kms.zenodot.v2.java.api;
 
-import dd.kms.zenodot.v2.core.access.ConstructUse;
 import dd.kms.zenodot.v2.core.common.Nullable;
+import dd.kms.zenodot.v2.java.api.result.ConstructReport;
 import dd.kms.zenodot.v2.java.impl.interpreter.Interpreter;
-
-import java.util.List;
 
 /**
  * An analysed expression or code that can be evaluated several times, also for different {@code this}
@@ -32,10 +30,18 @@ public class CompiledExpression
 	}
 
 	/**
-	 * The uses of constructs in the text, tagged or not, with their source range and tags. A host can check them,
-	 * e.g. against a list of allowed constructs, before it evaluates the text.
+	 * Evaluates the text with {@code null} as {@code this}
 	 */
-	public List<ConstructUse> getConstructs() {
+	@Nullable
+	public Object evaluate() throws ParseException {
+		return evaluate(null);
+	}
+
+	/**
+	 * Reports the uses of constructs in the text. The report has no errors, but under dynamic typing it may still be
+	 * incomplete (see {@link ConstructReport#isComplete()}).
+	 */
+	public ConstructReport getConstructs() {
 		return compiled.getConstructs();
 	}
 }

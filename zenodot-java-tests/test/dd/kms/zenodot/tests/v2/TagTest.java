@@ -2,8 +2,8 @@ package dd.kms.zenodot.tests.v2;
 
 import com.google.common.collect.ImmutableSet;
 import dd.kms.zenodot.v2.core.access.ConstructUse;
+import dd.kms.zenodot.v2.java.api.CodeParser;
 import dd.kms.zenodot.v2.java.api.EvaluationException;
-import dd.kms.zenodot.v2.java.api.ExpressionParser;
 import dd.kms.zenodot.v2.java.api.Parsers;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
 import dd.kms.zenodot.v2.java.common.AccessModifier;
@@ -26,9 +26,9 @@ public class TagTest
 	@Test
 	public void testTaggedConstructsAreReportedWithEffectiveTags() throws Exception {
 		Method deleteAll = TestClass.class.getDeclaredMethod("deleteAll");
-		ExpressionParser parser = createParser(deleteAll, new ArrayList<>(), false);
+		CodeParser parser = createParser(deleteAll, new ArrayList<>(), false);
 		String code = "int n = count(); deleteAll(); return n;";
-		List<ConstructUse> taggedConstructs = parser.getConstructs(code, true, new TestClass()).stream()
+		List<ConstructUse> taggedConstructs = parser.getConstructs(code, new TestClass()).getUses().stream()
 			.filter(use -> !use.getTags().isEmpty())
 			.collect(Collectors.toList());
 		assertEquals(1, taggedConstructs.size());
@@ -45,7 +45,7 @@ public class TagTest
 		Method deleteAll = TestClass.class.getDeclaredMethod("deleteAll");
 		List<Object> accessedConstructs = new ArrayList<>();
 		TestClass testInstance = new TestClass();
-		createParser(deleteAll, accessedConstructs, false).execute("deleteAll();", testInstance);
+		createParser(deleteAll, accessedConstructs, false).evaluate("deleteAll();", testInstance);
 		assertEquals(1, accessedConstructs.size());
 		assertEquals(deleteAll, accessedConstructs.get(0));
 		assertEquals(0, testInstance.count());
@@ -55,13 +55,13 @@ public class TagTest
 	public void testListenerCanBlockAccess() throws Exception {
 		Method deleteAll = TestClass.class.getDeclaredMethod("deleteAll");
 		TestClass testInstance = new TestClass();
-		ExpressionParser parser = createParser(deleteAll, new ArrayList<>(), true);
-		assertThrows(EvaluationException.class, () -> parser.execute("deleteAll();", testInstance));
+		CodeParser parser = createParser(deleteAll, new ArrayList<>(), true);
+		assertThrows(EvaluationException.class, () -> parser.evaluate("deleteAll();", testInstance));
 		assertEquals(3, testInstance.count());
 	}
 
-	private static ExpressionParser createParser(Method taggedMethod, List<Object> accessedConstructs, boolean block) {
-		return Parsers.createExpressionParser(ParserSettingsBuilder.create()
+	private static CodeParser createParser(Method taggedMethod, List<Object> accessedConstructs, boolean block) {
+		return Parsers.createCodeParser(ParserSettingsBuilder.create()
 			.minimumMethodAccessModifier(AccessModifier.PACKAGE_PRIVATE)
 			.extension((grammar, resolver) -> resolver
 				.tag(taggedMethod, WRITE_ACCESS)

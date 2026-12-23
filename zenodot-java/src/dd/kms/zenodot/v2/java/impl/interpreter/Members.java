@@ -68,7 +68,7 @@ final class Members
 			return nullTarget(ctx, nameNode, "field '" + name + "'");
 		}
 		if (ctx.isLenient() && target.isIndeterminate()) {
-			return new Signals.UnresolvableUntilRuntime();
+			return ctx.unresolvableUntilRuntime();
 		}
 		// distinguish between "unknown field" and "field not visible"
 		boolean exists = !getFields(ctx, clazz, name, target.getKind() == Value.Kind.TYPE, false).isEmpty();
@@ -158,7 +158,7 @@ final class Members
 		List<Method> methods = getMethods(ctx, clazz, name, staticOnly, true);
 		if (methods.isEmpty()) {
 			if (ctx.isLenient() && target.isIndeterminate()) {
-				throw new Signals.UnresolvableUntilRuntime();
+				throw ctx.unresolvableUntilRuntime();
 			}
 			boolean exists = !getMethods(ctx, clazz, name, staticOnly, false).isEmpty();
 			throw ctx.error(nameNode, exists ? "Method '" + name + "' is not visible" : "Unknown method '" + name + "'");
@@ -315,7 +315,7 @@ final class Members
 			Class<?> argumentType = ctx.getEffectiveType(value).toClass();
 			candidates.removeIf(executable -> !Executables.acceptsArgument(executable, argIndex, argumentType));
 			if (candidates.isEmpty() && ctx.isLenient() && value.isIndeterminate()) {
-				throw new Signals.UnresolvableUntilRuntime();
+				throw ctx.unresolvableUntilRuntime();
 			}
 			values.add(value);
 			previousObjects.add(value.getObject());

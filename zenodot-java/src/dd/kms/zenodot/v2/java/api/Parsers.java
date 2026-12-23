@@ -27,6 +27,10 @@ public final class Parsers
 		return createExpressionParserBuilder(settings).createExpressionParser();
 	}
 
+	public static CodeParser createCodeParser(ParserSettings settings) {
+		return createExpressionParserBuilder(settings).createCodeParser();
+	}
+
 	public static ExpressionParserBuilder createExpressionParserBuilder(ParserSettings settings) {
 		return new ExpressionParserBuilder(settings);
 	}

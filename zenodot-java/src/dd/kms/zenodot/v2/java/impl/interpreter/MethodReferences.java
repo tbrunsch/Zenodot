@@ -180,7 +180,7 @@ final class MethodReferences
 			.collect(Collectors.toList());
 		if (methods.isEmpty()) {
 			if (ctx.isLenient() && qualifier.isIndeterminate()) {
-				throw new Signals.UnresolvableUntilRuntime();
+				throw ctx.unresolvableUntilRuntime();
 			}
 			boolean exists = !Members.getMethods(ctx, clazz, methodName, false, false).isEmpty();
 			if (!exists && targetNode instanceof ThisNode && ctx.run.scriptMethods.isDeclared(methodName)) {

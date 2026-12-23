@@ -43,6 +43,16 @@ public final class LambdaExpressionParser<T> extends ExpressionParser
 	}
 
 	@Override
+	public T evaluate(String expression) throws ParseException {
+		return evaluate(expression, null);
+	}
+
+	@Override
+	public CompiledLambdaExpression<T> compile(String expression) throws ParseException {
+		return compile(expression, null);
+	}
+
+	@Override
 	public T evaluate(String expression, @Nullable Object thisValue) throws ParseException {
 		Object result = super.evaluate(expression, thisValue);
 		if (!functionalInterface.isInstance(result)) {
@@ -53,12 +63,12 @@ public final class LambdaExpressionParser<T> extends ExpressionParser
 
 	@Override
 	public CompiledLambdaExpression<T> compile(String expression, @Nullable Object thisValue) throws ParseException {
-		return createCompiledLambda(expression, interpreter.compile(expression(expression), Interpreter.thisValue(thisValue), getExpectation()));
+		return createCompiledLambda(expression, interpreter.compile(source(expression), Interpreter.thisValue(thisValue), getExpectation()));
 	}
 
 	@Override
-	public CompiledLambdaExpression<T> compile(String expression, Class<?> thisType) throws ParseException {
-		return createCompiledLambda(expression, interpreter.compile(expression(expression), Interpreter.thisType(thisType), getExpectation()));
+	public CompiledLambdaExpression<T> compileForType(String expression, Class<?> thisType) throws ParseException {
+		return createCompiledLambda(expression, interpreter.compile(source(expression), Interpreter.thisType(thisType), getExpectation()));
 	}
 
 	private CompiledLambdaExpression<T> createCompiledLambda(String expression, Interpreter.Compiled compiled) throws ParseException {

@@ -1,6 +1,7 @@
 package dd.kms.zenodot.tests.v2;
 
 import dd.kms.zenodot.v2.core.access.AccessListener;
+import dd.kms.zenodot.v2.java.api.CodeParser;
 import dd.kms.zenodot.v2.java.api.EvaluationException;
 import dd.kms.zenodot.v2.java.api.ExpressionParser;
 import dd.kms.zenodot.v2.java.api.Parsers;
@@ -28,43 +29,51 @@ public class ClassInitializationTest
 
 	@Test
 	public void testClassIsInitializedOnlyOnCheckedAccess() throws Exception {
-		ExpressionParser denyingParser = createParser(access -> {
+		AccessListener denyingListener = access -> {
 			throw new SecurityException("denied");
-		});
+		};
+		CodeParser denyingParser = createParser(denyingListener);
+		ExpressionParser denyingExpressionParser = createExpressionParser(denyingListener);
 
 		// analysis: naming the class, and reading a static field, whose value analysis runs do not read
-		denyingParser.getConstructs(CLASS_NAME + " target = null; int v = " + CLASS_NAME + ".value; return target;", true, null);
+		denyingParser.getConstructs(CLASS_NAME + " target = null; int v = " + CLASS_NAME + ".value; return target;", null);
 		assertFalse(INITIALIZED.get(), "initialized by analysis");
 
 		// code completion
 		String text = CLASS_NAME + ".val";
-		denyingParser.getCompletions(text, text.length(), null);
+		denyingExpressionParser.getCompletions(text, text.length(), null);
 		assertFalse(INITIALIZED.get(), "initialized by code completion");
 
 		// execution without access to a member
-		ExpressionParser allowingParser = createParser(access -> {});
-		allowingParser.execute(CLASS_NAME + " target = null; Object o = (" + CLASS_NAME + ") null; return o;", null);
+		CodeParser allowingParser = createParser(access -> {});
+		allowingParser.evaluate(CLASS_NAME + " target = null; Object o = (" + CLASS_NAME + ") null; return o;", null);
 		assertFalse(INITIALIZED.get(), "initialized by a declaration or a cast");
 
 		// imports, and the analysis of a statically imported field
-		allowingParser.execute("import " + CLASS_NAME + "; import static " + CLASS_NAME + ".*; return 1;", null);
-		denyingParser.getConstructs("import static " + CLASS_NAME + ".*; int v = value;", true, null);
+		allowingParser.evaluate("import " + CLASS_NAME + "; import static " + CLASS_NAME + ".*; return 1;", null);
+		denyingParser.getConstructs("import static " + CLASS_NAME + ".*; int v = value;", null);
 		assertFalse(INITIALIZED.get(), "initialized by an import");
 
 		// a denied access does not initialize the class, neither does the analysis before the execution
-		assertThrows(EvaluationException.class, () -> denyingParser.evaluate(CLASS_NAME + ".value", null));
+		assertThrows(EvaluationException.class, () -> denyingExpressionParser.evaluate(CLASS_NAME + ".value", null));
 		assertFalse(INITIALIZED.get(), "initialized by a denied access");
 
 		// an allowed access initializes the class after the listener has been called
 		List<Boolean> initializedBeforeAccess = new ArrayList<>();
-		ExpressionParser recordingParser = createParser(access -> initializedBeforeAccess.add(INITIALIZED.get()));
+		ExpressionParser recordingParser = createExpressionParser(access -> initializedBeforeAccess.add(INITIALIZED.get()));
 		assertEquals(5, recordingParser.evaluate(CLASS_NAME + ".value", null));
 		assertEquals(1, initializedBeforeAccess.size());
 		assertFalse(initializedBeforeAccess.get(0));
 		assertTrue(INITIALIZED.get());
 	}
 
-	private static ExpressionParser createParser(AccessListener listener) {
+	private static CodeParser createParser(AccessListener listener) {
+		return Parsers.createCodeParser(ParserSettingsBuilder.create()
+			.extension((grammar, resolver) -> resolver.accessListener(listener))
+			.build());
+	}
+
+	private static ExpressionParser createExpressionParser(AccessListener listener) {
 		return Parsers.createExpressionParser(ParserSettingsBuilder.create()
 			.extension((grammar, resolver) -> resolver.accessListener(listener))
 			.build());

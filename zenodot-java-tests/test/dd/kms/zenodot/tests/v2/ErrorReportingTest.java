@@ -1,19 +1,25 @@
 package dd.kms.zenodot.tests.v2;
 
 import dd.kms.zenodot.v2.core.parser.Diagnostic;
+import dd.kms.zenodot.v2.java.api.CodeParser;
 import dd.kms.zenodot.v2.java.api.EvaluationException;
 import dd.kms.zenodot.v2.java.api.ExpressionParser;
+import dd.kms.zenodot.v2.java.api.JavaParser;
 import dd.kms.zenodot.v2.java.api.ParseException;
 import dd.kms.zenodot.v2.java.api.Parsers;
 import dd.kms.zenodot.v2.java.api.SemanticException;
 import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
+import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -23,18 +29,19 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 public class ErrorReportingTest
 {
-	private final ExpressionParser	parser	= Parsers.createExpressionParser(ParserSettingsBuilder.create().build());
+	private final CodeParser		parser				= Parsers.createCodeParser(ParserSettingsBuilder.create().build());
+	private final ExpressionParser	expressionParser	= Parsers.createExpressionParser(ParserSettingsBuilder.create().build());
 
 	@Test
 	public void testLeftmostErrorIsReported() {
 		// a syntax error at position 13 and a semantic error at position 0
-		SemanticException e = assertThrows(SemanticException.class, () -> parser.execute("unknown = 1; int = 2;", null));
+		SemanticException e = assertThrows(SemanticException.class, () -> parser.evaluate("unknown = 1; int = 2;", null));
 		assertEquals(0, e.getPosition(), e.getMessage());
 	}
 
 	@Test
 	public void testSyntaxErrorAfterSemanticError() {
-		SemanticException e = assertThrows(SemanticException.class, () -> parser.evaluate("\"abc\".unknownMethod() + (", null));
+		SemanticException e = assertThrows(SemanticException.class, () -> expressionParser.evaluate("\"abc\".unknownMethod() + (", null));
 		assertEquals(6, e.getPosition(), e.getMessage());
 	}
 
@@ -54,7 +61,7 @@ public class ErrorReportingTest
 	 */
 	@Test
 	public void testErrorsBeforeUnreachedCaretAreReported() {
-		SemanticException e = assertThrows(SemanticException.class, () -> parser.getCodeCompletions("unknown.foo(\"abc\".len", 21, null));
+		SemanticException e = assertThrows(SemanticException.class, () -> parser.getCompletions("unknown.foo(\"abc\".len", 21, null));
 		assertEquals(0, e.getPosition(), e.getMessage());
 		assertTrue(e.getMessage().contains("unknown"), e.getMessage());
 	}
@@ -62,7 +69,7 @@ public class ErrorReportingTest
 	@Test
 	public void testAllErrorsAreListed() {
 		String code = "unknown = 1; int n = ; \"abc\".foo();";
-		SemanticException e = assertThrows(SemanticException.class, () -> parser.execute(code, null));
+		SemanticException e = assertThrows(SemanticException.class, () -> parser.evaluate(code, null));
 		List<Diagnostic> errors = e.getErrors();
 		assertEquals(Arrays.asList(Diagnostic.Kind.SEMANTIC, Diagnostic.Kind.SYNTAX, Diagnostic.Kind.SEMANTIC), getKinds(errors), errors::toString);
 		assertEquals(Arrays.asList(0, code.indexOf(" ;") + 1, code.indexOf("foo")), getStarts(errors), errors::toString);
@@ -75,7 +82,7 @@ public class ErrorReportingTest
 	@Test
 	public void testNoFollowUpErrorAfterFailedInitializer() {
 		String code = "String s = unknown(); int n = s.length();";
-		SemanticException e = assertThrows(SemanticException.class, () -> parser.execute(code, null));
+		SemanticException e = assertThrows(SemanticException.class, () -> parser.evaluate(code, null));
 		assertEquals(Collections.singletonList(code.indexOf("unknown")), getStarts(e.getErrors()), e.getErrors()::toString);
 	}
 
@@ -85,13 +92,13 @@ public class ErrorReportingTest
 	@Test
 	public void testNoFollowUpErrorForLaterDeclarators() {
 		String code = "String s = unknown(), t = \"abc\"; int n = t.length();";
-		SemanticException e = assertThrows(SemanticException.class, () -> parser.execute(code, null));
+		SemanticException e = assertThrows(SemanticException.class, () -> parser.evaluate(code, null));
 		assertEquals(Collections.singletonList(code.indexOf("unknown")), getStarts(e.getErrors()), e.getErrors()::toString);
 	}
 
 	@Test
 	public void testExecutionErrorIsListed() {
-		EvaluationException e = assertThrows(EvaluationException.class, () -> parser.execute("Object o = null; o.hashCode();", null));
+		EvaluationException e = assertThrows(EvaluationException.class, () -> parser.evaluate("Object o = null; o.hashCode();", null));
 		Diagnostic error = e.getErrors().get(0);
 		assertEquals(1, e.getErrors().size(), e.getErrors()::toString);
 		assertEquals(Diagnostic.Kind.EVALUATION, error.getKind());
@@ -103,7 +110,7 @@ public class ErrorReportingTest
 
 	@Test
 	public void testCompletionListsOnlyErrorsBeforeCaret() {
-		SemanticException e = assertThrows(SemanticException.class, () -> parser.getCodeCompletions("unknown.foo(\"abc\".len); other = 1;", 21, null));
+		SemanticException e = assertThrows(SemanticException.class, () -> parser.getCompletions("unknown.foo(\"abc\".len); other = 1;", 21, null));
 		assertEquals(Collections.singletonList(0), getStarts(e.getErrors()), e.getErrors()::toString);
 	}
 
@@ -123,20 +130,58 @@ public class ErrorReportingTest
 	 */
 	@Test
 	public void testNoSemanticErrorForMissingType() {
-		ParseException e = assertThrows(ParseException.class, () -> parser.execute("1 instanceof 2;", null));
+		ParseException e = assertThrows(ParseException.class, () -> parser.evaluate("1 instanceof 2;", null));
 		assertEquals(Collections.singletonList(Diagnostic.Kind.SYNTAX), getKinds(e.getErrors()), e.getErrors()::toString);
 	}
 
 	@Test
 	public void testMergedSyntaxErrorAfterSemanticError() {
 		String code = "unknown = 1; int = 2;";
-		SemanticException e = assertThrows(SemanticException.class, () -> parser.execute(code, null));
+		SemanticException e = assertThrows(SemanticException.class, () -> parser.evaluate(code, null));
 		assertEquals(Collections.singletonList("Expected '.' or 'class', but found '='"), getSyntaxErrorMessages(e), e.getErrors()::toString);
 	}
 
 	private void assertSyntaxErrors(String code, String... expectedMessages) {
-		ParseException e = assertThrows(ParseException.class, () -> parser.execute(code, null));
+		ParseException e = assertThrows(ParseException.class, () -> parser.evaluate(code, null));
 		assertEquals(Arrays.asList(expectedMessages), getSyntaxErrorMessages(e), e.getErrors()::toString);
+	}
+
+	/**
+	 * Parser and handlers are recursive. A script must not be able to throw a {@link StackOverflowError} at the host.
+	 */
+	@ParameterizedTest
+	@EnumSource(EvaluationMode.class)
+	public void testTooDeeplyNestedText(EvaluationMode mode) {
+		int depth = 100_000;
+		String parentheses = repeat("(", depth) + "1" + repeat(")", depth);
+		String chain = "1" + repeat("+1", depth);
+		JavaParser deepParser = Parsers.createExpressionParser(ParserSettingsBuilder.create().evaluationMode(mode).build());
+		for (String text : new String[]{ parentheses, chain }) {
+			for (ParseException e : new ParseException[]{
+				assertThrows(ParseException.class, () -> deepParser.evaluate(text)),
+				assertThrows(ParseException.class, () -> deepParser.compile(text)),
+				assertThrows(ParseException.class, () -> deepParser.getCompletions(text, text.length())) }) {
+				assertTrue(e.getMessage().contains("nested too deeply"), e.getMessage());
+			}
+			assertFalse(deepParser.getConstructs(text).isComplete());
+		}
+	}
+
+	private static String repeat(String text, int count) {
+		return String.join("", Collections.nCopies(count, text));
+	}
+
+	@Test
+	public void testPositionIsIndependentOfLocale() {
+		Locale defaultLocale = Locale.getDefault();
+		Locale.setDefault(Locale.GERMANY);
+		try {
+			String code = repeat(" ", 1234) + "unknown();";
+			ParseException e = assertThrows(ParseException.class, () -> parser.evaluate(code));
+			assertEquals("Parse exception at position 1234: Unknown method 'unknown'", e.getMessage());
+		} finally {
+			Locale.setDefault(defaultLocale);
+		}
 	}
 
 	private static List<String> getSyntaxErrorMessages(ParseException e) {
@@ -155,7 +200,7 @@ public class ErrorReportingTest
 	}
 
 	private String getFirstCompletion(String code, int caretPosition) throws ParseException {
-		List<CodeCompletion> completions = new ArrayList<>(parser.getCodeCompletions(code, caretPosition, null));
+		List<CodeCompletion> completions = new ArrayList<>(parser.getCompletions(code, caretPosition, null));
 		completions.sort(Parsers.COMPLETION_COMPARATOR);
 		return completions.get(0).toString();
 	}

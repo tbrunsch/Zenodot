@@ -84,7 +84,7 @@ public class ScriptMethodTest
 	@EnumSource(EvaluationMode.class)
 	public void testCallFromLambda(EvaluationMode mode) throws ParseException {
 		assertResult(mode, 12,	"int twice(int x) { return 2 * x; } return java.util.stream.IntStream.of(1, 2, 3).map(x -> twice(x)).sum();");
-		IntSupplier supplier = (IntSupplier) createParser(mode).execute("int n = 1; int next() { n++; return n; } java.util.function.IntSupplier s = () -> next(); return s;", new TestClass());
+		IntSupplier supplier = (IntSupplier) createParser(mode).evaluate("int n = 1; int next() { n++; return n; } java.util.function.IntSupplier s = () -> next(); return s;", new TestClass());
 		// after the run
 		assertEquals(2, supplier.getAsInt());
 		assertEquals(3, supplier.getAsInt());
@@ -134,13 +134,13 @@ public class ScriptMethodTest
 	public void testUserVariables(EvaluationMode mode) throws ParseException {
 		Variables variables = Variables.create();
 		variables.createVariable("user", 5, false);
-		ExpressionParser parser = createParser(mode, variables);
-		assertEquals(6, parser.execute("int f() { user++; return user; } return f();", new TestClass()));
+		CodeParser parser = createParser(mode, variables);
+		assertEquals(6, parser.evaluate("int f() { user++; return user; } return f();", new TestClass()));
 		assertEquals(6, variables.getValue("user"));
-		assertEquals(1, parser.execute("int f(int user) { return user; } return f(1);", new TestClass()));
-		assertEquals(2, parser.execute("int user = 2; int f() { return user; } return f();", new TestClass()));
+		assertEquals(1, parser.evaluate("int f(int user) { return user; } return f(1);", new TestClass()));
+		assertEquals(2, parser.evaluate("int user = 2; int f() { return user; } return f();", new TestClass()));
 		// the script variable is declared after the method
-		assertEquals(6, parser.execute("int f() { return user; } int user = 2; return f();", new TestClass()));
+		assertEquals(6, parser.evaluate("int f() { return user; } int user = 2; return f();", new TestClass()));
 	}
 
 	/*
@@ -240,7 +240,7 @@ public class ScriptMethodTest
 	public void testAllErrorsAreListed() {
 		// the bodies are analysed even if the method is not called; the call of a method with an invalid signature is no further error
 		String code = "int f(Unknown u) { return u.foo(); } int g() { return unknown; } int x = f(1); x.foo();";
-		ParseException e = assertThrows(ParseException.class, () -> createParser(EvaluationMode.MIXED).execute(code, new TestClass()));
+		ParseException e = assertThrows(ParseException.class, () -> createParser(EvaluationMode.MIXED).evaluate(code, new TestClass()));
 		List<Integer> starts = e.getErrors().stream().map(Diagnostic::getStart).collect(Collectors.toList());
 		assertEquals(Arrays.asList(code.indexOf("Unknown"), code.indexOf("unknown"), code.lastIndexOf("foo")), starts, e.getErrors()::toString);
 	}
@@ -249,7 +249,7 @@ public class ScriptMethodTest
 	@EnumSource(EvaluationMode.class)
 	public void testExceptionInMethod(EvaluationMode mode) {
 		String code = "void f() { throw new IllegalStateException(\"x\"); } f();";
-		EvaluationException e = assertThrows(EvaluationException.class, () -> createParser(mode).execute(code, new TestClass()));
+		EvaluationException e = assertThrows(EvaluationException.class, () -> createParser(mode).evaluate(code, new TestClass()));
 		assertInstanceOf(IllegalStateException.class, e.getCause());
 		assertEquals(code.indexOf("throw"), e.getPosition());
 	}
@@ -257,18 +257,18 @@ public class ScriptMethodTest
 	@ParameterizedTest
 	@EnumSource(EvaluationMode.class)
 	public void testEndlessRecursion(EvaluationMode mode) throws ParseException {
-		EvaluationException e = assertThrows(EvaluationException.class, () -> createParser(mode).execute("int f(int n) { return f(n + 1); } return f(0);", new TestClass()));
+		EvaluationException e = assertThrows(EvaluationException.class, () -> createParser(mode).evaluate("int f(int n) { return f(n + 1); } return f(0);", new TestClass()));
 		assertInstanceOf(StackOverflowError.class, e.getCause());
 		assertResult(mode, "caught",	"int f(int n) { return f(n + 1); } try { f(0); } catch (StackOverflowError e) { return \"caught\"; } return null;");
-		ExpressionParser limitedParser = Parsers.createExpressionParser(ParserSettingsBuilder.create().evaluationMode(mode).stepLimit(500).build());
-		ExecutionAbortedException aborted = assertThrows(ExecutionAbortedException.class, () -> limitedParser.execute("int f(int n) { return f(n + 1); } return f(0);", null));
+		CodeParser limitedParser = Parsers.createCodeParser(ParserSettingsBuilder.create().evaluationMode(mode).stepLimit(500).build());
+		ExecutionAbortedException aborted = assertThrows(ExecutionAbortedException.class, () -> limitedParser.evaluate("int f(int n) { return f(n + 1); } return f(0);", null));
 		assertEquals(AbortReason.STEP_LIMIT, aborted.getReason());
 	}
 
 	@ParameterizedTest
 	@EnumSource(EvaluationMode.class)
 	public void testCompiledCode(EvaluationMode mode) throws ParseException {
-		CompiledExpression compiled = createParser(mode).compileCode("int count = 0; int f(int x) { count += x; return count; } f(1); return f(field);", new TestClass());
+		CompiledExpression compiled = createParser(mode).compile("int count = 0; int f(int x) { count += x; return count; } f(1); return f(field);", new TestClass());
 		assertEquals(8, compiled.evaluate(new TestClass()));
 		assertEquals(8, compiled.evaluate(new TestClass()));
 	}
@@ -279,14 +279,14 @@ public class ScriptMethodTest
 	@Test
 	public void testAccesses() throws ParseException {
 		List<Object> accesses = new ArrayList<>();
-		ExpressionParser parser = Parsers.createExpressionParser(ParserSettingsBuilder.create()
+		CodeParser parser = Parsers.createCodeParser(ParserSettingsBuilder.create()
 			.extension((grammar, resolver) -> resolver.accessListener(access -> accesses.add(access.getConstruct())))
 			.build());
 		String code = "int f() { return \"abc\".length(); } int notCalled() { return \"abc\".hashCode(); } return f();";
-		List<Object> constructs = parser.getConstructs(code, true, null).stream().map(ConstructUse::getConstruct).collect(Collectors.toList());
+		List<Object> constructs = parser.getConstructs(code, null).getUses().stream().map(ConstructUse::getConstruct).collect(Collectors.toList());
 		List<Object> expectedConstructs = Arrays.asList(getStringMethod("length"), getStringMethod("hashCode"));
 		assertEquals(expectedConstructs, constructs);
-		assertEquals(3, parser.execute(code, null));
+		assertEquals(3, parser.evaluate(code, null));
 		assertEquals(Collections.singletonList(getStringMethod("length")), accesses);
 	}
 
@@ -377,7 +377,7 @@ public class ScriptMethodTest
 		Method abs = Math.class.getMethod("abs", long.class);
 		assertEquals(true, overloads.get(GeneralizedExecutable.of(abs)));
 		assertTrue(overloads.keySet().stream().anyMatch(executable -> abs.equals(executable.getWrappedExecutable())));
-		assertTrue(createParser(mode).getExecutableArgumentInfo("1 + Math.abs(1)", 13, new TestClass()).isPresent());
+		assertTrue(createExpressionParser(mode).getExecutableArgumentInfo("1 + Math.abs(1)", 13, new TestClass()).isPresent());
 	}
 
 	/*
@@ -392,11 +392,11 @@ public class ScriptMethodTest
 	}
 
 	private static void assertResult(EvaluationMode mode, Object expectedResult, String code) throws ParseException {
-		assertEquals(expectedResult, createParser(mode).execute(code, new TestClass()), code);
+		assertEquals(expectedResult, createParser(mode).evaluate(code, new TestClass()), code);
 	}
 
 	private static void assertError(EvaluationMode mode, String code, String expectedMessage) {
-		ParseException e = assertThrows(ParseException.class, () -> createParser(mode).execute(code, new TestClass()), code);
+		ParseException e = assertThrows(ParseException.class, () -> createParser(mode).evaluate(code, new TestClass()), code);
 		assertTrue(e.getMessage().contains(expectedMessage), code + ": " + e.getMessage());
 	}
 
@@ -408,7 +408,7 @@ public class ScriptMethodTest
 
 	private static List<CodeCompletion> getCompletions(EvaluationMode mode, String codeWithCaret) throws ParseException {
 		int caretPosition = codeWithCaret.indexOf('^');
-		List<CodeCompletion> completions = new ArrayList<>(createParser(mode).getCodeCompletions(codeWithCaret.replace("^", ""), caretPosition, new TestClass()));
+		List<CodeCompletion> completions = new ArrayList<>(createParser(mode).getCompletions(codeWithCaret.replace("^", ""), caretPosition, new TestClass()));
 		completions.sort(Parsers.COMPLETION_COMPARATOR);
 		return ImmutableList.copyOf(completions);
 	}
@@ -418,7 +418,7 @@ public class ScriptMethodTest
 	}
 
 	private static Optional<ExecutableArgumentInfo> getArgumentInfo(EvaluationMode mode, String codeWithCaret) throws ParseException {
-		return createParser(mode).getCodeExecutableArgumentInfo(codeWithCaret.replace("^", ""), codeWithCaret.indexOf('^'), new TestClass());
+		return createParser(mode).getExecutableArgumentInfo(codeWithCaret.replace("^", ""), codeWithCaret.indexOf('^'), new TestClass());
 	}
 
 	/**
@@ -436,12 +436,16 @@ public class ScriptMethodTest
 		assertEquals(Arrays.asList(expectedOverloads), overloads, codeWithCaret);
 	}
 
-	private static ExpressionParser createParser(EvaluationMode mode) {
+	private static CodeParser createParser(EvaluationMode mode) {
+		return Parsers.createCodeParser(ParserSettingsBuilder.create().evaluationMode(mode).build());
+	}
+
+	private static ExpressionParser createExpressionParser(EvaluationMode mode) {
 		return Parsers.createExpressionParser(ParserSettingsBuilder.create().evaluationMode(mode).build());
 	}
 
-	private static ExpressionParser createParser(EvaluationMode mode, Variables variables) {
-		return Parsers.createExpressionParserBuilder(ParserSettingsBuilder.create().evaluationMode(mode).build()).variables(variables).createExpressionParser();
+	private static CodeParser createParser(EvaluationMode mode, Variables variables) {
+		return Parsers.createExpressionParserBuilder(ParserSettingsBuilder.create().evaluationMode(mode).build()).variables(variables).createCodeParser();
 	}
 
 	public static class TestClass

@@ -1,7 +1,7 @@
 package dd.kms.zenodot.tests.v2;
 
 import dd.kms.zenodot.v2.core.parser.Diagnostic;
-import dd.kms.zenodot.v2.java.api.ExpressionParser;
+import dd.kms.zenodot.v2.java.api.CodeParser;
 import dd.kms.zenodot.v2.java.api.ParseException;
 import dd.kms.zenodot.v2.java.api.Parsers;
 import dd.kms.zenodot.v2.java.api.SyntaxException;
@@ -84,9 +84,9 @@ public class UnsupportedDeclarationTest
 	@ParameterizedTest
 	@EnumSource(EvaluationMode.class)
 	public void testRecordAsName(EvaluationMode mode) throws ParseException {
-		ExpressionParser parser = createParser(mode);
-		assertEquals(3, parser.execute("int record = 1; record = 3; return record;", null));
-		assertEquals(4, parser.execute("int record = 1; record += 3; return (record);", null));
+		CodeParser parser = createParser(mode);
+		assertEquals(3, parser.evaluate("int record = 1; record = 3; return record;", null));
+		assertEquals(4, parser.evaluate("int record = 1; record += 3; return (record);", null));
 	}
 
 	/**
@@ -98,7 +98,7 @@ public class UnsupportedDeclarationTest
 		for (String keyword : new String[]{ "class", "package", "static", "record" }) {
 			String name = keyword + "Name";
 			String code = "int " + name + " = 1; " + keyword;
-			List<String> completions = createParser(mode).getCodeCompletions(code, code.length(), null).stream()
+			List<String> completions = createParser(mode).getCompletions(code, code.length(), null).stream()
 				.map(CodeCompletion::getTextToInsert)
 				.collect(Collectors.toList());
 			assertTrue(completions.contains(name), completions::toString);
@@ -106,7 +106,7 @@ public class UnsupportedDeclarationTest
 	}
 
 	private static void assertSingleError(EvaluationMode mode, String code, String expectedText, String expectedMessage) {
-		SyntaxException e = assertThrows(SyntaxException.class, () -> createParser(mode).execute(code, null));
+		SyntaxException e = assertThrows(SyntaxException.class, () -> createParser(mode).evaluate(code, null));
 		List<Diagnostic> errors = e.getErrors();
 		assertEquals(1, errors.size(), errors::toString);
 		assertEquals(expectedMessage, errors.get(0).getMessage());
@@ -114,10 +114,10 @@ public class UnsupportedDeclarationTest
 	}
 
 	private static List<Diagnostic> getErrors(EvaluationMode mode, String code) {
-		return assertThrows(ParseException.class, () -> createParser(mode).execute(code, null)).getErrors();
+		return assertThrows(ParseException.class, () -> createParser(mode).evaluate(code, null)).getErrors();
 	}
 
-	private static ExpressionParser createParser(EvaluationMode mode) {
-		return Parsers.createExpressionParser(ParserSettingsBuilder.create().evaluationMode(mode).build());
+	private static CodeParser createParser(EvaluationMode mode) {
+		return Parsers.createCodeParser(ParserSettingsBuilder.create().evaluationMode(mode).build());
 	}
 }

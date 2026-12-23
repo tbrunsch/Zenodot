@@ -241,11 +241,19 @@ final class Context implements EvaluationContext
 		if (policy.lenient) {
 			for (Value value : involvedValues) {
 				if (value != null && value.isIndeterminate()) {
-					return new Signals.UnresolvableUntilRuntime();
+					return unresolvableUntilRuntime();
 				}
 			}
 		}
 		return error(node, message);
+	}
+
+	/**
+	 * Ends the lenient analysis of a statement at a member that can only be resolved at runtime
+	 */
+	Signals.UnresolvableUntilRuntime unresolvableUntilRuntime() {
+		run.unresolvedUntilRuntime = true;
+		return new Signals.UnresolvableUntilRuntime();
 	}
 
 	/*

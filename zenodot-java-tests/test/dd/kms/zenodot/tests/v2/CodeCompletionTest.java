@@ -1,6 +1,6 @@
 package dd.kms.zenodot.tests.v2;
 
-import dd.kms.zenodot.v2.java.api.ExpressionParser;
+import dd.kms.zenodot.v2.java.api.CodeParser;
 import dd.kms.zenodot.v2.java.api.ParseException;
 import dd.kms.zenodot.v2.java.api.Parsers;
 import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
@@ -61,11 +61,11 @@ public class CodeCompletionTest
 	}
 
 	private static List<String> getCompletions(EvaluationMode mode, String code, TestClass testInstance) throws ParseException {
-		ExpressionParser parser = Parsers.createExpressionParser(ParserSettingsBuilder.create()
+		CodeParser parser = Parsers.createCodeParser(ParserSettingsBuilder.create()
 			.evaluationMode(mode)
 			.minimumFieldAccessModifier(AccessModifier.PACKAGE_PRIVATE)
 			.build());
-		List<CodeCompletion> completions = parser.getCodeCompletions(code, code.length(), testInstance);
+		List<CodeCompletion> completions = parser.getCompletions(code, code.length(), testInstance);
 		return completions.stream()
 			.sorted(Parsers.COMPLETION_COMPARATOR)
 			.map(CodeCompletion::toString)

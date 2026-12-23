@@ -5,15 +5,22 @@ import dd.kms.zenodot.v2.core.access.AccessListener;
 import dd.kms.zenodot.v2.core.access.ConstructUse;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.parser.Diagnostic;
+import dd.kms.zenodot.v2.java.api.CodeParser;
 import dd.kms.zenodot.v2.java.api.EvaluationException;
-import dd.kms.zenodot.v2.java.api.ExpressionParser;
+import dd.kms.zenodot.v2.java.api.ExpressionParserBuilder;
+import dd.kms.zenodot.v2.java.api.JavaParser;
 import dd.kms.zenodot.v2.java.api.Parsers;
+import dd.kms.zenodot.v2.java.api.Variables;
 import dd.kms.zenodot.v2.java.api.ZenodotExtension;
 import dd.kms.zenodot.v2.java.api.eval.NodeHandler;
+import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
+import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
 import dd.kms.zenodot.v2.java.common.AccessModifier;
 import dd.kms.zenodot.v2.java.syntax.nodes.MethodCallNode;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -34,8 +41,8 @@ public class AccessListenerTest
 	@Test
 	public void testListenerGetsUntaggedAccesses() throws Exception {
 		List<Object> accessedConstructs = new ArrayList<>();
-		ExpressionParser parser = createParser(access -> accessedConstructs.add(access.getConstruct()));
-		assertEquals("3", parser.execute(CODE, new TestClass()));
+		CodeParser parser = createParser(access -> accessedConstructs.add(access.getConstruct()));
+		assertEquals("3", parser.evaluate(CODE, new TestClass()));
 		Method count = TestClass.class.getDeclaredMethod("count");
 		Method valueOf = String.class.getMethod("valueOf", int.class);
 		assertEquals(Arrays.asList(count, valueOf), accessedConstructs);
@@ -43,8 +50,8 @@ public class AccessListenerTest
 
 	@Test
 	public void testReportContainsUntaggedUses() throws Exception {
-		ExpressionParser parser = createParser(access -> {});
-		List<ConstructUse> uses = parser.getConstructs(CODE, true, new TestClass());
+		CodeParser parser = createParser(access -> {});
+		List<ConstructUse> uses = parser.getConstructs(CODE, new TestClass()).getUses();
 		Set<Object> constructs = uses.stream().map(ConstructUse::getConstruct).collect(Collectors.toSet());
 		Method count = TestClass.class.getDeclaredMethod("count");
 		Method valueOf = String.class.getMethod("valueOf", int.class);
@@ -56,16 +63,46 @@ public class AccessListenerTest
 	@Test
 	public void testAllowList() throws Exception {
 		Set<Object> allowedConstructs = ImmutableSet.of(TestClass.class.getDeclaredMethod("count"));
-		ExpressionParser parser = createParser(access -> {
+		CodeParser parser = createParser(access -> {
 			if (!allowedConstructs.contains(access.getConstruct())) {
 				throw new SecurityException(access.getConstruct() + " is not allowed");
 			}
 		});
 		TestClass testInstance = new TestClass();
-		assertEquals(3, parser.execute("return count();", testInstance));
-		EvaluationException e = assertThrows(EvaluationException.class, () -> parser.execute("int n = count(); deleteAll(); return n;", testInstance));
+		assertEquals(3, parser.evaluate("return count();", testInstance));
+		EvaluationException e = assertThrows(EvaluationException.class, () -> parser.evaluate("int n = count(); deleteAll(); return n;", testInstance));
 		assertInstanceOf(SecurityException.class, e.getCause());
 		assertEquals(3, testInstance.count());
+	}
+
+	/**
+	 * The called method may override the allowed one: under mixed and dynamic typing, {@code names.size()} calls
+	 * {@code ArrayList.size()}. A tag on {@code List.size()} covers it.
+	 */
+	@ParameterizedTest
+	@EnumSource(EvaluationMode.class)
+	public void testAllowListByTag(EvaluationMode mode) throws Exception {
+		ParserSettings settings = ParserSettingsBuilder.create()
+			.evaluationMode(mode)
+			.tag(List.class.getMethod("size"), "reading")
+			.tagRelation("reading", "allowed")
+			.accessListener(access -> {
+				if (!access.getTags(true).contains("allowed")) {
+					throw new SecurityException(access.getConstruct() + " is not allowed");
+				}
+			})
+			.build();
+		List<String> names = new ArrayList<>(Arrays.asList("a", "b"));
+		Variables variables = Variables.create().createVariable("names", List.class, names, true);
+		ExpressionParserBuilder builder = Parsers.createExpressionParserBuilder(settings).variables(variables);
+		for (JavaParser parser : Arrays.asList(builder.createExpressionParser(), builder.createCodeParser())) {
+			String end = parser instanceof CodeParser ? ";" : "";
+			String start = parser instanceof CodeParser ? "return " : "";
+			assertEquals(2, parser.evaluate(start + "names.size()" + end));
+			EvaluationException e = assertThrows(EvaluationException.class, () -> parser.evaluate(start + "names.add(\"c\")" + end));
+			assertInstanceOf(SecurityException.class, e.getCause());
+			assertEquals(2, names.size());
+		}
 	}
 
 	/**
@@ -73,13 +110,13 @@ public class AccessListenerTest
 	 */
 	@Test
 	public void testDeniedAccessIsListed() {
-		ExpressionParser parser = createParser(access -> {
+		CodeParser parser = createParser(access -> {
 			if (access.getConstruct() instanceof Method && ((Method) access.getConstruct()).getName().equals("deleteAll")) {
 				throw new SecurityException("deleteAll is not allowed");
 			}
 		});
 		String code = "int n = count(); deleteAll();";
-		EvaluationException e = assertThrows(EvaluationException.class, () -> parser.execute(code, new TestClass()));
+		EvaluationException e = assertThrows(EvaluationException.class, () -> parser.evaluate(code, new TestClass()));
 		List<Diagnostic> errors = e.getErrors();
 		assertEquals(1, errors.size(), errors::toString);
 		Diagnostic error = errors.get(0);
@@ -99,11 +136,11 @@ public class AccessListenerTest
 			resolver.handler(MethodCallNode.class, javaHandler::evaluate);
 		};
 		List<Object> accessedConstructs = new ArrayList<>();
-		ExpressionParser parser = Parsers.createExpressionParser(createSettings(access -> accessedConstructs.add(access.getConstruct()))
+		CodeParser parser = Parsers.createCodeParser(createSettings(access -> accessedConstructs.add(access.getConstruct()))
 			.extension(replaceMethodCallHandler)
 			.build());
-		parser.execute(CODE, new TestClass());
-		List<ConstructUse> uses = parser.getConstructs(CODE, true, new TestClass());
+		parser.evaluate(CODE, new TestClass());
+		List<ConstructUse> uses = parser.getConstructs(CODE, new TestClass()).getUses();
 		assertFalse(uses.stream().anyMatch(use -> isNodeClass(use.getConstruct())), uses::toString);
 		assertFalse(accessedConstructs.stream().anyMatch(AccessListenerTest::isNodeClass), accessedConstructs::toString);
 	}
@@ -112,8 +149,8 @@ public class AccessListenerTest
 		return construct instanceof Class && Node.class.isAssignableFrom((Class<?>) construct);
 	}
 
-	private static ExpressionParser createParser(AccessListener listener) {
-		return Parsers.createExpressionParser(createSettings(listener).build());
+	private static CodeParser createParser(AccessListener listener) {
+		return Parsers.createCodeParser(createSettings(listener).build());
 	}
 
 	private static ParserSettingsBuilder createSettings(AccessListener listener) {

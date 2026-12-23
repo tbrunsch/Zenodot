@@ -45,9 +45,9 @@ public class SmokeTest
 
 	@Test
 	public void testCode() throws ParseException {
-		ExpressionParser parser = parser(EvaluationMode.MIXED);
-		assertEquals(45, parser.execute("int sum = 0; for (int i = 0; i < 10; i++) { sum += i; } return sum;", this));
-		assertEquals("caught", parser.execute("try { throw new IllegalStateException(\"x\"); } catch (IllegalStateException e) { return \"caught\"; }", this));
+		CodeParser codeParser = Parsers.createCodeParser(ParserSettingsBuilder.create().build());
+		assertEquals(45, codeParser.evaluate("int sum = 0; for (int i = 0; i < 10; i++) { sum += i; } return sum;", this));
+		assertEquals("caught", codeParser.evaluate("try { throw new IllegalStateException(\"x\"); } catch (IllegalStateException e) { return \"caught\"; }", this));
 	}
 
 	@Test
