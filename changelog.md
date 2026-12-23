@@ -32,6 +32,9 @@ Zenodot 1.0 is a rework of the parser. It consists of new modules with the root 
   - Completion after a field that is `null` suggests the members of its declared type instead of failing.
   - Compiling an expression with dynamic typing does not execute it anymore.
   - `CompiledExpression.evaluate()` throws an `IllegalArgumentException` if the object does not have the type the text has been compiled for.
+  - A call of a void method is a valid expression and returns `null`.
+  - The message of a `ParseException` contains line and column if the text has several lines.
+  - The settings builder checks its arguments, e.g. `importPackages("java.util.*")` throws an `IllegalArgumentException`.
 
 API changes:
 
@@ -46,6 +49,9 @@ API changes:
   - The methods that take the class of `this` instead of its value have been renamed: `compileForType()`, `getCompletionsForType()` and `getExecutableArgumentInfoForType()`. **Attention**: existing calls like `compile(text, MyClass.class)` still compile, but `this` is the `Class` object now.
   - The methods `…ForType()` and `Variables.createVariable()` also accept a `JavaType`, e.g. `JavaTypes.parameterized(List.class, Channel.class)`. New: `Variables.getJavaType()`.
   - `Variables.createVariable()` and `setValue()` convert numbers to the declared type of the variable, e.g. `7` to `7.0` for a `double`. They throw an `IllegalArgumentException` if the value does not match the type, also for `null` and a primitive type.
+  - New: `CompiledExpression.evaluate(Object, Variables)` evaluates a compiled text with other variables, e.g. in several threads.
+  - New: `ParseException.getTextPosition()` returns line and column.
+  - New: `LambdaExecutionException`, thrown by lambdas and method references that fail after the run that created them, e.g. because a listener blocks an access.
   - New: `GeneralizedExecutable`, which describes a method or constructor of a class or a method declared in the code.
   - `CodeCompletionMethod.getMethod()` returns a `GeneralizedExecutable` instead of a `Method`, `ExecutableArgumentInfo.getApplicableExecutableOverloads()` a `Map<GeneralizedExecutable, Boolean>`, and `CallerContext.getExecutables()` a `Set<GeneralizedExecutable>`. `GeneralizedExecutable.getWrappedExecutable()` returns the `Method` or `Constructor`.
   - The constructor of `Imports` has a third parameter for the classes whose static members are imported.
