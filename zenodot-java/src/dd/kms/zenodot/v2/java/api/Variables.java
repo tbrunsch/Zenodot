@@ -9,8 +9,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * A modifiable collection of variables that scripts can read and, if not final, write. Assignments in a
- * script are written back after the script has been executed successfully.
+ * A modifiable collection of variables that scripts can read and, if not final, write. An assignment in a script
+ * changes the variable immediately, so it remains if the script fails later.
  */
 public final class Variables
 {
@@ -41,9 +41,7 @@ public final class Variables
 		if (variables.containsKey(name)) {
 			throw new IllegalArgumentException("Variable '" + name + "' already exists");
 		}
-		if (type != null && value != null && !ReflectionUtils.isConvertibleTo(value.getClass(), type, false, true)) {
-			throw new IllegalArgumentException("Value '" + value + "' is not assignable to type " + type.getName());
-		}
+		checkAssignable(type, value);
 		variables.put(name, new Variable(type, value, isFinal));
 		return this;
 	}
@@ -76,14 +74,22 @@ public final class Variables
 	/**
 	 * Sets the value of a non-final variable. Its declared type does not change.
 	 *
-	 * @throws IllegalArgumentException if no variable with this name exists or if it is final
+	 * @throws IllegalArgumentException if no variable with this name exists, if it is final or if the value is not
+	 * assignable to its declared type
 	 */
 	public void setValue(String name, @Nullable Object value) {
 		Variable variable = getVariable(name);
 		if (variable.isFinal) {
 			throw new IllegalArgumentException("Variable '" + name + "' is final");
 		}
+		checkAssignable(variable.type, value);
 		variable.value = value;
+	}
+
+	private static void checkAssignable(@Nullable Class<?> type, @Nullable Object value) {
+		if (type != null && value != null && !ReflectionUtils.isConvertibleTo(value.getClass(), type, false, true)) {
+			throw new IllegalArgumentException("Value '" + value + "' is not assignable to type " + type.getName());
+		}
 	}
 
 	public Collection<String> getNames() {

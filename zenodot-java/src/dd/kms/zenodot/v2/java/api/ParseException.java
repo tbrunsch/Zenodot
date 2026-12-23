@@ -3,7 +3,6 @@ package dd.kms.zenodot.v2.java.api;
 import com.google.common.collect.ImmutableList;
 import dd.kms.zenodot.v2.core.parser.Diagnostic;
 
-import java.text.MessageFormat;
 import java.util.List;
 
 /**
@@ -28,7 +27,7 @@ public abstract class ParseException extends Exception
 	 * 					error described by the other parameters
 	 */
 	protected ParseException(String text, int position, String message, Throwable cause, List<Diagnostic> errors) {
-		super(MessageFormat.format("Parse exception at position {0}: {1}", position, message), cause);
+		super("Parse exception at position " + position + ": " + message, cause);
 		this.text = text;
 		this.position = position;
 		this.errors = ImmutableList.copyOf(errors);
