@@ -47,7 +47,7 @@ them.
 
 An access listener is called before every access of a script: a field read or write, a call of a method or
 constructor (also through a method reference), and nodes of extensions. It may block the access by throwing an
-exception. Tags are data on constructs (classes, fields, methods, constructors, `PackageRef`s and node classes of
+exception. `access.getKind()` says whether the script reads, writes or calls the construct. Tags are data on constructs (classes, fields, methods, constructors, `PackageRef`s and node classes of
 extensions), so that a listener can react to groups of constructs.
 
 A listener that warns about, asks for or blocks certain tags ignores all other accesses:
@@ -66,7 +66,9 @@ ParserSettings settings = ParserSettingsBuilder.create()
 
 Extensions register tags and listeners with the methods of the same names of `ResolverBuilder`.
 
-An allow list is a tag, too. The listener blocks everything that does not have it (default-deny):
+An allow list is a tag, too. The listener blocks everything that does not have it (default-deny). Prefer it to blocking
+certain tags if scripts are not trusted: a construct that nobody has thought of is then blocked instead of allowed. Among
+these are the classes of Zenodot itself, with which a script could create a parser without any listener.
 
 ```java
 ParserSettings settings = ParserSettingsBuilder.create()
@@ -93,16 +95,19 @@ typing, `list.size()` calls the method of the runtime class, e.g. `ArrayList.siz
   For expressions under mixed and dynamic typing, the execution may also select another overload than the report shows.
   Code always has static typing, so its execution uses the overloads of the report. The listener sees every access as it
   happens; the report is an additional check, no replacement.
-- A blocked access fails the evaluation with an `EvaluationException` whose cause is the listener's exception. The
-  script cannot catch it.
+- A blocked access ends the run with an `EvaluationException` whose cause is the listener's exception. The script cannot
+  prevent this, neither with `catch` or `finally` nor with Java code that catches the exception, e.g. a
+  `CompletableFuture`.
 - Results carry the directly assigned tags. `parser.getTags().getEffectiveTags(tags)` and `access.getTags(true)` add
   the tags they belong to through `tagRelation`.
-- Tags are inherited: a tag on a method applies to the methods overriding it, a tag on a class or interface to its
+- Tags are inherited: a tag on a method applies to the methods overriding or implementing it, a tag on a class or interface to its
   subtypes. A tag on a class does not apply to its members; `JavaConstructs.getDeclaringClass(construct)` gives the
   class whose tags a listener may check as well.
 - Naming a class does not initialize it: its static initializer runs on the first access to a static member or
   constructor during an execution, after the listeners have allowed it. Analysis and completion do not read static
   field values; they use the declared type.
+- Reading and writing the elements of an array and reading its `length` is not reported. The array itself comes from an
+  access the listener has seen.
 - Limits: Zenodot only sees what appears in the text. Code inside called methods, calls via reflection, and calls
   Java makes on the script's behalf (`iterator()` in an enhanced `for`, `toString()` in a string concatenation) are
   not reported. The objects these calls are made on come from accesses the listener has seen, from the host, or from
@@ -359,12 +364,12 @@ Evaluator<Scope<Object>> evaluator = evaluatorBuilder()
 
 // in the node evaluator of the call sqrt(x)
 Object argument = run.evaluate(node.getArguments().get(0), scope);
-run.beforeAccess(callee, name, null, new Object[]{ argument });
+run.beforeAccess(callee, name, AccessKind.CALL, null, new Object[]{ argument });
 return Math.sqrt(((Number) argument).doubleValue());
 ```
 
 A reached limit throws an `ExecutionAbortedError`; a blocked access an `EvaluationException` whose cause is the
-listener's exception.
+listener's exception. Both end the run, even if a node evaluator catches them.
 
 ## Script result and output
 

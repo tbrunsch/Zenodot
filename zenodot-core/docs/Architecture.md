@@ -54,7 +54,7 @@ the nodes. It finds all its node handlers and completion providers in a `Resolve
 | `parselets` | Reusable parselets and nodes: literals, names, parentheses, calls, expression statements. |
 | `operators` | Unary and binary operator parselets and nodes, numeric operations for DSLs. |
 | `eval` | `Scope`, a minimal `Evaluator` with `EvaluationRun` for DSLs that do not need the Java layer, and the execution limits (`ExecutionLimits`, `ExecutionBudget`, `ExecutionAbortedError`, `AbortReason`), which the Java layer uses too. |
-| `access` | `Tags` (with a pluggable inheritance rule), `ConstructUse`, `Access` and `AccessListener`: uses of constructs, their tags, and the listeners called before an access. Used by the Java layer and by DSLs. |
+| `access` | `Tags` (with a pluggable inheritance rule), `ConstructUse`, `AccessKind`, `Access` and `AccessListener`: uses of constructs, their tags, and the listeners called before an access. Used by the Java layer and by DSLs. |
 
 ### Pratt parsing
 
@@ -114,9 +114,9 @@ the label of a `case` with `NO_LAMBDA`, so that in `case 1 + B -> 10;` the `->` 
 
 ### Configuration
 
-`ResolverConfiguration.get(settings)` builds the Java grammar and registers the Java node handlers and completion
-providers. Then it applies the extensions of the settings in their order. The configuration is frozen afterwards and
-cached per `ParserSettings` instance.
+`ResolverConfiguration` builds the Java grammar and registers the Java node handlers and completion providers. Then it applies the extensions of the settings in their order. The configuration is frozen afterwards and
+kept by the `ParserSettings` (`getConfiguration()`). It also caches the classes found by name, because each run would
+otherwise search the class path for each simple name in all packages imported on demand.
 
 ```mermaid
 flowchart LR
@@ -147,7 +147,7 @@ what the handlers compute:
 
 Code always has static typing: the `Interpreter` of a `CodeParser` uses a copy of the settings with that mode. So
 `ctx.getSettings().getEvaluationMode()` is always the mode of the run, for extensions as well. The `ResolverConfiguration`
-is cached per settings object and still belongs to the original settings, so the copy does not configure the extensions
+is the one of the original settings, so the copy does not configure the extensions
 again. The rows for mixed and dynamic typing only apply to expressions, including the statements in their lambda and
 switch blocks.
 
@@ -159,7 +159,8 @@ only types are determined, e.g. for `byte b = -1;` (`Constants`).
 Completion computes values in all modes, because completion providers get the values of the previous arguments.
 
 "Evaluate values" means side-effect-free values: literals, variables, instance fields, array elements. `new int[n]` is
-not evaluated in an analysis, because the script chooses the size. Method calls and
+not evaluated in an analysis, because the script chooses the size. A string concatenation is only evaluated for strings and
+boxed primitives, because `toString()` of other objects can do anything. Method calls and
 assignments are side effects. Static fields are only read in runs with side effects, because reading one may
 initialize its class (see [Constructs, tags and access listeners](#constructs-tags-and-access-listeners)). A value that is not computed is `Value.INDETERMINATE`; its declared type is still known.
 
@@ -198,8 +199,15 @@ sequenceDiagram
 
 Each `RunState` creates an `ExecutionBudget` (`zenodot-core`) from the `ExecutionLimits` of the settings, and the root
 context of the run gets it. `Context.evaluate` calls `budget.step(...)` before it looks up the handler, so every node counts,
-including nodes of extensions. When a limit is reached, the budget throws an `ExecutionAbortedError`; `Interpreter`
-turns it into an `ExecutionAbortedException` at the end of the run and marks the budget as finished. A lambda whose
+including nodes of extensions. The clock is read every 16 steps and after each call of Java code (`checkTimeout`). When a
+limit is reached, the budget throws an `ExecutionAbortedError`; `Interpreter` turns it into an `ExecutionAbortedException` at
+the end of the run and marks the budget as finished.
+
+The budget remembers what has stopped the run: a limit, or an access that a listener has denied (`ExecutionBudget.stop`).
+Each further step and the end of the run throw it again. So it does not matter if a `finally` block, a `CompletableFuture` or
+an iterator swallows the exception.
+
+A lambda whose
 budget is finished gets a new one for each call from outside (`Lambdas.invokeBody`). The core `Evaluator` does the
 same for DSLs: each `evaluate` call is an `EvaluationRun` with its own budget, and `EvaluationRun.evaluate` takes a step
 before each node.
@@ -240,7 +248,7 @@ flowchart LR
     script --> select["evaluate arguments,<br/>select overload"]
     java --> select
     select --> body["ScriptMethods.call:<br/>evaluate the body"]
-    select --> invoke["Members.invoke:<br/>listeners, reflection"]
+    select --> invoke["Executables.call:<br/>listeners, reflection"]
 ```
 
 - **Declaration**: each `RunState` has its `ScriptMethods`. `ScriptMethods.evaluateScript` handles the root of a script:
@@ -338,17 +346,18 @@ node classes of extensions) with its source range and tags; `getConstructs()` re
 together with the errors that may have hidden further uses. A lenient analysis also notes when it leaves something to
 the runtime (`Context.unresolvableUntilRuntime`), which makes the report incomplete, too. Before each access in a
 run with side effects (field read or write, call of a method or constructor, also through a method reference), it
-calls the access listeners, tagged construct or not; a listener may block the access by throwing an exception. The
-direct tags of a construct are looked up once per run (`RunState.tagsByConstruct`), because the lookup for a method
-searches the methods it overrides.
+calls the access listeners, tagged construct or not; a listener may block the access by throwing an exception.
+`Executables.call` is the only place that calls methods and constructors for a script. The direct tags of a construct are
+looked up once per run (`RunState.tagsByConstruct`), because the lookup for a method searches the methods it overrides.
 
 `Context.evaluate` reports nodes of extensions itself: if the handler of a node is registered for a class that has no
 Java handler (`ResolverConfiguration.isExtensionNodeClass`), the node class is recorded and passed to the listeners.
 An extension that replaces a Java handler does not turn the Java node into a construct.
 
 `Tags` and the listener types are in `zenodot-core`; `ResolverConfiguration` plugs in the Java inheritance rule
-(overridden methods, supertypes). Results carry the directly assigned tags; `Tags.getEffectiveTags` and
-`Access.getTags(true)` add the tags they belong to.
+(overridden methods, supertypes). A method can also implement an interface that only a subclass of its class has. That
+depends on the class of the target, so `Context.getTags` adds the tags of these methods. Results carry the directly
+assigned tags; `Tags.getEffectiveTags` and `Access.getTags(true)` add the tags they belong to.
 
 Class lookups (`ClassUtils.loadClass`) do not initialize classes, so naming a class in a script does not run its
 static initializer, and runs without side effects do not read static fields (`Members.readField`). The class is

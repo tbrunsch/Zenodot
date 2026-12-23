@@ -478,12 +478,15 @@ runtime to access listeners before each access. Tags are data on constructs, so 
 of constructs (warn, ask for permission, block). Zenodot only delivers the information.
 
 - **Constructs**: packages, classes, fields, methods, constructors, and node kinds of extensions.
+- **Kinds** (decided on 2026-12-23): a use is a read, a write, a call or only a reference (a class name, an import).
+- **Denied accesses end the run** (decided on 2026-12-23): neither the script nor the code it calls can catch them.
+- **Arrays**: elements and `length` are not reported (decided on 2026-12-23). The array comes from a reported access.
 - **Report after analysis**: `getConstructs()` lists every use, tagged or not, with its tags, including classes and
   packages, but not primitive types (`int` is nothing an allow list should have to name). A host can check a script against an allow list before it runs.
   The `ConstructReport` also contains the errors and says whether it is complete (decided on 2026-12-23): without that,
   a host would accept a script whose uses are missing because of an error or because an expression under dynamic typing
   resolves them later.
-- **Allow list**: a tag, e.g. "allowed", not a set of constructs. Overriding methods inherit the tag, so it also covers
+- **Allow list**: recommended for scripts that are not trusted. It is a tag, e.g. "allowed", not a set of constructs. Overriding methods inherit the tag, so it also covers
   the method of the runtime class (decided on 2026-12-23).
 - **Access listeners**: called before every access in a run with side effects, tagged or not: field reads and
   writes, calls of methods and constructors (also through method references), and nodes of extensions. Class and
@@ -511,7 +514,7 @@ of constructs (warn, ask for permission, block). Zenodot only delivers the infor
 Tags:
 
 - **Taggable constructs**: packages, classes, fields, methods, constructors, and node kinds of extensions.
-- **Inheritance**: a tag on a method applies to all methods overriding it; a tag on a class applies to its subclasses.
+- **Inheritance**: a tag on a method applies to all methods overriding or implementing it; a tag on a class applies to its subclasses.
   A tag on a class does not apply to its members.
 - **Declaring class** *(for now)*: a delivered member carries its own tags. Its declaring class
   (`JavaConstructs.getDeclaringClass`) and the class's tags are read through utility methods.

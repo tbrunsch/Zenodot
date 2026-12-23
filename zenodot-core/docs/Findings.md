@@ -174,7 +174,7 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
 - Execution limits (2026-12-22), see Concept, [Execution limits](Concept.md#execution-limits):
   - The interrupt flag is checked at every step, independent of the settings: an interrupted thread is always a
     request to stop. Only timeout and step limit are off by default.
-  - The clock is read every 1,024 steps, the interrupt flag and the step counter at every step.
+  - The clock is read every 1,024 steps (since the review below every 16 steps), the interrupt flag and the step counter at every step.
   - An `InterruptedException` thrown by called code clears the interrupt flag. `Signals.ScriptException` sets it
     again, so `try { Thread.sleep(10000); } catch (Throwable t) {}` in a loop cannot ignore a cancellation. A run
     that ends with such an exception reports `INTERRUPTED`.
@@ -476,5 +476,20 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   - Differences that remain: the identity of boxed numbers (`Integer a = x, b = x; a == b` is true), constant variables and
     constant conditionals (`byte b = true ? 1 : 2;`), `ClassCastException` instead of a compile error for a cast that cannot
     succeed, and the constructs in the Backlog.
+- Review of the whole implementation, step 2: protection and stability (2026-12-23). Checked by `ProtectionTest`, of which 23
+  of 25 cases fail without the changes:
+  - `try { delete(); } finally { return 1; }` hid a denied access, as did a `CompletableFuture`, an iterator and `toString()`.
+  - A timeout of 200 ms ended a loop with calls of 20 ms after 6.4 s, because the clock was read every 1,024 steps.
+  - The execution of a text compiled for a class used the class of the given object, so it could call another overload than
+    the one in the report. Now `this` keeps the type of the compilation in all modes, and `evaluate` rejects an object
+    that does not have it.
+  - A tag on `Consumer.accept(Object)` did not apply to `accept(String)` of a `Consumer<String>`.
+  - The type inference took exponential time in the depth of nested generic calls: 40 nested `groupingBy` or
+    `collectingAndThen` did not finish within 20 s, now they take about 0.13 s. Solutions are reused, at most 1,000 variables
+    are solved per question, and the type arguments of a type with more than 500 parts are unknown.
+  - Completion read static fields under mixed and dynamic typing, which ran static initializers, and the analysis called
+    `toString()` of host objects.
+  - The configurations were kept in a static `WeakHashMap` whose values referred to their keys, so they were never freed.
+  - `Objects.isNull(null)` with four imported packages took 42 µs, now 10 µs; with a class import 9 µs before and after.
 - Test counts of the last full run: `zenodot-core` 24, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
   22,958 (4 skipped as in the old suite), `custom-hierarchy-v2-tests` 67, `directory-completions-v2-tests` 196.
