@@ -104,8 +104,8 @@ the label of a `case` with `NO_LAMBDA`, so that in `case 1 + B -> 10;` the `->` 
 | Package | Content |
 |---|---|
 | `api` | Public API: `Parsers`, `ExpressionParser`, `CompiledExpression`, settings, results, and the extension API (`ZenodotExtension`, `ResolverBuilder`, `NodeHandler`, `EvaluationContext`, `CompletionProvider`), and `PackageRef` and `JavaConstructs` for the constructs of Java scripts. |
-| `syntax` | `JavaGrammar` (binding powers, all parselets), `JavaTokens`, `JavaLiterals`, and the Java node classes in `syntax.nodes`. |
-| `impl.interpreter` | The run step: `Interpreter`, `Context`, `Policy`, `JavaHandlers`, `Completions`, `Members`, `Executables`, `Operators`, `Types`, `Lambdas`, `MethodReferences`, `ImportDeclarations`, `ResolverConfiguration`. |
+| `syntax` | `JavaGrammar` (binding powers, all parselets), `Declarations` (methods, modifiers, unsupported declarations), `JavaTokens`, `JavaLiterals`, and the Java node classes in `syntax.nodes`. |
+| `impl.interpreter` | The run step: `Interpreter`, `Context`, `Policy`, `JavaHandlers`, `Completions`, `Members`, `Executables`, `Operators`, `Types`, `Lambdas`, `MethodReferences`, `GeneralizedExecutable`, `ScriptMethods`, `ImportDeclarations`, `ResolverConfiguration`. |
 | `impl.*`, `common` | Ported from Zenodot 1: class lookup, overload resolution, match ratings, reflection utilities, code completion classes. |
 
 ### Configuration
@@ -137,7 +137,7 @@ what the handlers compute:
 | Execution, static typing | yes | yes | no |
 | Execution, mixed and dynamic typing | yes | yes | yes |
 | Completion | like analysis; under dynamic typing like execution | | |
-| Analysis of parts that may not run: loop and catch bodies, branches not taken, lambda bodies | no | no | no |
+| Analysis of parts that may not run: loop and catch bodies, branches not taken, lambda bodies, methods | no | no | no |
 
 "Evaluate values" means side-effect-free values: literals, variables, instance fields, array elements. Method calls and
 assignments are side effects. Static fields are only read in runs with side effects, because reading one may
@@ -201,12 +201,40 @@ The parser accepts `import` only in the header of the text (`GrammarBuilder.head
 `Parser.isInHeader`): a top-level statement preceded only by header statements. A misplaced import is reported and
 parsed anyway.
 
+### Methods of a script
+
+`GeneralizedExecutable` is what a call needs to know: name, parameter types, varargs and return type. The evaluation
+of arguments and the overload resolution (`Members`, `Executables`) only use this interface. `JavaExecutable` wraps a
+method or constructor of a class; `ScriptMethod` is a method declared in the script, which has no `Executable`.
+
+```mermaid
+flowchart LR
+    call["call f(...)"] --> lookup{"declared in<br/>the script?"}
+    lookup -- yes --> script["ScriptMethod"]
+    lookup -- no --> java["JavaExecutable<br/>(this, static imports)"]
+    script --> select["evaluate arguments,<br/>select overload"]
+    java --> select
+    select --> body["ScriptMethods.call:<br/>evaluate the body"]
+    select --> invoke["Members.invoke:<br/>listeners, reflection"]
+```
+
+- **Declaration**: each `RunState` has its `ScriptMethods`. `ScriptMethods.evaluateScript` handles the root of a script:
+  it evaluates the imports, then declares all methods, then evaluates the statements. So a method can be called before
+  its declaration, and its signature can use the imports.
+- **Analysis**: when the analysis reaches a declaration, it analyses the body types-only, like a lambda body. So a body
+  uses declared types also under mixed typing. An execution does nothing there.
+- **Variables**: `createBodyContext` builds a root scope with the visible variables: those of the host, and the script
+  variables declared before the method (`LocalVariable.declarationStart`). The variables themselves are shared, so the
+  body sees and changes current values. A script variable that is not declared yet at the time of the call is a
+  placeholder, whose use is reported.
+- **Return**: the `JumpTargets` of the body contain the method, so that `return` checks and converts its value.
+
 ### Statements and jumps
 
 The handlers of statements are in `JavaHandlers`; those of `switch` and `yield` are in `Switches`. `break`,
 `continue`, `return` and `yield` throw signals (`Signals`) that the enclosing loop, switch, lambda or the
 `Interpreter` catches in execution runs. Before that, the handler checks the `JumpTargets` of the context: loops,
-switch statements, switch expressions and lambda bodies derive them, so a jump that has no target is an error at the
+switch statements, switch expressions, lambda bodies and methods derive them, so a jump that has no target is an error at the
 statement. In analysis runs, `yield` adds its value to the results of the switch expression, which determine its type.
 The analysis stores the type in the `ResolutionCache` for the execution, which only knows the value of the executed
 case.

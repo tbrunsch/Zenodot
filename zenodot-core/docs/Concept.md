@@ -127,8 +127,56 @@ Decided on 2026-12-22.
   rejected: compile-time checks such as definite assignment and checked exceptions are skipped. Missing constructs
   are added if the effort is reasonable; the others are listed in the Backlog with the reason.
 - Scripts are JShell-like: `import` and `import static` at the start, statements, and top-level method
-  declarations. Class declarations are postponed; a script that declares a class gets an error that says to write
-  statements directly. Its message adds "and methods" once top-level method declarations exist.
+  declarations (see [Methods](#methods)). Class declarations are postponed (see
+  [Unsupported declarations](#unsupported-declarations)).
+
+### Methods
+
+Decided and implemented on 2026-12-23. The rules of JShell are in Findings, [Java syntax](Findings.md#java-syntax).
+
+- **Place**: anywhere at the top level of a script, mixed with statements. A method can be called before its
+  declaration, and methods can call each other. A method in a block or in another method is an error.
+- **Signature**: overloads and varargs follow the rules for Java methods. A second method with the same parameter types
+  is an error. Generic methods are an error that says to use concrete types or `Object` (see Backlog).
+- **Variables**: a body sees the variables of the host and the script variables declared before the method in the
+  text, with their current values, but no variables of the caller. Parameters and local variables may shadow them. If
+  a call runs before a script variable is declared, then using the variable is an error.
+- **Modifiers**: like JShell, Zenodot ignores `public`, `protected`, `private` and `static` on methods and top-level
+  variables, `final` and `strictfp` on methods, and `volatile` and `transient` on top-level variables. So a `static`
+  method can use any script variable and `this`. Reason: these modifiers remain when the class around a program is
+  removed, and no valid script gets a different result. `final` keeps its meaning on variables. Other modifiers are an
+  error.
+- **`throws`** is accepted, because Java requires it, but it has no effect: checked exceptions are not checked. Only
+  its class names are.
+- **Lookup**: an unqualified call finds methods of the script, then methods of `this`, then static imports. As in Java
+  (JLS 15.12.1), the name decides: a method of the script hides all methods of `this` with that name. This matches
+  variables, which hide fields of `this`. With `this.` and `this::`, only methods of `this` are found, as only fields of
+  `this` are. So there are no method references to script methods; the error suggests a lambda (`x -> f(x)`).
+- **Return**: the value is checked against the return type during the analysis. A missing `return` is only reported
+  when the end of the body is reached. Scripts cannot catch this error, so they cannot continue without the value.
+- **`main`** is not called automatically. A script that declares `main` and otherwise contains only declarations is an
+  error, because it would end successfully without doing anything.
+- **Accesses**: a call of a script method is neither reported nor passed to access listeners, because the method can do
+  nothing that its body does not do. The bodies are reported, even if the method is not called.
+- **Recursion** is limited by the stack of the calling thread (see Findings,
+  [Implementation](Findings.md#implementation-2026-12)). Scripts do not run in a thread of their own, because host code
+  may depend on the calling thread.
+- **Completion**: methods, parameters, local variables and the visible script variables are suggested. There is no
+  `ExecutableArgumentInfo` for calls of script methods yet (see Backlog, "Generalized executables").
+
+### Unsupported declarations
+
+Decided and implemented on 2026-12-23. Each of them gives a single syntax error, wherever a statement can start, and
+its body is skipped, so errors inside the body are not reported. Uses of a declared class give their own errors.
+
+| Declaration | Error |
+|---|---|
+| `class` | Class declarations are not supported. Write the statements and methods directly, without a class. |
+| `interface`, `enum`, `record`, `@interface` | Interface (Enum, Record, Annotation) declarations are not supported. |
+| `new Type() {...}` | Anonymous classes are not supported. Use a lambda if the type is a functional interface. |
+| `package` | Package declarations are not supported. Remove the line. |
+
+`record` is a declaration only if a name and `(` or `<` follow; otherwise it is an ordinary name.
 
 ### Imports
 

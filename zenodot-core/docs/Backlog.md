@@ -7,16 +7,13 @@ Script, Java 8, Java > 8, Extras, Tags, Agents, Docs.
 
 ## P1: run typical agent scripts safely
 
-In the order of implementation.
-
-| Item | Theme | Note |
-|---|---|---|
-| Clear error for class declarations | Script | An agent that writes `class Main {…}` gets an error that says to write the statements directly. It does not mention methods while top-level method declarations are missing. |
+All items are implemented.
 
 ## P2: documentation and samples
 
 | Item | Theme | Note |
 |---|---|---|
+| Generalized executables | Extras | Before the documentation, because it changes the public API. `GeneralizedExecutable` is the common abstraction of methods and constructors of classes and methods of scripts, as `GeneralizedField` is for fields. So far it is internal and used for arguments and overload resolution. Move it next to `GeneralizedField` and use it in `MethodReferences`, `CallerContext`, `CodeCompletionMethod` and `ExecutableArgumentInfo`, which then also describes calls of script methods. It must also fit the extension methods (P4): they wrap a Java method, which access listeners and tags must see, and get the receiver as first argument. |
 | Architecture documentation | Docs | Detailed document about the architecture, core ideas and concepts. Starts with the split between the core and the Java layer and the core helpers for writing new helpers, the extension mechanism of both layers, and a simplified view of the core and of the Java framework. Then introduces further concepts, with the reasons why the architecture looks as it does. Visualizations wherever they help. Builds on [Architecture](Architecture.md). |
 | User documentation | Docs | One detailed document on how to build upon the core, one on how to use the Java layer. Builds on the [Extension Guide](ExtensionGuide.md). |
 | Samples | Docs | Cover all parts of the concept and show every aspect of the user documentation. Ideally each sample is an executable unit test. Samples that would become too large on their own build upon other samples. |
@@ -28,7 +25,6 @@ In the order of implementation.
 | Tag file module | Tags | Separate module that loads tag files and registers their tags. Line format with tag descriptions, relations and wildcards (e.g. `java.nio.file.Files#write(*)  file.write`). Reports entries that match nothing; whether this is an error or a warning is a setting. Can also hold an allow list (tag `allowed`); the module then offers an access listener for it and a check of a `getConstructs()` list, so that a host rejects a script before it runs without writing the rule twice. Tags do not spread from packages to classes or from classes to members; the allow list needs a way to allow a whole class or package. |
 | Reflection providers | Tags | See Concept, [Reflection](Concept.md#reflection). Zenodot ships a provider for `java.lang.reflect`; external modules register providers for their own reflective APIs. Replaces the former item "Tags for reflective calls". |
 | API description for agents | Agents | A compact list of the allowed classes and methods with their tags, generated from the allow list and tag files, for the prompt of an agent. |
-| Top-level method declarations | Script | Script methods need no bytecode: they are called from the script, and method references to them get proxies. Add "and methods" to the error for class declarations. |
 | try-with-resources | Script | Extension of the `try` parselet. |
 | Text blocks | Java > 8 | Java 15 syntax. |
 | `instanceof` patterns | Java > 8 | `x instanceof Foo f`, Java 16 syntax. |
@@ -52,10 +48,11 @@ In the order of implementation.
 | Labels for `break`/`continue` | Script | Additional statement parselet. |
 | Local and anonymous classes | Script | Needs types declared in the script (type model) and, for classes that are not interfaces, bytecode generation. |
 | Full compilation units (class declarations) | Script | Same as above. |
+| Generic methods in scripts | Java 8 | `<T> T first(List<T> list)` is an error that says to use concrete types or `Object`. Type parameters could be erased to their bounds; without generics in the type model, the result would then be an `Object`. |
 | Generics in the type model | Java 8 | The type interface leaves room for it. |
 | Constant variables | Java 8 | `final int x = 5; byte b = x;` is rejected; Java accepts it because `x` is a constant variable (JLS 4.12.4). Narrowing currently considers only literals and operators on them. |
 | Default methods of lambdas | Java 8 | A lambda implements only the functional method (plus `toString`, `hashCode`, `equals`). |
-| Extension methods | Extras | The host registers static methods, e.g. `ChannelUtils.mean(Channel)`, so that `channel.mean()` works. Lets a host offer a small, curated API. |
+| Extension methods | Extras | The host registers static methods, e.g. `ChannelUtils.mean(Channel)`, so that `channel.mean()` works. Lets a host offer a small, curated API. Builds on the generalized executables (P2). |
 | `??`, string interpolation, named arguments | Extras | Optional modules. |
 | Variables of an unknown type | Agents | `Foo s = …;` with an unknown `Foo` declares no variable, so every later use of `s` adds a follow-up error to `ParseException.getErrors()`. Avoiding them needs an "unknown" type that suppresses errors in all expressions using it. A failed initializer of a known type is already handled; one of a `var` declaration declares no variable. |
 | `var` in compiled code under dynamic typing | Java > 8 | `compileCode("var x = source.m(); return x;", …)` fails with "Cannot resolve symbol 'x'" if `m` exists only in the runtime class of `source`; `Object x = source.m();` works, and so does `execute`, which skips the analysis (verified on 2026-12-22). The lenient analysis of `compile` cannot type the initializer and declares no variable. It could declare `x` with a type that is resolved at runtime. |

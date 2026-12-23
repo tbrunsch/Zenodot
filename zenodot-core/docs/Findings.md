@@ -77,6 +77,11 @@ Main sources: <https://repo1.maven.org/maven2/org/antlr/antlr4-runtime/maven-met
     `A`. Duplicate labels and mixed `:` and `->` are errors.
   - `case 1: int x = 1; break; case 2: x = 2; print(x);` compiles; `case 1: int x = 1; case 2: x += 2;` does not
     ("might not have been initialized").
+- **Top-level methods in JShell** (verified, JShell 17): a method may use a method that is declared later, and it sees
+  later changes of variables. `public`, `protected`, `private`, `static`, `final` and `strictfp` on methods and
+  `public`, `protected`, `private`, `static`, `final`, `volatile` and `transient` on variables are accepted without a
+  message and without effect: `static int m() { return n; }` reads a non-static `n`, and `final int v = 1; v = 2`
+  works. `synchronized`, `native` and `default` are "not permitted". A method in a method is a syntax error.
 - **`>>` in generics** (from memory): in `List<List<String>>` the `>>` must be read as two `>`; this needs the
   tokenizer to know the context.
 
@@ -324,5 +329,32 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     a name, syntax errors, skipped declarations, completion and construct uses. The expected values were checked
     with javac 17 where they are not obvious. The test of skipped declarations fails without the fix ("Cannot resolve
     symbol 'x'").
-- Test counts of the last full run: `zenodot-core` 24, `zenodot-java` 4, `zenodot-java-tests` 22,927 (4 skipped as in
+- Unsupported declarations and methods (2026-12-23), see Concept, [Methods](Concept.md#methods) and
+  [Unsupported declarations](Concept.md#unsupported-declarations):
+  - Before, `class Main {...}` with one method gave 16 errors, starting with "Cannot resolve symbol 'class'", because
+    the parser read the body as statements.
+  - Skipping a body counts braces in tokens, so braces in literals and comments do not matter. Text blocks are skipped
+    as a whole, although they are not supported yet.
+  - The core got `Parser.isAtTopLevel`, because methods are only valid there.
+  - A name followed by a call in the next line (`a` and `foo(b);`, a forgotten semicolon) looks like the start of a
+    method. A method is only assumed after a modifier or a primitive type, if the first parameter has a type and a name,
+    or if `{` or `throws` follows `()`.
+  - Method references to script methods, planned in the backlog, were dropped: Java has no unqualified form, and
+    `this::f` would contradict `this.x`, which does not find script variables either.
+  - The variables a body may use depend only on the text. Otherwise, in `int f() { return x; } int x = 1; return f();`
+    the analysis would find a field `x` of `this` and the execution the variable. `ScriptMethodTest.testDeclarationOrder`
+    fails without the check of the position and without the placeholder for variables not declared yet.
+  - Scripts recurse without reflection, so `ScriptMethods.call` turns a `StackOverflowError` into an exception of the
+    script; `ScriptMethodTest.testEndlessRecursion` fails without it. Measured depth on the main thread with the default
+    stack size (Java 17, Windows): 458 to 497 under static typing and 683 to 898 under mixed and dynamic typing,
+    depending on the body. A recursive lambda reaches 200 to 240.
+  - `ScriptMethod` holds no state of a run, because the `ResolutionCache` keeps selected overloads for later runs.
+  - During code completion, `return ;` in a method with a return type is no error, because the value may still be
+    typed.
+  - Found on the way: `getExecutableArgumentInfo` threw a `ClassCastException` for every text, even for `Math.abs(1)`
+    (verified with the previous commit), because `Interpreter` cast each node on the path to a call before checking its
+    type. Fixed; `ScriptMethodTest.testNoArgumentInfo` covers expressions and code.
+  - `UnsupportedDeclarationTest` and `ScriptMethodTest` cover all rules in all evaluation modes. Eight parts of the
+    implementation were removed one at a time in a copy; each removal made `ScriptMethodTest` fail.
+- Test counts of the last full run: `zenodot-core` 24, `zenodot-java` 4, `zenodot-java-tests` 23,005 (4 skipped as in
   the old suite), `custom-hierarchy-v2-tests` 67, `directory-completions-v2-tests` 196.
