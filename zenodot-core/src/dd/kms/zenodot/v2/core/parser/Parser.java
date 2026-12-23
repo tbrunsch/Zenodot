@@ -29,7 +29,14 @@ public final class Parser
 	 * Parses {@code text} as one expression
 	 */
 	public static ParseResult parseExpression(Grammar grammar, String text) {
-		Parser parser = new Parser(grammar, text);
+		return parseExpression(grammar, text, NO_CARET);
+	}
+
+	/**
+	 * Parses {@code text} as one expression to complete it at {@code caretPosition} (see {@link TokenType#CARET})
+	 */
+	public static ParseResult parseExpression(Grammar grammar, String text, int caretPosition) {
+		Parser parser = new Parser(grammar, text, caretPosition);
 		// an expression has no header, also not inside the block body of a lambda
 		parser.headerEnded = true;
 		// neither are its statements at the top level of a text
@@ -43,12 +50,21 @@ public final class Parser
 	 * Parses {@code text} as a sequence of statements. The root of the result is a {@link SequenceNode}.
 	 */
 	public static ParseResult parseStatements(Grammar grammar, String text) {
-		Parser parser = new Parser(grammar, text);
+		return parseStatements(grammar, text, NO_CARET);
+	}
+
+	/**
+	 * Parses {@code text} as a sequence of statements to complete it at {@code caretPosition} (see {@link TokenType#CARET})
+	 */
+	public static ParseResult parseStatements(Grammar grammar, String text, int caretPosition) {
+		Parser parser = new Parser(grammar, text, caretPosition);
 		List<Node> statements = parser.parseStatementsUntil();
 		parser.expectEndOfText();
 		Node root = new SequenceNode(0, text.length(), statements);
 		return new ParseResult(text, root, parser.getErrors());
 	}
+
+	private static final int		NO_CARET			= -1;
 
 	private final Grammar			grammar;
 	private final String			text;
@@ -65,6 +81,13 @@ public final class Parser
 	private final Map<Diagnostic, Expectation>	expectations		= new IdentityHashMap<>();
 	private final Set<Diagnostic>				skippedTokenErrors	= Collections.newSetFromMap(new IdentityHashMap<>());
 	private int						position;
+
+	private final int				caretPosition;
+
+	/**
+	 * Set as soon as the caret token has been consumed or skipped
+	 */
+	private boolean					caretPassed;
 
 	/**
 	 * Set as soon as a statement starts that is no header statement (see {@link #isInHeader()})
@@ -87,8 +110,13 @@ public final class Parser
 	private Token					cachedToken;
 
 	public Parser(Grammar grammar, String text) {
+		this(grammar, text, NO_CARET);
+	}
+
+	private Parser(Grammar grammar, String text, int caretPosition) {
 		this.grammar = grammar;
 		this.text = text;
+		this.caretPosition = caretPosition;
 	}
 
 	public Grammar getGrammar() {
@@ -157,10 +185,50 @@ public final class Parser
 		int tokenStart = Tokenizer.skipTrivia(text, position, context, faultyTrivia);
 		reportTokenErrors(faultyTrivia);
 		Token token = Tokenizer.readToken(text, tokenStart, context);
+		if (context == grammar.getTokenContext() && isCaretBefore(token)) {
+			token = new Token(TokenType.CARET, "", caretPosition, caretPosition, null, false);
+		}
 		cachedPosition = position;
 		cachedContext = context;
 		cachedToken = token;
 		return token;
+	}
+
+	/**
+	 * Returns whether the caret is between the last consumed token and {@code token}, and not at a word or in a comment. If
+	 * an expression or a statement starts directly at the caret, then its first node is the one to complete.
+	 */
+	private boolean isCaretBefore(Token token) {
+		if (caretPassed || caretPosition < position || caretPosition > token.getStart()) {
+			return false;
+		}
+		if (caretPosition == token.getStart() && (isWordAt(caretPosition)
+			|| grammar.getPrefixParselet(token.getType()) != null
+			|| grammar.getStatementParselet(token.getType()) != null && !token.getText().equals(";"))) {
+			return false;
+		}
+		if (caretPosition == position) {
+			return position == 0 || !isWordAt(position - 1);
+		}
+		// a letter typed at the caret must start a new token, not extend a comment
+		String textWithLetter = text.substring(0, caretPosition) + "a" + text.substring(caretPosition);
+		return Tokenizer.skipTrivia(textWithLetter, position, grammar.getTokenContext(), new ArrayList<>()) == caretPosition;
+	}
+
+	private boolean isWordAt(int position) {
+		return position < text.length() && Character.isJavaIdentifierPart(text.charAt(position));
+	}
+
+	/**
+	 * Ignores a {@link TokenType#CARET} token at the current position. Parselets call this where the text can continue with
+	 * a symbol, but not with an operand or a name, e.g. after a name that an opening parenthesis may follow. After operands
+	 * and in {@link #expect(String)}, the parser does this itself.
+	 */
+	public void skipCaret() {
+		if (peek().is(TokenType.CARET)) {
+			caretPassed = true;
+			invalidateCache();
+		}
 	}
 
 	public Token next() {
@@ -178,6 +246,7 @@ public final class Parser
 
 	private void consume(Token token) {
 		position = token.getEnd();
+		caretPassed |= token.is(TokenType.CARET);
 		invalidateCache();
 	}
 
@@ -209,6 +278,7 @@ public final class Parser
 	 * error is reported and an empty token at the current position is returned without consuming anything.
 	 */
 	public Token expect(String symbol) {
+		skipCaret();
 		Token token = peek();
 		if (isAt(symbol)) {
 			consume(token);
@@ -230,6 +300,7 @@ public final class Parser
 			return next();
 		}
 		reportUnexpected(token, description);
+		skipCaret();
 		return new Token(type, "", token.getStart(), token.getStart(), null, false);
 	}
 
@@ -274,6 +345,8 @@ public final class Parser
 	public Node parseExpression(int minBindingPower) {
 		Node left = parsePrefix();
 		while (true) {
+			// after an operand
+			skipCaret();
 			Token operatorToken = peek();
 			Node incompleteOperator = parseIncompleteOperator(left, operatorToken, minBindingPower);
 			if (incompleteOperator != null) {
@@ -378,6 +451,8 @@ public final class Parser
 		if (token.is(TokenType.END_OF_TEXT)) {
 			// the incomplete enclosing nodes extend to the end of the text, which may be the caret position
 			setPosition(token.getStart());
+		} else if (token.is(TokenType.CARET)) {
+			consume(token);
 		}
 		return new ErrorNode(token.getStart(), token.getStart(), "Expected an expression");
 	}
@@ -448,9 +523,10 @@ public final class Parser
 		List<Node> statements = new ArrayList<>();
 		while (!isAtEnd() && Arrays.stream(closingSymbols).noneMatch(this::isAt)) {
 			int positionBefore = position;
+			boolean caretPassedBefore = caretPassed;
 			Node statement = parseStatement();
 			statements.add(statement);
-			if (position == positionBefore) {
+			if (position == positionBefore && caretPassed == caretPassedBefore) {
 				reportSkippedToken(next());
 			}
 		}
@@ -579,7 +655,7 @@ public final class Parser
 	 * Backtracking
 	 */
 	public Mark mark() {
-		return new Mark(position, errors.size(), headerEnded);
+		return new Mark(position, errors.size(), headerEnded, caretPassed);
 	}
 
 	public void reset(Mark mark) {
@@ -587,6 +663,7 @@ public final class Parser
 			errorSet.remove(errors.remove(errors.size() - 1));
 		}
 		headerEnded = mark.headerEnded;
+		caretPassed = mark.caretPassed;
 		setPosition(mark.position);
 	}
 
@@ -613,8 +690,10 @@ public final class Parser
 		private final int		position;
 		private final int		numberOfErrors;
 		private final boolean	headerEnded;
+		private final boolean	caretPassed;
 
-		private Mark(int position, int numberOfErrors, boolean headerEnded) {
+		private Mark(int position, int numberOfErrors, boolean headerEnded, boolean caretPassed) {
+			this.caretPassed = caretPassed;
 			this.headerEnded = headerEnded;
 			this.position = position;
 			this.numberOfErrors = numberOfErrors;
