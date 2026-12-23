@@ -55,7 +55,7 @@ class CodeCompletionMethodImpl extends AbstractCodeCompletion implements CodeCom
 		if (method.isVarArgs()) {
 			int lastArgumentIndex = numParameters - 1;
 			argumentsAsString = IntStream.range(0, numParameters)
-				.mapToObj(i -> parameterTypes[i].getSimpleName() + (i == lastArgumentIndex ? "..." : ""))
+				.mapToObj(i -> i == lastArgumentIndex ? parameterTypes[i].getComponentType().getSimpleName() + "..." : parameterTypes[i].getSimpleName())
 				.collect(Collectors.joining(", "));
 		} else {
 			argumentsAsString = IntStream.range(0, numParameters)

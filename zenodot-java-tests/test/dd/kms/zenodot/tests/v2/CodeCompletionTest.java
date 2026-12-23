@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Completions in code, which Zenodot 1 did not support
@@ -26,6 +27,13 @@ public class CodeCompletionTest
 		assertEquals("myCounter",	getFirstCompletion(mode, "int myCounter = 0; myC"));
 		assertEquals("length()",	getFirstCompletion(mode, "String text = \"abc\"; text.len"));
 		assertEquals("inner",		getFirstCompletion(mode, "for (int inner = 0; inner < 3; inner++) { inn"));
+	}
+
+	@ParameterizedTest
+	@EnumSource(EvaluationMode.class)
+	public void testVarArgsMethod(EvaluationMode mode) throws ParseException {
+		List<String> completions = getCompletions(mode, "String.form", new TestClass());
+		assertTrue(completions.contains("format(String, Object...)"), completions.toString());
 	}
 
 	@ParameterizedTest
