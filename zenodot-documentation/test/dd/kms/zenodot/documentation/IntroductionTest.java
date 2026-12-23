@@ -1,6 +1,18 @@
 package dd.kms.zenodot.documentation;
 
+import dd.kms.zenodot.v2.core.eval.Evaluator;
+import dd.kms.zenodot.v2.core.eval.Scope;
+import dd.kms.zenodot.v2.core.grammar.Grammar;
+import dd.kms.zenodot.v2.core.nodes.Nodes;
+import dd.kms.zenodot.v2.core.operators.BinaryOperationNode;
+import dd.kms.zenodot.v2.core.operators.NumericOperations;
+import dd.kms.zenodot.v2.core.operators.OperatorParselets;
+import dd.kms.zenodot.v2.core.parselets.LiteralNode;
+import dd.kms.zenodot.v2.core.parselets.Parselets;
 import dd.kms.zenodot.v2.core.parser.Diagnostic;
+import dd.kms.zenodot.v2.core.parser.ParseResult;
+import dd.kms.zenodot.v2.core.parser.Parser;
+import dd.kms.zenodot.v2.core.tokens.StandardTokens;
 import dd.kms.zenodot.v2.java.api.CodeParser;
 import dd.kms.zenodot.v2.java.api.EvaluationException;
 import dd.kms.zenodot.v2.java.api.ExecutionAbortedException;
@@ -9,6 +21,7 @@ import dd.kms.zenodot.v2.java.api.Parsers;
 import dd.kms.zenodot.v2.java.api.SemanticException;
 import dd.kms.zenodot.v2.java.api.Variables;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
+import dd.kms.zenodot.v2.java.syntax.JavaGrammar;
 import dd.kms.zenodot.v2.java.types.JavaTypes;
 import org.junit.jupiter.api.Test;
 
@@ -22,7 +35,7 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The example script of {@code docs/Introduction.md} and what the document says about it
+ * The examples of {@code docs/Introduction.md} and what the document says about them
  */
 public class IntroductionTest
 {
@@ -32,6 +45,45 @@ public class IntroductionTest
 		"    if (channel.getName().startsWith(\"A\")) { count++; }",
 		"}",
 		"return count;");
+
+	/**
+	 * The calculator, which only needs the core
+	 */
+	@Test
+	public void testCalculator() throws dd.kms.zenodot.v2.core.eval.EvaluationException {
+		Grammar grammar = Grammar.builder()
+			.trivia(StandardTokens.whitespace())
+			.tokens(StandardTokens.decimalNumbers())
+			.prefix(StandardTokens.DECIMAL_NUMBER, Parselets.literal(Double::parseDouble))
+			.infix("+", 10, OperatorParselets.binary())
+			.infix("*", 20, OperatorParselets.binary())
+			.build();
+
+		Evaluator<Scope<Object>> evaluator = Evaluator.<Scope<Object>>builder()
+			.on(LiteralNode.class, (node, scope, run) -> node.getValue())
+			.on(BinaryOperationNode.class, (node, scope, run) -> NumericOperations.arithmetic(node.getOperator(),
+				run.evaluate(node.getLeft(), scope), run.evaluate(node.getRight(), scope)))
+			.build();
+
+		String text = "1 + 2 * 3";
+		ParseResult parseResult = Parser.parseExpression(grammar, text);
+		assertEquals(7.0, evaluator.evaluate(parseResult, new Scope<>()));
+		assertEquals(String.join("\n",
+			"BinaryOperationNode '1 + 2 * 3'",
+			"  LiteralNode '1'",
+			"  BinaryOperationNode '2 * 3'",
+			"    LiteralNode '2'",
+			"    LiteralNode '3'"), Nodes.describe(parseResult.getRoot(), text).trim());
+	}
+
+	@Test
+	public void testTreeOfMethodCall() {
+		String text = "channel.getName()";
+		assertEquals(String.join("\n",
+			"MethodCallNode 'channel.getName()'",
+			"  NameNode 'channel'",
+			"  NameNode 'getName'"), Nodes.describe(Parser.parseExpression(JavaGrammar.builder().build(), text).getRoot(), text).trim());
+	}
 
 	@Test
 	public void testScript() throws ParseException {
