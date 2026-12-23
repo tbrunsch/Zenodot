@@ -83,12 +83,14 @@ public class MethodReferenceTest
 	public void testSelectionTime(EvaluationMode mode) throws ParseException {
 		ExpressionParser parser = createExpressionParser(mode);
 		TestClass testInstance = new TestClass();
+		// the elements are known to be Strings
+		assertEquals("abbccc", parser.evaluate("names.stream().map(StringBuilder::new).map(Object::toString).collect(Collectors.joining())", testInstance));
 		/*
-		 * StringBuilder(String), StringBuilder(CharSequence) and StringBuilder(int) all accept an Object that is
-		 * cast. Static and mixed typing select once and find this ambiguous; dynamic typing selects by the
+		 * If the type of the elements is unknown, StringBuilder(String), StringBuilder(CharSequence) and
+		 * StringBuilder(int) all accept an Object that is cast. Static and mixed typing select once and find this ambiguous; dynamic typing selects by the
 		 * runtime class String.
 		 */
-		String expression = "names.stream().map(StringBuilder::new).map(Object::toString).collect(Collectors.joining())";
+		String expression = "((java.util.List) names).stream().map(StringBuilder::new).map(Object::toString).collect(Collectors.joining())";
 		if (mode == EvaluationMode.DYNAMIC_TYPING) {
 			assertEquals("abbccc", parser.evaluate(expression, testInstance));
 		} else {

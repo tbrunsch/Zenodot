@@ -4,16 +4,20 @@ import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.eval.ExecutionBudget;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.java.api.eval.Expectation;
-import dd.kms.zenodot.v2.java.types.JavaTypes;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.common.ReflectionUtils;
 import dd.kms.zenodot.v2.java.syntax.nodes.BlockNode;
 import dd.kms.zenodot.v2.java.syntax.nodes.LambdaNode;
 import dd.kms.zenodot.v2.java.syntax.nodes.LambdaParameterNode;
 import dd.kms.zenodot.v2.java.syntax.nodes.TypeNode;
+import dd.kms.zenodot.v2.java.types.GenericTypes;
+import dd.kms.zenodot.v2.java.types.JavaType;
+import dd.kms.zenodot.v2.java.types.JavaTypes;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -36,40 +40,41 @@ final class Lambdas
 	static Value evaluate(LambdaNode node, Context ctx) {
 		Expectation expectation = ctx.getExpectation();
 		List<LambdaParameterNode> parameters = node.getParameters();
-		Class<?> functionalInterface = findFunctionalInterface(expectation, parameters.size());
+		JavaType functionalInterface = findFunctionalInterface(expectation, parameters.size());
 		if (functionalInterface == null) {
 			// analyse the body anyway for code completion
 			if (ctx.containsCompletionTarget(node)) {
-				analyseBody(ctx, node, new Class<?>[parameters.size()], null);
+				analyseBody(ctx, node, Collections.nCopies(parameters.size(), JavaTypes.OBJECT), JavaTypes.VOID);
 			}
 			throw ctx.error(node, "A lambda requires a functional interface with " + parameters.size() + " parameters as target type");
 		}
-		Method method = getFunctionalMethod(functionalInterface);
-		Class<?>[] parameterTypes = getParameterTypes(ctx, node, method, expectation.getLambdaParameterTypes());
+		Method method = getFunctionalMethod(functionalInterface.toClass());
+		List<JavaType> parameterTypes = getParameterTypes(ctx, node, getParameterTypes(functionalInterface, method, expectation));
+		JavaType returnType = GenericTypes.getFunctionReturnType(functionalInterface, method);
 
 		if (!ctx.isExecution() || !ctx.run.cache.contains(node, functionalInterface)) {
-			analyseBody(ctx, node, parameterTypes, method.getReturnType());
+			analyseBody(ctx, node, parameterTypes, returnType);
 			if (ctx.isExecution()) {
 				// the analysis succeeded, so it need not be repeated for the next lambda created at this node
 				ctx.run.cache.put(node, functionalInterface, Boolean.TRUE);
 			}
 		}
 		if (!ctx.isExecution()) {
-			return Value.indeterminate(JavaTypes.of(functionalInterface));
+			return Value.indeterminate(functionalInterface);
 		}
-		Object proxy = createProxy(ctx, node, functionalInterface, method, parameterTypes);
-		return Value.of(proxy, JavaTypes.of(functionalInterface));
+		Object proxy = createProxy(ctx, node, functionalInterface.toClass(), method, parameterTypes, returnType);
+		return Value.of(proxy, functionalInterface);
 	}
 
 	@Nullable
-	private static Class<?> findFunctionalInterface(Expectation expectation, int numParameters) {
-		List<Class<?>> expectedTypes = expectation.getExpectedTypes();
+	private static JavaType findFunctionalInterface(Expectation expectation, int numParameters) {
+		List<JavaType> expectedTypes = expectation.getExpectedTypes();
 		if (expectedTypes == null || expectation.getKind() == Expectation.Kind.HINT) {
 			// a hint is no target type, e.g. for the operand of a unary operator
 			return null;
 		}
-		for (Class<?> expectedType : expectedTypes) {
-			Method method = getFunctionalMethod(expectedType);
+		for (JavaType expectedType : expectedTypes) {
+			Method method = getFunctionalMethod(expectedType.toClass());
 			if (method != null && method.getParameterCount() == numParameters) {
 				return expectedType;
 			}
@@ -77,11 +82,29 @@ final class Lambdas
 		return null;
 	}
 
-	private static Class<?>[] getParameterTypes(Context ctx, LambdaNode node, Method method, @Nullable Class<?>[] overriddenParameterTypes) {
-		Class<?>[] parameterTypes = overriddenParameterTypes != null ? overriddenParameterTypes : method.getParameterTypes();
+	/**
+	 * Returns the types of the parameters of the functional method, which the expectation may override
+	 */
+	static List<JavaType> getParameterTypes(JavaType functionalInterface, Method functionalMethod, Expectation expectation) {
+		Class<?>[] overriddenParameterTypes = expectation.getLambdaParameterTypes();
+		if (overriddenParameterTypes == null) {
+			return GenericTypes.getFunctionParameterTypes(functionalInterface, functionalMethod);
+		}
+		List<JavaType> parameterTypes = new ArrayList<>();
+		for (Class<?> parameterType : overriddenParameterTypes) {
+			parameterTypes.add(JavaTypes.withUnknownArguments(parameterType));
+		}
+		return parameterTypes;
+	}
+
+	/**
+	 * Returns the types of the lambda parameters: the declared type or, for implicitly typed parameters, the type in
+	 * {@code parameterTypes}
+	 */
+	private static List<JavaType> getParameterTypes(Context ctx, LambdaNode node, List<JavaType> parameterTypes) {
 		List<LambdaParameterNode> parameters = node.getParameters();
-		if (parameterTypes.length != parameters.size()) {
-			throw ctx.error(node, "Expected " + parameterTypes.length + " lambda parameters, but found " + parameters.size());
+		if (parameterTypes.size() != parameters.size()) {
+			throw ctx.error(node, "Expected " + parameterTypes.size() + " lambda parameters, but found " + parameters.size());
 		}
 		// a parameter declared with 'var' is implicitly typed
 		boolean[] isVar = new boolean[parameters.size()];
@@ -94,15 +117,17 @@ final class Lambdas
 				throw ctx.error(parameters.get(i), "'var' must be used for all lambda parameters or for none");
 			}
 		}
-		Class<?>[] result = parameterTypes.clone();
+		List<JavaType> result = new ArrayList<>(parameterTypes);
 		for (int i = 0; i < parameters.size(); i++) {
 			LambdaParameterNode parameter = parameters.get(i);
 			if (parameter.getType() != null && !isVar[i]) {
-				Class<?> declaredType = Types.resolve(ctx, parameter.getType());
-				if (!declaredType.isAssignableFrom(parameterTypes[i]) && !parameterTypes[i].isAssignableFrom(declaredType)) {
-					throw ctx.error(parameter, "Lambda parameter type '" + JavaTypes.of(declaredType).getName() + "' is incompatible with '" + JavaTypes.of(parameterTypes[i]).getName() + "'");
+				JavaType declaredType = Types.resolve(ctx, parameter.getType());
+				Class<?> declaredClass = declaredType.toClass();
+				Class<?> parameterClass = parameterTypes.get(i).toClass();
+				if (!declaredClass.isAssignableFrom(parameterClass) && !parameterClass.isAssignableFrom(declaredClass)) {
+					throw ctx.error(parameter, "Lambda parameter type '" + declaredType.getName() + "' is incompatible with '" + parameterTypes.get(i).getName() + "'");
 				}
-				result[i] = declaredType;
+				result.set(i, declaredType);
 			}
 		}
 		return result;
@@ -111,38 +136,38 @@ final class Lambdas
 	/**
 	 * Analyses the body once types-only to detect errors and to allow code completion within the body
 	 */
-	private static void analyseBody(Context ctx, LambdaNode node, Class<?>[] parameterTypes, @Nullable Class<?> returnType) {
+	private static void analyseBody(Context ctx, LambdaNode node, List<JavaType> parameterTypes, JavaType returnType) {
 		Context bodyCtx = ctx.withNewScope().typesOnly();
 		List<LambdaParameterNode> parameters = node.getParameters();
 		for (int i = 0; i < parameters.size(); i++) {
-			Class<?> parameterType = parameterTypes[i] != null ? parameterTypes[i] : Object.class;
-			bodyCtx.declareVariable(parameters.get(i), parameters.get(i).getName().getName(), Value.indeterminate(JavaTypes.of(parameterType)), false);
+			bodyCtx.declareVariable(parameters.get(i), parameters.get(i).getName().getName(), Value.indeterminate(parameterTypes.get(i)), false);
 		}
+		boolean isVoid = returnType.toClass() == void.class;
 		Node body = node.getBody();
 		bodyCtx = bodyCtx.withJumpTargets(JumpTargets.lambdaBody(getReturnExpectation(returnType)));
 		if (body instanceof BlockNode) {
 			bodyCtx.evaluate(body);
 			return;
 		}
-		Value result = bodyCtx.evaluate(body, returnType == null || returnType == void.class ? Expectation.NONE : Expectation.of(returnType));
-		ctx.run.lambdaResultTypes.put(node, returnType != void.class && result.getKind() == Value.Kind.OBJECT ? bodyCtx.getEffectiveType(result).toClass() : void.class);
-		if (returnType == null || returnType == void.class) {
+		Value result = bodyCtx.evaluate(body, getReturnExpectation(returnType));
+		ctx.run.lambdaResultTypes.put(node, !isVoid && result.getKind() == Value.Kind.OBJECT ? bodyCtx.getEffectiveType(result).toClass() : void.class);
+		if (isVoid) {
 			return;
 		}
 		if (result.getKind() != Value.Kind.OBJECT) {
-			throw ctx.error(body, "The lambda must return a value of type '" + JavaTypes.of(returnType).getName() + "'");
+			throw ctx.error(body, "The lambda must return a value of type '" + returnType.getName() + "'");
 		}
-		Operators.convertForAssignment(bodyCtx, body, result, JavaTypes.of(returnType));
+		Operators.convertForAssignment(bodyCtx, body, result, returnType);
 	}
 
-	private static Expectation getReturnExpectation(@Nullable Class<?> returnType) {
-		return returnType == null || returnType == void.class ? Expectation.NONE : Expectation.of(returnType);
+	private static Expectation getReturnExpectation(JavaType returnType) {
+		return returnType.toClass() == void.class ? Expectation.NONE : Expectation.of(returnType);
 	}
 
-	private static Object createProxy(Context ctx, LambdaNode node, Class<?> functionalInterface, Method functionalMethod, Class<?>[] parameterTypes) {
+	private static Object createProxy(Context ctx, LambdaNode node, Class<?> functionalInterface, Method functionalMethod, List<JavaType> parameterTypes, JavaType returnType) {
 		Context captureCtx = ctx;
 		return createProxy(functionalInterface, functionalMethod, "Lambda (" + functionalInterface.getName() + ")",
-			arguments -> invokeBody(captureCtx, node, parameterTypes, functionalMethod.getReturnType(), arguments));
+			arguments -> invokeBody(captureCtx, node, parameterTypes, returnType, arguments));
 	}
 
 	/**
@@ -199,7 +224,7 @@ final class Lambdas
 	 * the run gets its own budget with the same limits. Lambdas it calls, directly or through Java code, share that
 	 * budget, so nested lambdas cannot multiply the limits.
 	 */
-	private static Object invokeBody(Context captureCtx, LambdaNode node, Class<?>[] parameterTypes, Class<?> returnType, Object[] arguments) throws Throwable {
+	private static Object invokeBody(Context captureCtx, LambdaNode node, List<JavaType> parameterTypes, JavaType returnType, Object[] arguments) throws Throwable {
 		if (!captureCtx.budget.isFinished()) {
 			return evaluateBody(captureCtx, node, parameterTypes, returnType, arguments);
 		}
@@ -217,11 +242,11 @@ final class Lambdas
 		}
 	}
 
-	private static Object evaluateBody(Context ctx, LambdaNode node, Class<?>[] parameterTypes, Class<?> returnType, Object[] arguments) throws Throwable {
+	private static Object evaluateBody(Context ctx, LambdaNode node, List<JavaType> parameterTypes, JavaType returnType, Object[] arguments) throws Throwable {
 		Context bodyCtx = ctx.withNewScope();
 		List<LambdaParameterNode> parameters = node.getParameters();
 		for (int i = 0; i < parameters.size(); i++) {
-			bodyCtx.declareVariable(parameters.get(i), parameters.get(i).getName().getName(), Value.of(arguments[i], JavaTypes.of(parameterTypes[i])), false);
+			bodyCtx.declareVariable(parameters.get(i), parameters.get(i).getName().getName(), Value.of(arguments[i], parameterTypes.get(i)), false);
 		}
 		Node body = node.getBody();
 		Object result;
@@ -233,7 +258,11 @@ final class Lambdas
 				bodyCtx.evaluate(body);
 				result = null;
 			} else {
-				result = bodyCtx.evaluate(body, returnExpectation).getObject();
+				Value value = bodyCtx.evaluate(body, returnExpectation);
+				if (value.getKind() == Value.Kind.OBJECT && returnType.toClass() != void.class) {
+					value = Operators.convertForAssignment(bodyCtx, body, value, returnType);
+				}
+				result = value.getObject();
 			}
 		} catch (Signals.ReturnSignal returnSignal) {
 			result = returnSignal.value.getObject();
@@ -241,9 +270,6 @@ final class Lambdas
 			// the exception thrown by the script, e.g. by a throw statement
 			throw e.getThrown();
 		}
-		if (returnType == void.class) {
-			return null;
-		}
-		return ReflectionUtils.convertTo(result, returnType, false);
+		return returnType.toClass() == void.class ? null : ReflectionUtils.convertTo(result, returnType.toClass(), false);
 	}
 }

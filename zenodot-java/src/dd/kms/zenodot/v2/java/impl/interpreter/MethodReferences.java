@@ -5,7 +5,6 @@ import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.parselets.NameNode;
 import dd.kms.zenodot.v2.java.api.completion.CompletionRequest;
 import dd.kms.zenodot.v2.java.api.eval.Expectation;
-import dd.kms.zenodot.v2.java.types.JavaTypes;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.v2.java.common.ConstructorScannerBuilder;
@@ -16,6 +15,9 @@ import dd.kms.zenodot.v2.java.impl.matching.MatchRatings;
 import dd.kms.zenodot.v2.java.syntax.nodes.MethodReferenceNode;
 import dd.kms.zenodot.v2.java.syntax.nodes.ThisNode;
 import dd.kms.zenodot.v2.java.syntax.nodes.TypeNode;
+import dd.kms.zenodot.v2.java.types.GenericTypes;
+import dd.kms.zenodot.v2.java.types.JavaType;
+import dd.kms.zenodot.v2.java.types.JavaTypes;
 
 import java.lang.reflect.*;
 import java.util.*;
@@ -141,7 +143,7 @@ final class MethodReferences
 		Node targetNode = node.getTarget();
 		NameNode name = node.getName();
 		Value qualifier = targetNode instanceof TypeNode
-			? Value.ofType(JavaTypes.of(Types.resolve(ctx, (TypeNode) targetNode)))
+			? Value.ofType(Types.resolve(ctx, (TypeNode) targetNode))
 			: ctx.evaluate(targetNode);
 		switch (qualifier.getKind()) {
 			case PACKAGE:
@@ -165,6 +167,7 @@ final class MethodReferences
 			// like in Java, the receiver of a bound method reference is checked when the reference is created
 			throw Members.nullTarget(ctx, name, "method '" + methodName + "'");
 		}
+		ctx.checkIsInstanceOfDeclaredType(targetNode, qualifier);
 		if (node.isConstructorReference()) {
 			if (bound) {
 				throw ctx.error(name, "A constructor reference requires a type, not an expression");
@@ -220,18 +223,18 @@ final class MethodReferences
 	 */
 	static Value create(Context ctx, Target target, Expectation expectation) {
 		MethodReferenceNode node = Objects.requireNonNull(target.node);
-		List<Class<?>> functionalInterfaces = getFunctionalInterfaces(expectation);
+		List<JavaType> functionalInterfaces = getFunctionalInterfaces(expectation);
 		if (functionalInterfaces.isEmpty()) {
 			throw ctx.error(node, "A method reference requires a functional interface as target type");
 		}
-		Class<?> functionalInterface = null;
+		JavaType functionalInterface = null;
 		Method functionalMethod = null;
 		Class<?>[] parameterTypes = null;
 		List<Match> matches = Collections.emptyList();
-		for (Class<?> candidate : functionalInterfaces) {
-			Method method = Lambdas.getFunctionalMethod(candidate);
-			Class<?>[] types = getParameterTypes(method, expectation);
-			matches = findMatches(target, types, method.getReturnType());
+		for (JavaType candidate : functionalInterfaces) {
+			Method method = Lambdas.getFunctionalMethod(candidate.toClass());
+			Class<?>[] types = getParameterTypes(candidate, method, expectation);
+			matches = findMatches(target, types, getReturnType(candidate, method));
 			if (!matches.isEmpty()) {
 				functionalInterface = candidate;
 				functionalMethod = method;
@@ -241,9 +244,9 @@ final class MethodReferences
 		}
 		NameNode name = node.getName();
 		if (functionalInterface == null) {
-			Class<?> firstInterface = functionalInterfaces.get(0);
+			JavaType firstInterface = functionalInterfaces.get(0);
 			String what = node.isConstructorReference() ? "No constructor of '" + JavaTypes.of(target.clazz).getName() + "'" : "No method '" + name.getName() + "' of '" + JavaTypes.of(target.clazz).getName() + "'";
-			throw ctx.typeError(name, what + " matches the method '" + JavaExecutable.of(Lambdas.getFunctionalMethod(firstInterface)) + "' of '" + firstInterface.getName() + "'", target.qualifier);
+			throw ctx.typeError(name, what + " matches the method '" + JavaExecutable.of(Lambdas.getFunctionalMethod(firstInterface.toClass())) + "' of '" + firstInterface.getName() + "'", target.qualifier);
 		}
 		boolean selectAtRuntime = ctx.getSettings().getEvaluationMode() == EvaluationMode.DYNAMIC_TYPING;
 		Match selected = matches.size() == 1 ? matches.get(0) : null;
@@ -258,51 +261,56 @@ final class MethodReferences
 		Class<?> returnType = functionalMethod.getReturnType();
 		ctx.run.lambdaResultTypes.put(node, returnType == void.class ? void.class : selected != null ? selected.getReturnType(target) : returnType);
 		if (!ctx.isExecution()) {
-			return Value.indeterminate(JavaTypes.of(functionalInterface));
+			return Value.indeterminate(functionalInterface);
 		}
 		Object receiver = target.bound ? target.qualifier.getObject() : null;
 		Context captureCtx = ctx;
-		Class<?> finalFunctionalInterface = functionalInterface;
+		JavaType finalFunctionalInterface = functionalInterface;
 		Class<?>[] finalParameterTypes = parameterTypes;
 		String description = "Method reference (" + functionalInterface.getName() + ": " + target.describe() + ")";
-		Object proxy = Lambdas.createProxy(functionalInterface, functionalMethod, description, arguments -> {
+		Object proxy = Lambdas.createProxy(functionalInterface.toClass(), functionalMethod, description, arguments -> {
 			Match match = selected != null ? selected : selectForArguments(captureCtx, target, finalFunctionalInterface, finalParameterTypes, returnType, arguments);
 			return invoke(captureCtx, target, match, receiver, returnType, arguments);
 		});
-		return Value.of(proxy, JavaTypes.of(functionalInterface));
+		return Value.of(proxy, functionalInterface);
 	}
 
-	private static List<Class<?>> getFunctionalInterfaces(Expectation expectation) {
-		List<Class<?>> expectedTypes = expectation.getExpectedTypes();
+	private static List<JavaType> getFunctionalInterfaces(Expectation expectation) {
+		List<JavaType> expectedTypes = expectation.getExpectedTypes();
 		if (expectedTypes == null || expectation.getKind() == Expectation.Kind.HINT) {
 			// a hint is no target type, e.g. for the operand of a unary operator
 			return Collections.emptyList();
 		}
 		return expectedTypes.stream()
-			.filter(type -> Lambdas.getFunctionalMethod(type) != null)
+			.filter(type -> Lambdas.getFunctionalMethod(type.toClass()) != null)
 			.collect(Collectors.toList());
 	}
 
-	private static Class<?>[] getParameterTypes(Method functionalMethod, Expectation expectation) {
+	private static Class<?>[] getParameterTypes(JavaType functionalInterface, Method functionalMethod, Expectation expectation) {
 		Class<?>[] overriddenParameterTypes = expectation.getLambdaParameterTypes();
-		return overriddenParameterTypes != null && overriddenParameterTypes.length == functionalMethod.getParameterCount()
-			? overriddenParameterTypes
-			: functionalMethod.getParameterTypes();
+		boolean isOverridden = overriddenParameterTypes != null && overriddenParameterTypes.length == functionalMethod.getParameterCount();
+		return Lambdas.getParameterTypes(functionalInterface, functionalMethod, isOverridden ? expectation : Expectation.NONE).stream()
+			.map(JavaType::toClass)
+			.toArray(Class<?>[]::new);
+	}
+
+	private static Class<?> getReturnType(JavaType functionalInterface, Method functionalMethod) {
+		return GenericTypes.getFunctionReturnType(functionalInterface, functionalMethod).toClass();
 	}
 
 	/**
 	 * Returns whether the method reference matches one of the functional interfaces among {@code types}. Used
 	 * to filter the overloads of a method the reference is passed to.
 	 */
-	static boolean isAcceptedByAny(Target target, Collection<Class<?>> types) {
+	static boolean isAcceptedByAny(Target target, Collection<JavaType> types) {
 		return getAcceptingType(target, types) != null;
 	}
 
 	@Nullable
-	static Class<?> getAcceptingType(Target target, Collection<Class<?>> types) {
-		for (Class<?> type : types) {
-			Method method = Lambdas.getFunctionalMethod(type);
-			if (method != null && !findMatches(target, method.getParameterTypes(), method.getReturnType()).isEmpty()) {
+	static JavaType getAcceptingType(Target target, Collection<JavaType> types) {
+		for (JavaType type : types) {
+			Method method = Lambdas.getFunctionalMethod(type.toClass());
+			if (method != null && !findMatches(target, getParameterTypes(type, method, Expectation.NONE), getReturnType(type, method)).isEmpty()) {
 				return type;
 			}
 		}
@@ -313,12 +321,12 @@ final class MethodReferences
 	 * Returns whether the method reference matches the functional method of {@code type} with a method that
 	 * returns a value
 	 */
-	static boolean matchesWithValue(Target target, Class<?> type) {
-		Method method = Lambdas.getFunctionalMethod(type);
+	static boolean matchesWithValue(Target target, JavaType type) {
+		Method method = Lambdas.getFunctionalMethod(type.toClass());
 		if (method == null) {
 			return false;
 		}
-		return findMatches(target, method.getParameterTypes(), method.getReturnType()).stream()
+		return findMatches(target, getParameterTypes(type, method, Expectation.NONE), getReturnType(type, method)).stream()
 			.anyMatch(match -> match.getReturnType(target) != void.class);
 	}
 
@@ -327,9 +335,9 @@ final class MethodReferences
 	 * rate code completions.
 	 */
 	static boolean matchesExpectation(Target target, Expectation expectation) {
-		for (Class<?> functionalInterface : getFunctionalInterfaces(expectation)) {
-			Method method = Lambdas.getFunctionalMethod(functionalInterface);
-			if (!findMatches(target, getParameterTypes(method, expectation), method.getReturnType()).isEmpty()) {
+		for (JavaType functionalInterface : getFunctionalInterfaces(expectation)) {
+			Method method = Lambdas.getFunctionalMethod(functionalInterface.toClass());
+			if (!findMatches(target, getParameterTypes(functionalInterface, method, expectation), getReturnType(functionalInterface, method)).isEmpty()) {
 				return true;
 			}
 		}
@@ -338,7 +346,7 @@ final class MethodReferences
 
 	/**
 	 * Matches the candidates strictly, and if none matches, leniently: then a parameter of the functional
-	 * method that can be cast to the parameter of the candidate is accepted, too. Generics are erased, so
+	 * method that can be cast to the parameter of the candidate is accepted, too. If type arguments are unknown,
 	 * {@code String::length} as {@code Function} receives an {@code Object}.
 	 */
 	static List<Match> findMatches(Target target, Class<?>[] parameterTypes, Class<?> returnType) {
@@ -422,7 +430,7 @@ final class MethodReferences
 	/**
 	 * Dynamic typing: selects the method by the runtime classes of the arguments, cached per runtime classes
 	 */
-	private static Match selectForArguments(Context ctx, Target target, Class<?> functionalInterface, Class<?>[] parameterTypes, Class<?> returnType, Object[] arguments) {
+	private static Match selectForArguments(Context ctx, Target target, JavaType functionalInterface, Class<?>[] parameterTypes, Class<?> returnType, Object[] arguments) {
 		Class<?>[] argumentClasses = new Class<?>[parameterTypes.length];
 		for (int i = 0; i < parameterTypes.length; i++) {
 			Object argument = arguments[i];

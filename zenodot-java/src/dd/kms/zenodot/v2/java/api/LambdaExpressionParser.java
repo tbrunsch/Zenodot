@@ -8,6 +8,8 @@ import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
 import dd.kms.zenodot.v2.java.common.ReflectionUtils;
 import dd.kms.zenodot.v2.java.impl.interpreter.Interpreter;
 import dd.kms.zenodot.v2.java.impl.matching.MatchRatings;
+import dd.kms.zenodot.v2.java.types.JavaType;
+import dd.kms.zenodot.v2.java.types.JavaTypes;
 
 import java.lang.reflect.Method;
 
@@ -39,7 +41,7 @@ public final class LambdaExpressionParser<T> extends ExpressionParser
 
 	@Override
 	Expectation getExpectation() {
-		return new Expectation(ImmutableList.of(functionalInterface), null, parameterTypes);
+		return new Expectation(ImmutableList.of(JavaTypes.withUnknownArguments(functionalInterface)), null, parameterTypes);
 	}
 
 	@Override
@@ -68,6 +70,11 @@ public final class LambdaExpressionParser<T> extends ExpressionParser
 
 	@Override
 	public CompiledLambdaExpression<T> compileForType(String expression, Class<?> thisType) throws ParseException {
+		return compileForType(expression, JavaTypes.withUnknownArguments(thisType));
+	}
+
+	@Override
+	public CompiledLambdaExpression<T> compileForType(String expression, JavaType thisType) throws ParseException {
 		return createCompiledLambda(expression, interpreter.compile(source(expression), Interpreter.thisType(thisType), getExpectation()));
 	}
 

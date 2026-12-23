@@ -17,7 +17,6 @@ import dd.kms.zenodot.v2.java.api.SemanticException;
 import dd.kms.zenodot.v2.java.api.SyntaxException;
 import dd.kms.zenodot.v2.java.api.ZenodotExtension;
 import dd.kms.zenodot.v2.java.api.eval.EvaluationContext;
-import dd.kms.zenodot.v2.java.types.JavaTypes;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
 import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
@@ -25,6 +24,8 @@ import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
 import dd.kms.zenodot.v2.java.common.AccessModifier;
 import dd.kms.zenodot.v2.java.syntax.JavaGrammar;
 import dd.kms.zenodot.v2.java.syntax.JavaTokens;
+import dd.kms.zenodot.v2.java.types.JavaType;
+import dd.kms.zenodot.v2.java.types.JavaTypes;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -102,8 +103,9 @@ public class SafeNavigationExtensionTest
 				return member;
 			}
 			// the result may be null, so primitive results are boxed
-			Class<?> resultClass = Primitives.wrap(member.getDeclaredClass());
-			return ctx.createValue(targetIsNull ? null : member.getObject(), JavaTypes.of(resultClass));
+			JavaType type = member.getDeclaredType();
+			JavaType resultType = type.isPrimitive() ? JavaTypes.of(Primitives.wrap(type.toClass())) : type;
+			return ctx.createValue(targetIsNull ? null : member.getObject(), resultType);
 		}
 	}
 

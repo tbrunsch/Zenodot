@@ -2,6 +2,8 @@ package dd.kms.zenodot.v2.java.api;
 
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.java.common.ReflectionUtils;
+import dd.kms.zenodot.v2.java.types.JavaType;
+import dd.kms.zenodot.v2.java.types.JavaTypes;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -32,16 +34,29 @@ public final class Variables
 	}
 
 	/**
-	 * Creates a variable with a declared type
+	 * Creates a variable with a declared type. If the class is generic, its type arguments are unknown: use
+	 * {@link #createVariable(String, JavaType, Object, boolean)} to declare them.
 	 *
 	 * @throws IllegalArgumentException if a variable with that name already exists or if the value is not
 	 * assignable to the type
 	 */
 	public Variables createVariable(String name, @Nullable Class<?> type, @Nullable Object value, boolean isFinal) {
+		return createVariable(name, JavaTypes.withUnknownArguments(type), value, isFinal);
+	}
+
+	/**
+	 * Creates a variable with a declared type that can have type arguments, e.g.
+	 * {@code JavaTypes.parameterized(List.class, Channel.class)}. Only the class of the value is checked, not whether
+	 * its elements match the type arguments.
+	 *
+	 * @throws IllegalArgumentException if a variable with that name already exists or if the value is not
+	 * assignable to the type
+	 */
+	public Variables createVariable(String name, JavaType type, @Nullable Object value, boolean isFinal) {
 		if (variables.containsKey(name)) {
 			throw new IllegalArgumentException("Variable '" + name + "' already exists");
 		}
-		checkAssignable(type, value);
+		checkAssignable(type.toClass(), value);
 		variables.put(name, new Variable(type, value, isFinal));
 		return this;
 	}
@@ -55,12 +70,21 @@ public final class Variables
 	}
 
 	/**
-	 * Returns the declared type of the variable or {@code null} for the null type
+	 * Returns the class of the declared type of the variable or {@code null} for the null type
 	 *
 	 * @throws IllegalArgumentException if no variable with this name exists
 	 */
 	@Nullable
 	public Class<?> getType(String name) {
+		return getVariable(name).type.toClass();
+	}
+
+	/**
+	 * Returns the declared type of the variable with its type arguments
+	 *
+	 * @throws IllegalArgumentException if no variable with this name exists
+	 */
+	public JavaType getJavaType(String name) {
 		return getVariable(name).type;
 	}
 
@@ -82,7 +106,7 @@ public final class Variables
 		if (variable.isFinal) {
 			throw new IllegalArgumentException("Variable '" + name + "' is final");
 		}
-		checkAssignable(variable.type, value);
+		checkAssignable(variable.type.toClass(), value);
 		variable.value = value;
 	}
 
@@ -106,13 +130,12 @@ public final class Variables
 
 	private static class Variable
 	{
-		@Nullable
-		private final Class<?>	type;
+		private final JavaType	type;
 		@Nullable
 		private Object			value;
 		private final boolean	isFinal;
 
-		Variable(@Nullable Class<?> type, @Nullable Object value, boolean isFinal) {
+		Variable(JavaType type, @Nullable Object value, boolean isFinal) {
 			this.type = type;
 			this.value = value;
 			this.isFinal = isFinal;

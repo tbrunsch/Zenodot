@@ -11,6 +11,7 @@ import dd.kms.zenodot.v2.core.parselets.NameNode;
 import dd.kms.zenodot.v2.java.api.eval.*;
 import dd.kms.zenodot.v2.java.common.GeneralizedField;
 import dd.kms.zenodot.v2.java.syntax.nodes.*;
+import dd.kms.zenodot.v2.java.types.JavaType;
 import dd.kms.zenodot.v2.java.types.JavaTypes;
 
 import java.lang.reflect.Field;
@@ -67,6 +68,7 @@ final class Switches
 			String typeName = JavaTypes.of(selectorClass).getName();
 			throw ctx.typeError(node.getSelector(), "Cannot switch on a value of type '" + typeName + "': the selector must be a char, byte, short or int, a wrapper of them, a String or an enum", selector);
 		}
+		ctx.checkIsInstanceOfDeclaredType(node.getSelector(), selector);
 		// for primitives and wrappers the labels are converted to the primitive type
 		Class<?> labelClass = kind == SelectorKind.PRIMITIVE ? Primitives.unwrap(selectorClass) : selectorClass;
 		Selector selectorInfo = new Selector(kind, labelClass, enumClass);
@@ -141,12 +143,12 @@ final class Switches
 		if (!hasDefault) {
 			checkCoversAllValues(node, ctx, selector, labelKeys);
 		}
-		Class<?> resultType = getResultType(node, ctx, results);
+		JavaType resultType = getResultType(node, ctx, results);
 		if (!ctx.isLenient()) {
 			// for the execution, see getResultTypeForExecution; a lenient analysis may not know all types
-			ctx.run.cache.put(node, getResultTypeKey(node, ctx), Optional.ofNullable(resultType));
+			ctx.run.cache.put(node, getResultTypeKey(node, ctx), Optional.of(resultType));
 		}
-		return Value.indeterminate(JavaTypes.of(resultType));
+		return Value.indeterminate(resultType);
 	}
 
 	/**
@@ -198,27 +200,26 @@ final class Switches
 	 * all results can be assigned to it, otherwise the type of the results like for the conditional operator. A cast
 	 * is no target for a switch expression (see {@link Expectation}).
 	 */
-	@Nullable
-	private static Class<?> getResultType(SwitchNode node, Context ctx, Results results) {
+	private static JavaType getResultType(SwitchNode node, Context ctx, Results results) {
 		if (results.values.isEmpty()) {
 			throw ctx.error(node, "The switch expression does not have any result expressions");
 		}
-		List<Class<?>> expectedTypes = results.expectation.getExpectedTypes();
-		if (results.expectation.getKind() == Expectation.Kind.ASSIGNMENT_OR_INVOCATION && expectedTypes != null && expectedTypes.size() == 1 && expectedTypes.get(0) != void.class && canAssignAll(ctx, results, expectedTypes.get(0))) {
+		List<JavaType> expectedTypes = results.expectation.getExpectedTypes();
+		if (results.expectation.getKind() == Expectation.Kind.ASSIGNMENT_OR_INVOCATION && expectedTypes != null && expectedTypes.size() == 1 && expectedTypes.get(0).toClass() != void.class && canAssignAll(ctx, results, expectedTypes.get(0))) {
 			return expectedTypes.get(0);
 		}
-		Class<?> resultType = null;
+		JavaType resultType = JavaTypes.NULL_TYPE;
 		for (int i = 0; i < results.values.size(); i++) {
-			Class<?> type = ctx.getEffectiveType(results.values.get(i)).toClass();
+			JavaType type = ctx.getEffectiveType(results.values.get(i));
 			resultType = i == 0 ? type : JavaHandlers.getConditionalType(resultType, type);
 		}
 		return resultType;
 	}
 
-	private static boolean canAssignAll(Context ctx, Results results, Class<?> targetType) {
+	private static boolean canAssignAll(Context ctx, Results results, JavaType targetType) {
 		for (int i = 0; i < results.values.size(); i++) {
 			try {
-				Operators.convertForAssignment(ctx, results.nodes.get(i), results.values.get(i), JavaTypes.of(targetType));
+				Operators.convertForAssignment(ctx, results.nodes.get(i), results.values.get(i), targetType);
 			} catch (NodeException | Signals.UnresolvableUntilRuntime e) {
 				return false;
 			}
@@ -309,16 +310,16 @@ final class Switches
 	 * Converts the value a switch expression yields to the type of the switch expression
 	 */
 	private static Value toResult(SwitchNode node, Context ctx, Value value) {
-		Class<?> resultType = getResultTypeForExecution(node, ctx);
+		JavaType resultType = getResultTypeForExecution(node, ctx);
 		if (resultType == null) {
 			// the type could not be determined, e.g. under dynamic typing
 			return value.withoutSetter();
 		}
 		Object object = value.getObject();
-		if (resultType.isPrimitive() && NumericOperations.isNumericType(resultType) && object != null && object != Value.INDETERMINATE) {
-			object = NumericOperations.convert(object, resultType);
+		if (resultType.isPrimitive() && NumericOperations.isNumericType(resultType.toClass()) && object != null && object != Value.INDETERMINATE) {
+			object = NumericOperations.convert(object, resultType.toClass());
 		}
-		return Value.of(object, JavaTypes.of(resultType));
+		return Value.of(object, resultType);
 	}
 
 	/**
@@ -328,13 +329,13 @@ final class Switches
 	 * determines it once for all its executions (see {@link #getResultTypeKey}).
 	 */
 	@Nullable
-	private static Class<?> getResultTypeForExecution(SwitchNode node, Context ctx) {
-		Optional<Class<?>> resultType = ctx.run.cache.get(node, getResultTypeKey(node, ctx), () -> Optional.ofNullable(determineResultType(node, ctx)));
+	private static JavaType getResultTypeForExecution(SwitchNode node, Context ctx) {
+		Optional<JavaType> resultType = ctx.run.cache.get(node, getResultTypeKey(node, ctx), () -> Optional.ofNullable(determineResultType(node, ctx)));
 		return resultType.orElse(null);
 	}
 
 	@Nullable
-	private static Class<?> determineResultType(SwitchNode node, Context ctx) {
+	private static JavaType determineResultType(SwitchNode node, Context ctx) {
 		Context typesCtx = ctx.typesOnly();
 		Results results = new Results(ctx.getExpectation());
 		try {

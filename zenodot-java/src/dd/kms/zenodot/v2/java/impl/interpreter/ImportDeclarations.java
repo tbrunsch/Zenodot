@@ -4,13 +4,13 @@ import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.parselets.NameNode;
 import dd.kms.zenodot.v2.java.api.completion.CompletionRequest;
 import dd.kms.zenodot.v2.java.api.eval.Expectation;
-import dd.kms.zenodot.v2.java.types.JavaTypes;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.common.GeneralizedField;
 import dd.kms.zenodot.v2.java.impl.classes.ClassDataProvider;
 import dd.kms.zenodot.v2.java.impl.classes.ImportedClass;
 import dd.kms.zenodot.v2.java.impl.classes.StaticImport;
 import dd.kms.zenodot.v2.java.syntax.nodes.ImportNode;
+import dd.kms.zenodot.v2.java.types.JavaTypes;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;

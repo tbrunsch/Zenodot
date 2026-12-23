@@ -526,7 +526,7 @@ public final class JavaGrammar
 		Token first = parser.peek();
 		int start = first.getStart();
 		List<NameNode> nameParts = new ArrayList<>();
-		List<TypeNode> typeArguments = new ArrayList<>();
+		List<Node> typeArguments = new ArrayList<>();
 		if (PRIMITIVE_TYPES.contains(first.getText()) && !first.is(JavaTokens.IDENTIFIER)) {
 			parser.next();
 			nameParts.add(new NameNode(first.getStart(), first.getEnd(), first.getText()));
@@ -535,7 +535,7 @@ public final class JavaGrammar
 			nameParts.add(new NameNode(first.getStart(), first.getEnd(), first.getText()));
 			while (true) {
 				if (parser.isAt("<")) {
-					List<TypeNode> arguments = parseTypeArguments(parser, tentative);
+					List<Node> arguments = parseTypeArguments(parser, tentative);
 					if (arguments == null) {
 						return null;
 					}
@@ -572,23 +572,27 @@ public final class JavaGrammar
 	}
 
 	@Nullable
-	private static List<TypeNode> parseTypeArguments(Parser parser, boolean tentative) {
+	private static List<Node> parseTypeArguments(Parser parser, boolean tentative) {
 		TokenContext typeArgumentContext = getTypeArgumentContext(parser.getGrammar());
 		parser.next();	// '<'
-		List<TypeNode> arguments = new ArrayList<>();
+		List<Node> arguments = new ArrayList<>();
 		if (parser.peek(typeArgumentContext).getText().equals(">")) {
 			// diamond operator
 			parser.next(typeArgumentContext);
 			return arguments;
 		}
 		while (true) {
+			int argumentStart = parser.peek().getStart();
 			if (parser.accept("?")) {
+				TypeNode bound = null;
+				boolean isLowerBound = parser.isAt("super");
 				if (parser.accept("extends") || parser.accept("super")) {
-					TypeNode bound = parseTypeInternal(parser, tentative, true);
+					bound = parseTypeInternal(parser, tentative, true);
 					if (bound == null) {
 						return null;
 					}
 				}
+				arguments.add(new WildcardTypeNode(argumentStart, parser.getPosition(), bound, isLowerBound));
 			} else {
 				TypeNode argument = parseTypeInternal(parser, tentative, true);
 				if (argument == null) {

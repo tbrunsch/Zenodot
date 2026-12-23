@@ -17,6 +17,7 @@ import dd.kms.zenodot.v2.java.api.eval.*;
 import dd.kms.zenodot.v2.java.common.ReflectionUtils;
 import dd.kms.zenodot.v2.java.syntax.JavaGrammar;
 import dd.kms.zenodot.v2.java.syntax.nodes.*;
+import dd.kms.zenodot.v2.java.types.GenericTypes;
 import dd.kms.zenodot.v2.java.types.JavaType;
 import dd.kms.zenodot.v2.java.types.JavaTypes;
 
@@ -266,9 +267,10 @@ final class JavaHandlers
 	}
 
 	private static Value classLiteral(ClassLiteralNode node, Context ctx) {
-		Class<?> clazz = Types.resolve(ctx, node.getType());
-		ctx.completeIfTarget(node.getClassKeyword(), Value.ofType(JavaTypes.of(clazz)), ctx.getExpectation());
-		return Value.of(clazz, JavaTypes.of(Class.class));
+		JavaType type = Types.resolve(ctx, node.getType());
+		ctx.completeIfTarget(node.getClassKeyword(), Value.ofType(type), ctx.getExpectation());
+		Class<?> clazz = type.toClass();
+		return Value.of(clazz, JavaTypes.parameterized(Class.class, Primitives.wrap(clazz)));
 	}
 
 	/*
@@ -276,13 +278,13 @@ final class JavaHandlers
 	 */
 	private static Value arrayAccess(ArrayAccessNode node, Context ctx) {
 		Value array = ctx.evaluateObject(node.getArray());
-		Class<?> arrayClass = ctx.getEffectiveType(array).toClass();
-		if (arrayClass == null || !arrayClass.isArray()) {
+		JavaType componentJavaType = ctx.getEffectiveType(array).getComponentType();
+		if (componentJavaType == null) {
 			throw ctx.typeError(node, "Cannot apply [] to non-array types", array);
 		}
+		ctx.checkIsInstanceOfDeclaredType(node.getArray(), array);
 		Value index = evaluateIntExpression(ctx, node.getIndex());
-		Class<?> componentType = arrayClass.getComponentType();
-		JavaType componentJavaType = JavaTypes.of(componentType);
+		Class<?> componentType = ctx.getEffectiveType(array).toClass().getComponentType();
 		Object arrayObject = array.getObject();
 		Object indexObject = index.getObject();
 		boolean executeSideEffects = ctx.isExecuteSideEffects();
@@ -320,15 +322,15 @@ final class JavaHandlers
 	}
 
 	private static Value newArray(NewArrayNode node, Context ctx) {
-		Class<?> elementClass = Types.resolve(ctx, node.getElementType());
-		if (elementClass == void.class) {
+		JavaType elementType = Types.resolve(ctx, node.getElementType());
+		if (elementType.toClass() == void.class) {
 			throw ctx.error(node.getElementType(), "Cannot create arrays of void");
 		}
 		List<Node> dimensionExpressions = node.getDimensionExpressions();
 		// the number of dimensions includes those with dimension expressions
-		Class<?> arrayClass = Types.getArrayClass(elementClass, node.getDimensions());
+		JavaType arrayType = Types.getArrayType(elementType, node.getDimensions());
 		if (node.getInitializer() != null) {
-			return ctx.evaluateObject(node.getInitializer(), Expectation.of(arrayClass));
+			return ctx.evaluateObject(node.getInitializer(), Expectation.of(arrayType));
 		}
 		int[] dimensions = new int[dimensionExpressions.size()];
 		boolean known = ctx.isEvaluateValues();
@@ -340,13 +342,12 @@ final class JavaHandlers
 				dimensions[i] = ((Number) ReflectionUtils.convertTo(dimension.getObject(), int.class, false)).intValue();
 			}
 		}
-		JavaType arrayType = JavaTypes.of(arrayClass);
 		if (!known || !ctx.isExecuteSideEffects()) {
 			// an analysis must not allocate memory of a size the script chooses
 			return Value.indeterminate(arrayType);
 		}
 		try {
-			Class<?> componentClass = Types.getArrayClass(elementClass, node.getDimensions() - dimensions.length);
+			Class<?> componentClass = Types.getArrayType(elementType, node.getDimensions() - dimensions.length).toClass();
 			return Value.of(Array.newInstance(componentClass, dimensions), arrayType);
 		} catch (RuntimeException | OutOfMemoryError e) {
 			throw new Signals.ScriptException(node, e);
@@ -354,26 +355,24 @@ final class JavaHandlers
 	}
 
 	private static Value arrayInitializer(ArrayInitializerNode node, Context ctx) {
-		List<Class<?>> expectedTypes = ctx.getExpectation().getExpectedTypes();
-		Class<?> arrayClass = expectedTypes == null ? null : expectedTypes.stream().filter(Class::isArray).findFirst().orElse(null);
-		if (arrayClass == null) {
+		List<JavaType> expectedTypes = ctx.getExpectation().getExpectedTypes();
+		JavaType arrayType = expectedTypes == null ? null : expectedTypes.stream().filter(type -> type.getComponentType() != null).findFirst().orElse(null);
+		if (arrayType == null) {
 			throw ctx.error(node, "An array initializer is only allowed where an array type is expected");
 		}
-		Class<?> componentClass = arrayClass.getComponentType();
-		JavaType componentType = JavaTypes.of(componentClass);
+		JavaType componentType = arrayType.getComponentType();
 		List<Object> elements = new ArrayList<>();
 		boolean known = ctx.isEvaluateValues();
 		for (Node elementNode : node.getElements()) {
-			Value element = ctx.evaluateObject(elementNode, Expectation.of(componentClass));
+			Value element = ctx.evaluateObject(elementNode, Expectation.of(componentType));
 			Value converted = Operators.convertForAssignment(ctx, elementNode, element, componentType);
 			known &= !converted.isIndeterminate();
 			elements.add(converted.getObject());
 		}
-		JavaType arrayType = JavaTypes.of(arrayClass);
 		if (!known) {
 			return Value.indeterminate(arrayType);
 		}
-		Object array = Array.newInstance(componentClass, elements.size());
+		Object array = Array.newInstance(arrayType.toClass().getComponentType(), elements.size());
 		for (int i = 0; i < elements.size(); i++) {
 			Array.set(array, i, elements.get(i));
 		}
@@ -384,22 +383,27 @@ final class JavaHandlers
 	 * Object creation, casts and type checks
 	 */
 	private static Value newObject(NewObjectNode node, Context ctx) {
-		Class<?> clazz = Types.resolve(ctx, node.getType());
-		return Members.callConstructor(ctx, node, node.getType(), clazz, node.getArguments());
+		JavaType type = Types.resolve(ctx, node.getType());
+		if (type.getTypeArguments().isEmpty()) {
+			// the type arguments of the diamond operator are not inferred
+			type = JavaTypes.withUnknownArguments(type.toClass());
+		}
+		return Members.callConstructor(ctx, node, node.getType(), type, node.getArguments());
 	}
 
 	private static Value cast(CastNode node, Context ctx) {
-		Class<?> targetClass = Types.resolve(ctx, node.getType());
-		Value operand = ctx.evaluateObject(node.getOperand(), Expectation.castTo(targetClass));
-		Class<?> sourceClass = ctx.getEffectiveType(operand).toClass();
+		JavaType targetType = Types.resolve(ctx, node.getType());
+		Class<?> targetClass = targetType.toClass();
+		Value operand = ctx.evaluateObject(node.getOperand(), Expectation.castTo(targetType));
+		JavaType sourceType = ctx.getEffectiveType(operand);
+		Class<?> sourceClass = sourceType.toClass();
 		if (!isCastable(sourceClass, targetClass) && !isUnboxingAndPrimitiveCast(sourceClass, targetClass)) {
 			if (isCastable(operand.getDeclaredClass(), targetClass)) {
 				// valid Java, but the cast fails for this object
-				return failedCast(ctx, node, sourceClass, targetClass);
+				return failedCast(ctx, node, sourceType, targetType);
 			}
-			throw ctx.typeError(node, "Cannot cast '" + JavaTypes.of(sourceClass).getName() + "' to '" + JavaTypes.of(targetClass).getName() + "'", operand);
+			throw ctx.typeError(node, "Cannot cast '" + sourceType.getName() + "' to '" + targetType.getName() + "'", operand);
 		}
-		JavaType targetType = JavaTypes.of(targetClass);
 		if (operand.isIndeterminate()) {
 			return Value.indeterminate(targetType);
 		}
@@ -421,12 +425,12 @@ final class JavaHandlers
 	 * Handles a cast or an assignment that is valid for the declared type of a value, but not for its runtime type. Like
 	 * in Java, it throws a {@link ClassCastException} during the execution, which the script can catch.
 	 */
-	static Value failedCast(Context ctx, Node node, @Nullable Class<?> runtimeClass, Class<?> targetClass) {
+	static Value failedCast(Context ctx, Node node, JavaType runtimeType, JavaType targetType) {
 		if (ctx.isExecution()) {
-			String message = "Cannot cast '" + JavaTypes.of(runtimeClass).getName() + "' to '" + JavaTypes.of(targetClass).getName() + "'";
+			String message = "Cannot cast '" + runtimeType.getName() + "' to '" + targetType.getName() + "'";
 			throw new Signals.ScriptException(node, new ClassCastException(message));
 		}
-		return Value.indeterminate(JavaTypes.of(targetClass));
+		return Value.indeterminate(targetType);
 	}
 
 	/**
@@ -488,7 +492,7 @@ final class JavaHandlers
 
 	private static Value instanceOf(InstanceOfNode node, Context ctx) {
 		Value operand = ctx.evaluateObject(node.getOperand());
-		Class<?> targetClass = Types.resolve(ctx, node.getType());
+		Class<?> targetClass = Types.resolve(ctx, node.getType()).toClass();
 		Class<?> sourceClass = ctx.getEffectiveType(operand).toClass();
 		if (targetClass.isPrimitive() || sourceClass != null && sourceClass.isPrimitive()) {
 			throw ctx.error(node, "Inconvertible types: '" + JavaTypes.of(sourceClass).getName() + "' cannot be checked against '" + JavaTypes.of(targetClass).getName() + "'");
@@ -509,6 +513,7 @@ final class JavaHandlers
 		if (type == null || Primitives.unwrap(type) != boolean.class) {
 			throw ctx.typeError(node, "Expected a boolean expression, but found '" + JavaTypes.of(type).getName() + "'", value);
 		}
+		ctx.checkIsInstanceOfDeclaredType(node, value);
 		return value;
 	}
 
@@ -554,8 +559,8 @@ final class JavaHandlers
 			thenValue = ctx.typesOnly().evaluateObject(node.getThenExpression(), expectation);
 			elseValue = ctx.evaluateObject(node.getElseExpression(), expectation);
 		}
-		Class<?> resultClass = getConditionalType(ctx.getEffectiveType(thenValue).toClass(), ctx.getEffectiveType(elseValue).toClass());
-		JavaType resultType = JavaTypes.of(resultClass);
+		JavaType resultType = getConditionalType(ctx.getEffectiveType(thenValue), ctx.getEffectiveType(elseValue));
+		Class<?> resultClass = resultType.toClass();
 		if (knownCondition == null) {
 			return Value.indeterminate(resultType);
 		}
@@ -604,8 +609,30 @@ final class JavaHandlers
 		return node instanceof SwitchNode;
 	}
 
+	/**
+	 * Returns the type of a conditional with operands of the given types. If the types have different type arguments, then
+	 * those of the result are unknown.
+	 */
+	static JavaType getConditionalType(JavaType thenType, JavaType elseType) {
+		if (thenType.equals(elseType)) {
+			return thenType;
+		}
+		if (thenType.isNullType() && !elseType.isPrimitive()) {
+			return elseType;
+		}
+		if (elseType.isNullType() && !thenType.isPrimitive()) {
+			return thenType;
+		}
+		Class<?> resultClass = getConditionalClass(thenType.toClass(), elseType.toClass());
+		if (resultClass == null || resultClass.getTypeParameters().length == 0) {
+			return JavaTypes.of(resultClass);
+		}
+		JavaType thenResultType = GenericTypes.asSuper(thenType, resultClass);
+		return thenResultType.equals(GenericTypes.asSuper(elseType, resultClass)) ? thenResultType : JavaTypes.withUnknownArguments(resultClass);
+	}
+
 	@Nullable
-	static Class<?> getConditionalType(@Nullable Class<?> thenType, @Nullable Class<?> elseType) {
+	private static Class<?> getConditionalClass(@Nullable Class<?> thenType, @Nullable Class<?> elseType) {
 		if (thenType == elseType) {
 			return thenType;
 		}
@@ -702,7 +729,7 @@ final class JavaHandlers
 		}
 		Value newValue;
 		if (operator.equals("=")) {
-			Value right = ctx.evaluateObject(node.getRight(), Expectation.of(left.getDeclaredClass()));
+			Value right = ctx.evaluateObject(node.getRight(), Expectation.of(left.getDeclaredType()));
 			newValue = Operators.convertForAssignment(ctx, node.getRight(), right, left.getDeclaredType());
 		} else {
 			Value right = ctx.evaluateObject(node.getRight());
@@ -762,20 +789,19 @@ final class JavaHandlers
 		if (Types.isVar(ctx, node.getType())) {
 			return varDeclaration(node, ctx);
 		}
-		Class<?> type = Types.resolve(ctx, node.getType());
-		if (type == void.class) {
+		JavaType type = Types.resolve(ctx, node.getType());
+		if (type.toClass() == void.class) {
 			throw ctx.error(node.getType(), "Variables cannot be of type void");
 		}
 		List<VariableDeclaratorNode> declarators = node.getDeclarators();
 		for (int i = 0; i < declarators.size(); i++) {
 			VariableDeclaratorNode declarator = declarators.get(i);
-			Class<?> variableClass = Types.getArrayClass(type, declarator.getAdditionalDimensions());
-			JavaType variableType = JavaTypes.of(variableClass);
+			JavaType variableType = Types.getArrayType(type, declarator.getAdditionalDimensions());
 			Node initializer = declarator.getInitializer();
 			Value value;
 			if (initializer != null) {
 				try {
-					Value initialValue = ctx.evaluateObject(initializer, Expectation.of(variableClass));
+					Value initialValue = ctx.evaluateObject(initializer, Expectation.of(variableType));
 					value = Operators.convertForAssignment(ctx, initializer, initialValue, variableType);
 				} catch (NodeException | Signals.UnresolvableUntilRuntime e) {
 					if (ctx.run.tolerant) {
@@ -785,7 +811,7 @@ final class JavaHandlers
 				}
 			} else {
 				// Java requires an assignment before the first read, so the default value is never read
-				value = Value.of(getDefaultValue(variableClass), variableType);
+				value = Value.of(getDefaultValue(variableType), variableType);
 			}
 			ctx.declareVariable(declarator.getName(), declarator.getName().getName(), value, node.isFinal());
 		}
@@ -793,8 +819,8 @@ final class JavaHandlers
 	}
 
 	@Nullable
-	private static Object getDefaultValue(Class<?> type) {
-		return type.isPrimitive() ? Array.get(Array.newInstance(type, 1), 0) : null;
+	private static Object getDefaultValue(JavaType type) {
+		return type.isPrimitive() ? Array.get(Array.newInstance(type.toClass(), 1), 0) : null;
 	}
 
 	/**
@@ -804,19 +830,19 @@ final class JavaHandlers
 	static void declareWithoutInitializer(Context ctx, LocalVariableDeclarationNode node) {
 		if (Types.isVar(ctx, node.getType())) {
 			VariableDeclaratorNode declarator = node.getDeclarators().get(0);
-			Class<?> type = ctx.typesOnly().evaluateObject(declarator.getInitializer()).getDeclaredType().toClass();
-			ctx.declareVariable(declarator.getName(), declarator.getName().getName(), Value.of(getDefaultValue(type), JavaTypes.of(type)), node.isFinal());
+			JavaType type = ctx.typesOnly().evaluateObject(declarator.getInitializer()).getDeclaredType();
+			ctx.declareVariable(declarator.getName(), declarator.getName().getName(), Value.of(getDefaultValue(type), type), node.isFinal());
 			return;
 		}
-		Class<?> type = Types.resolve(ctx, node.getType());
+		JavaType type = Types.resolve(ctx, node.getType());
 		for (VariableDeclaratorNode declarator : node.getDeclarators()) {
-			Class<?> variableClass = Types.getArrayClass(type, declarator.getAdditionalDimensions());
-			ctx.declareVariable(declarator.getName(), declarator.getName().getName(), Value.of(getDefaultValue(variableClass), JavaTypes.of(variableClass)), node.isFinal());
+			JavaType variableType = Types.getArrayType(type, declarator.getAdditionalDimensions());
+			ctx.declareVariable(declarator.getName(), declarator.getName().getName(), Value.of(getDefaultValue(variableType), variableType), node.isFinal());
 		}
 	}
 
 	/**
-	 * The variable gets the declared type of the initializer (generics are erased). If the initializer fails in an
+	 * The variable gets the declared type of the initializer with its type arguments. If the initializer fails in an
 	 * analysis run, the variable is not declared, because its type is unknown.
 	 */
 	private static Value varDeclaration(LocalVariableDeclarationNode node, Context ctx) {
@@ -857,9 +883,9 @@ final class JavaHandlers
 	 * In analysis runs, the statement is skipped after the error. Declaring its remaining variables with their
 	 * declared types (like javac does) avoids follow-up errors at their uses.
 	 */
-	private static void declareAfterFailedInitializer(Context ctx, LocalVariableDeclarationNode node, Class<?> type, List<VariableDeclaratorNode> declarators) {
+	private static void declareAfterFailedInitializer(Context ctx, LocalVariableDeclarationNode node, JavaType type, List<VariableDeclaratorNode> declarators) {
 		for (VariableDeclaratorNode declarator : declarators) {
-			JavaType variableType = JavaTypes.of(Types.getArrayClass(type, declarator.getAdditionalDimensions()));
+			JavaType variableType = Types.getArrayType(type, declarator.getAdditionalDimensions());
 			try {
 				ctx.declareVariable(declarator.getName(), declarator.getName().getName(), Value.indeterminate(variableType), node.isFinal());
 			} catch (NodeException e) {
@@ -982,33 +1008,40 @@ final class JavaHandlers
 		return Value.VOID;
 	}
 
+	/**
+	 * Returns the type of the elements of an array or {@code Iterable}, or {@code null} if the type is neither of them
+	 */
+	@Nullable
+	private static JavaType getElementType(JavaType type) {
+		Class<?> clazz = type.toClass();
+		return clazz != null && Iterable.class.isAssignableFrom(clazz) ? GenericTypes.getElementType(type) : type.getComponentType();
+	}
+
 	private static Value forEachStatement(ForEachNode node, Context ctx) {
 		boolean isVar = Types.isVar(ctx, node.getType());
-		Class<?> variableClass = isVar ? null : Types.resolve(ctx, node.getType());
+		JavaType declaredVariableType = isVar ? null : Types.resolve(ctx, node.getType());
+		if (declaredVariableType != null && declaredVariableType.toClass() == void.class) {
+			throw ctx.error(node.getType(), "Variables cannot be of type void");
+		}
 		Value iterable = ctx.evaluateObject(node.getIterable());
-		Class<?> iterableClass = ctx.getEffectiveType(iterable).toClass();
+		JavaType iterableType = ctx.getEffectiveType(iterable);
+		Class<?> iterableClass = iterableType.toClass();
+		JavaType elementType = getElementType(iterableType);
+		if (elementType == null) {
+			throw ctx.error(node.getIterable(), "Expected an array or an Iterable, but found '" + iterableType.getName() + "'");
+		}
+		if (!isVar && !Operators.isAssignable(elementType.toClass(), declaredVariableType.toClass())) {
+			throw ctx.error(node.getType(), "Cannot assign elements of type '" + elementType.getName() + "' to '" + declaredVariableType.getName() + "'");
+		}
+		ctx.checkIsInstanceOfDeclaredType(node.getIterable(), iterable);
+		JavaType variableType = declaredVariableType;
 		if (isVar) {
 			// the declared type of the iterable, not its runtime type, determines the type of the variable
-			Class<?> declaredIterableClass = iterable.getDeclaredType().toClass();
-			variableClass = declaredIterableClass != null && declaredIterableClass.isArray() ? declaredIterableClass.getComponentType() : Object.class;
+			JavaType declaredElementType = getElementType(iterable.getDeclaredType());
+			variableType = declaredElementType != null ? declaredElementType : JavaTypes.OBJECT;
 		}
-		Class<?> elementClass;
-		if (iterableClass != null && iterableClass.isArray()) {
-			elementClass = iterableClass.getComponentType();
-			if (!isVar && !Operators.isAssignable(elementClass, variableClass)) {
-				throw ctx.error(node.getType(), "Cannot assign elements of type '" + JavaTypes.of(elementClass).getName() + "' to '" + JavaTypes.of(variableClass).getName() + "'");
-			}
-		} else if (iterableClass != null && Iterable.class.isAssignableFrom(iterableClass)) {
-			// generic types are not tracked, so any reference type is accepted for the elements
-			if (variableClass.isPrimitive() && !Number.class.isAssignableFrom(Primitives.wrap(variableClass)) && variableClass != boolean.class && variableClass != char.class) {
-				throw ctx.error(node.getType(), "Unsupported element type");
-			}
-			elementClass = Object.class;
-		} else {
-			throw ctx.error(node.getIterable(), "Expected an array or an Iterable, but found '" + JavaTypes.of(iterableClass).getName() + "'");
-		}
+		Class<?> variableClass = variableType.toClass();
 		String name = node.getName().getName();
-		JavaType variableType = JavaTypes.of(variableClass);
 		if (!ctx.isExecution()) {
 			Context loopCtx = ctx.withNewScope().typesOnly();
 			loopCtx.declareVariable(node.getName(), name, Value.indeterminate(variableType), node.isFinal());
@@ -1092,7 +1125,7 @@ final class JavaHandlers
 		}
 		Value value = node.getExpression() == null ? Value.VOID : ctx.evaluateObject(node.getExpression(), jumpTargets.returnExpectation);
 		if (jumpTargets.method != null && node.getExpression() != null) {
-			value = Operators.convertForAssignment(ctx, node.getExpression(), value, JavaTypes.of(jumpTargets.method.getReturnType()));
+			value = Operators.convertForAssignment(ctx, node.getExpression(), value, jumpTargets.method.getGenericReturnType());
 		}
 		if (ctx.isExecution()) {
 			throw new Signals.ReturnSignal(value);
@@ -1107,7 +1140,7 @@ final class JavaHandlers
 		}
 		if (!isVoid && node.getExpression() == null && ctx.run.caretPosition < 0) {
 			// during code completion, the value may still be missing
-			throw ctx.error(node, "Method '" + method.getName() + "' must return a value of type '" + JavaTypes.of(method.getReturnType()).getName() + "'");
+			throw ctx.error(node, "Method '" + method.getName() + "' must return a value of type '" + method.getGenericReturnType().getName() + "'");
 		}
 	}
 
@@ -1117,6 +1150,7 @@ final class JavaHandlers
 		if (type != null && !Throwable.class.isAssignableFrom(type)) {
 			throw ctx.error(node.getExpression(), "Expected a Throwable, but found '" + JavaTypes.of(type).getName() + "'");
 		}
+		ctx.checkIsInstanceOfDeclaredType(node.getExpression(), value);
 		if (ctx.isExecution()) {
 			Object thrown = value.getObject();
 			throw new Signals.ScriptException(node, thrown == null ? new NullPointerException("Cannot throw null") : (Throwable) thrown);
@@ -1142,7 +1176,7 @@ final class JavaHandlers
 			Throwable thrown = e.getThrown();
 			for (CatchClauseNode catchClause : node.getCatchClauses()) {
 				Class<?> exceptionType = getCatchType(ctx, catchClause);
-				boolean matches = catchClause.getTypes().stream().anyMatch(type -> Types.resolve(ctx, type).isInstance(thrown));
+				boolean matches = catchClause.getTypes().stream().anyMatch(type -> Types.resolve(ctx, type).toClass().isInstance(thrown));
 				if (matches) {
 					executedCatchClause = catchClause;
 					Context catchCtx = ctx.withNewScope();
@@ -1181,7 +1215,7 @@ final class JavaHandlers
 	private static Class<?> getCatchType(Context ctx, CatchClauseNode catchClause) {
 		Class<?> commonType = null;
 		for (TypeNode typeNode : catchClause.getTypes()) {
-			Class<?> type = Types.resolve(ctx, typeNode);
+			Class<?> type = Types.resolve(ctx, typeNode).toClass();
 			if (!Throwable.class.isAssignableFrom(type)) {
 				throw ctx.error(typeNode, "Expected a Throwable, but found '" + JavaTypes.of(type).getName() + "'");
 			}

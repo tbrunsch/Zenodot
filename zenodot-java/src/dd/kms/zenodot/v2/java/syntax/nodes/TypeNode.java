@@ -9,15 +9,15 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * A type as written in the source: a (possibly qualified) name or a primitive type, optional type arguments (ignored because of type erasure) and array dimensions
+ * A type as written in the source: a (possibly qualified) name or a primitive type, optional type arguments (each a {@link TypeNode} or a {@link WildcardTypeNode}) and array dimensions
  */
 public final class TypeNode extends AbstractNode
 {
 	private final List<NameNode>	nameParts;
-	private final List<TypeNode>	typeArguments;
-	private final int	dimensions;
+	private final List<Node>		typeArguments;
+	private final int				dimensions;
 
-	public TypeNode(int start, int end, List<NameNode> nameParts, List<TypeNode> typeArguments, int dimensions) {
+	public TypeNode(int start, int end, List<NameNode> nameParts, List<? extends Node> typeArguments, int dimensions) {
 		super(start, end);
 		this.nameParts = Collections.unmodifiableList(new ArrayList<>(nameParts));
 		this.typeArguments = Collections.unmodifiableList(new ArrayList<>(typeArguments));
@@ -28,7 +28,7 @@ public final class TypeNode extends AbstractNode
 		return nameParts;
 	}
 
-	public List<TypeNode> getTypeArguments() {
+	public List<Node> getTypeArguments() {
 		return typeArguments;
 	}
 

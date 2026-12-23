@@ -19,7 +19,6 @@ import dd.kms.zenodot.v2.java.api.SyntaxException;
 import dd.kms.zenodot.v2.java.api.Variables;
 import dd.kms.zenodot.v2.java.api.completion.CompletionRequest;
 import dd.kms.zenodot.v2.java.api.eval.Expectation;
-import dd.kms.zenodot.v2.java.types.JavaTypes;
 import dd.kms.zenodot.v2.java.api.eval.NodeException;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
@@ -32,6 +31,9 @@ import dd.kms.zenodot.v2.java.syntax.JavaGrammar;
 import dd.kms.zenodot.v2.java.syntax.nodes.MethodCallNode;
 import dd.kms.zenodot.v2.java.syntax.nodes.NewObjectNode;
 import dd.kms.zenodot.v2.java.syntax.nodes.TypeNode;
+import dd.kms.zenodot.v2.java.types.GenericTypes;
+import dd.kms.zenodot.v2.java.types.JavaType;
+import dd.kms.zenodot.v2.java.types.JavaTypes;
 
 import java.util.*;
 
@@ -72,14 +74,14 @@ public final class Interpreter
 	}
 
 	/**
-	 * {@code this} as object or, for compilation, only as type
+	 * {@code this} as object or, for compilation, only as type. The type arguments of an object are unknown.
 	 */
 	public static Value thisValue(@Nullable Object thisObject) {
-		return Value.of(thisObject, JavaTypes.of(thisObject == null ? Object.class : thisObject.getClass()));
+		return Value.of(thisObject, JavaTypes.withUnknownArguments(thisObject == null ? Object.class : thisObject.getClass()));
 	}
 
-	public static Value thisType(Class<?> thisClass) {
-		return Value.indeterminate(JavaTypes.of(thisClass));
+	public static Value thisType(JavaType thisType) {
+		return Value.indeterminate(thisType);
 	}
 
 	private ParseResult parse(Source source) throws SyntaxException {
@@ -133,7 +135,7 @@ public final class Interpreter
 		throwIfErrors(parseResult, analysis);
 		Class<?> resultType = analysis.resultType;
 		Class<?> lambdaResultType = analysis.lambdaResultTypes.get(parseResult.getRoot());
-		return new Compiled(parseResult, source, expectation, cache, resultType, lambdaResultType, createConstructReport(analysis, ImmutableList.of()));
+		return new Compiled(parseResult, source, thisValue.getDeclaredType(), expectation, cache, resultType, lambdaResultType, createConstructReport(analysis, ImmutableList.of()));
 	}
 
 	/**
@@ -160,6 +162,7 @@ public final class Interpreter
 	{
 		private final ParseResult				parseResult;
 		private final Source					source;
+		private final JavaType					thisType;
 		private final Expectation				expectation;
 		private final ResolutionCache			cache;
 		@Nullable
@@ -168,9 +171,10 @@ public final class Interpreter
 		private final Class<?>					lambdaResultType;
 		private final ConstructReport			constructs;
 
-		Compiled(ParseResult parseResult, Source source, Expectation expectation, ResolutionCache cache, @Nullable Class<?> resultType, @Nullable Class<?> lambdaResultType, ConstructReport constructs) {
+		Compiled(ParseResult parseResult, Source source, JavaType thisType, Expectation expectation, ResolutionCache cache, @Nullable Class<?> resultType, @Nullable Class<?> lambdaResultType, ConstructReport constructs) {
 			this.parseResult = parseResult;
 			this.source = source;
+			this.thisType = thisType;
 			this.expectation = expectation;
 			this.cache = cache;
 			this.resultType = resultType;
@@ -178,8 +182,14 @@ public final class Interpreter
 			this.constructs = constructs;
 		}
 
+		/**
+		 * The type arguments of the type the text has been compiled for apply to {@code thisObject}, too
+		 */
 		@Nullable
-		public Object execute(Value thisValue) throws ParseException {
+		public Object execute(@Nullable Object thisObject) throws ParseException {
+			Value thisValue = thisObject == null
+				? thisValue(null)
+				: Value.of(thisObject, GenericTypes.getRuntimeType(thisType, thisObject.getClass()));
 			return Interpreter.this.execute(parseResult, source, thisValue, expectation, cache);
 		}
 
@@ -387,8 +397,7 @@ public final class Interpreter
 	private Context createRootContext(RunState run, Policy policy, Value thisValue) {
 		Scope<LocalVariable> scope = new Scope<>();
 		for (String name : variables.getNames()) {
-			Class<?> type = variables.getType(name);
-			scope.declare(name, new LocalVariable(name, JavaTypes.of(type), variables.getValue(name), variables.isFinal(name), value -> variables.setValue(name, value), -1));
+			scope.declare(name, new LocalVariable(name, variables.getJavaType(name), variables.getValue(name), variables.isFinal(name), value -> variables.setValue(name, value), -1));
 		}
 		// the code gets its own scope so that its variables may shadow the user variables, but not each other
 		return new Context(run, run.budget, policy, scope.createChild(), thisValue, Expectation.NONE, JumpTargets.SCRIPT);
@@ -482,7 +491,7 @@ public final class Interpreter
 		throwIfErrors(parseResult.getText(), parseResult.getSyntaxErrors());
 		TypeNode typeNode = toQualifiedName(parseResult, text, packagesOnly);
 		RunState run = new RunState(config, settings, text, new ResolutionCache(), null, false, false, parseResult.getRoot(), null, -1);
-		Context ctx = createRootContext(run, Policy.TYPES_ONLY, thisType(Object.class));
+		Context ctx = createRootContext(run, Policy.TYPES_ONLY, thisType(JavaTypes.OBJECT));
 		try {
 			return resolveQualifiedName(ctx, typeNode, packagesOnly);
 		} catch (NodeException e) {
@@ -501,7 +510,7 @@ public final class Interpreter
 			}
 		}
 		RunState run = new RunState(config, settings, text, new ResolutionCache(), null, true, false, parseResult.getRoot(), target, caretPosition);
-		Context ctx = createRootContext(run, Policy.TYPES_ONLY, thisType(Object.class));
+		Context ctx = createRootContext(run, Policy.TYPES_ONLY, thisType(JavaTypes.OBJECT));
 		try {
 			resolveQualifiedName(ctx, typeNode, packagesOnly);
 		} catch (Signals.CompletionFound found) {
@@ -528,7 +537,7 @@ public final class Interpreter
 
 	private static Object resolveQualifiedName(Context ctx, TypeNode typeNode, boolean packagesOnly) {
 		if (!packagesOnly) {
-			return Types.resolve(ctx, typeNode);
+			return Types.resolve(ctx, typeNode).toClass();
 		}
 		String packageName = null;
 		for (NameNode namePart : typeNode.getNameParts()) {

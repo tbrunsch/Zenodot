@@ -5,6 +5,8 @@ import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.java.api.completion.CallerContext;
 import dd.kms.zenodot.v2.java.api.matching.TypeMatch;
 import dd.kms.zenodot.v2.java.impl.matching.MatchRatings;
+import dd.kms.zenodot.v2.java.types.JavaType;
+import dd.kms.zenodot.v2.java.types.JavaTypes;
 
 import java.util.Arrays;
 import java.util.List;
@@ -34,14 +36,14 @@ public final class Expectation
 	 * Returns an expectation for an assignment or an invocation context, e.g. for the initializer of a variable or
 	 * for an argument
 	 */
-	public static Expectation of(Class<?>... expectedTypes) {
+	public static Expectation of(JavaType... expectedTypes) {
 		return new Expectation(ImmutableList.copyOf(expectedTypes), null, null, Kind.ASSIGNMENT_OR_INVOCATION);
 	}
 
 	/**
 	 * Returns an expectation for the operand of a cast to {@code targetType}
 	 */
-	public static Expectation castTo(Class<?> targetType) {
+	public static Expectation castTo(JavaType targetType) {
 		return new Expectation(ImmutableList.of(targetType), null, null, Kind.CAST);
 	}
 
@@ -49,11 +51,15 @@ public final class Expectation
 	 * Returns an expectation that only rates completions, e.g. {@code int} for an array index
 	 */
 	public static Expectation hint(Class<?>... expectedTypes) {
-		return new Expectation(ImmutableList.copyOf(expectedTypes), null, null, Kind.HINT);
+		JavaType[] types = new JavaType[expectedTypes.length];
+		for (int i = 0; i < types.length; i++) {
+			types[i] = JavaTypes.of(expectedTypes[i]);
+		}
+		return new Expectation(ImmutableList.copyOf(types), null, null, Kind.HINT);
 	}
 
 	@Nullable
-	private final List<Class<?>>	expectedTypes;
+	private final List<JavaType>	expectedTypes;
 	@Nullable
 	private final CallerContext		callerContext;
 	@Nullable
@@ -63,11 +69,11 @@ public final class Expectation
 	/**
 	 * Creates an expectation for an assignment or an invocation context
 	 */
-	public Expectation(@Nullable List<Class<?>> expectedTypes, @Nullable CallerContext callerContext, @Nullable Class<?>[] lambdaParameterTypes) {
+	public Expectation(@Nullable List<JavaType> expectedTypes, @Nullable CallerContext callerContext, @Nullable Class<?>[] lambdaParameterTypes) {
 		this(expectedTypes, callerContext, lambdaParameterTypes, Kind.ASSIGNMENT_OR_INVOCATION);
 	}
 
-	private Expectation(@Nullable List<Class<?>> expectedTypes, @Nullable CallerContext callerContext, @Nullable Class<?>[] lambdaParameterTypes, Kind kind) {
+	private Expectation(@Nullable List<JavaType> expectedTypes, @Nullable CallerContext callerContext, @Nullable Class<?>[] lambdaParameterTypes, Kind kind) {
 		this.expectedTypes = expectedTypes == null ? null : ImmutableList.copyOf(expectedTypes);
 		this.callerContext = callerContext;
 		this.lambdaParameterTypes = lambdaParameterTypes == null ? null : Arrays.copyOf(lambdaParameterTypes, lambdaParameterTypes.length);
@@ -78,7 +84,7 @@ public final class Expectation
 	 * Returns the expected types or {@code null} if there are no expectations
 	 */
 	@Nullable
-	public List<Class<?>> getExpectedTypes() {
+	public List<JavaType> getExpectedTypes() {
 		return expectedTypes;
 	}
 
@@ -120,7 +126,7 @@ public final class Expectation
 			return TypeMatch.FULL;
 		}
 		return expectedTypes.stream()
-			.map(expectedType -> MatchRatings.rateTypeMatch(expectedType, type))
+			.map(expectedType -> MatchRatings.rateTypeMatch(expectedType.toClass(), type))
 			.min(TypeMatch::compareTo)
 			.orElse(TypeMatch.NONE);
 	}

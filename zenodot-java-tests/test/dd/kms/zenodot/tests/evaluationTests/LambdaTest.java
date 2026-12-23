@@ -34,14 +34,12 @@ public class LambdaTest extends EvaluationTest
 			.addTest("IntStream.range(0, 10).filter(i -> (i % 2) == 0).boxed().collect(Collectors.toSet())", ImmutableSet.of(0, 2, 4, 6, 8))
 			.addTest("this.valuesAsStrings(v -> Double.toString(v))", testInstance.valuesAsStrings(Double::toString))
 			.addTest("TestClass.stringToInt(TestClass.class.getSimpleName(), s -> ((String) s).length())", TestClass.stringToInt(TestClass.class.getSimpleName(), String::length))
+			.addTest("TestClass.stringToInt(TestClass.class.getSimpleName(), s -> s.length())", TestClass.stringToInt(TestClass.class.getSimpleName(), String::length))
 			.addTest("((Function) (x -> 2*((int) x))).apply(21)", 42);
 
 		testBuilder
-			// Zenodot cannot infer that i and j are integers
-			.addTestWithError("Arrays.asList(3, 5, 1, 4, 2).stream().sorted((i, j) -> j - i).collect(Collectors.toList())", SemanticException.class)
-
-			// Zenodot cannot infer that s is a String
-			.addTestWithError("TestClass.stringToInt(TestClass.class.getSimpleName(), s -> s.length())", SemanticException.class);
+			// Zenodot does not infer the type arguments of asList(), so it does not know that i and j are integers
+			.addTestWithError("Arrays.asList(3, 5, 1, 4, 2).stream().sorted((i, j) -> j - i).collect(Collectors.toList())", SemanticException.class);
 
 		testBuilder
 			.configurator(test -> {

@@ -1,15 +1,18 @@
 package dd.kms.zenodot.v2.java.impl.interpreter;
 
 import dd.kms.zenodot.v2.core.common.Nullable;
+import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.parselets.NameNode;
-import dd.kms.zenodot.v2.java.types.JavaTypes;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.api.tags.PackageRef;
 import dd.kms.zenodot.v2.java.impl.classes.ClassDataProvider;
 import dd.kms.zenodot.v2.java.impl.classes.ImportedClass;
 import dd.kms.zenodot.v2.java.syntax.nodes.TypeNode;
+import dd.kms.zenodot.v2.java.syntax.nodes.WildcardTypeNode;
+import dd.kms.zenodot.v2.java.types.JavaType;
+import dd.kms.zenodot.v2.java.types.JavaTypes;
 
-import java.lang.reflect.Array;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -18,10 +21,10 @@ import java.util.List;
 final class Types
 {
 	/**
-	 * Resolves a type, e.g. {@code java.util.Map.Entry<String, Integer>[]}. Type arguments are checked, but
-	 * erased.
+	 * Resolves a type, e.g. {@code java.util.Map.Entry<String, Integer>[]}. A generic class without type arguments is a
+	 * raw type. If the number of type arguments is wrong, they are unknown.
 	 */
-	static Class<?> resolve(Context ctx, TypeNode typeNode) {
+	static JavaType resolve(Context ctx, TypeNode typeNode) {
 		List<NameNode> nameParts = typeNode.getNameParts();
 		Value current = null;
 		for (NameNode namePart : nameParts) {
@@ -32,13 +35,34 @@ final class Types
 			String name = current == null ? "" : current.getPackageName();
 			throw ctx.error(typeNode, "Unknown class '" + name + "'");
 		}
-		for (TypeNode typeArgument : typeNode.getTypeArguments()) {
-			Class<?> typeArgumentClass = resolve(ctx, typeArgument);
-			if (typeArgumentClass.isPrimitive()) {
-				throw ctx.error(typeArgument, "Type arguments must not be primitive");
-			}
+		List<JavaType> typeArguments = new ArrayList<>();
+		for (Node typeArgument : typeNode.getTypeArguments()) {
+			typeArguments.add(resolveTypeArgument(ctx, typeArgument));
 		}
-		return getArrayClass(current.getDeclaredClass(), typeNode.getDimensions());
+		JavaType type = current.getDeclaredType();
+		if (!typeArguments.isEmpty()) {
+			Class<?> clazz = type.toClass();
+			type = clazz.getTypeParameters().length == typeArguments.size()
+				? JavaTypes.parameterized(clazz, typeArguments)
+				: JavaTypes.withUnknownArguments(clazz);
+		}
+		return getArrayType(type, typeNode.getDimensions());
+	}
+
+	private static JavaType resolveTypeArgument(Context ctx, Node typeArgument) {
+		if (typeArgument instanceof WildcardTypeNode) {
+			WildcardTypeNode wildcard = (WildcardTypeNode) typeArgument;
+			if (wildcard.getBound() == null) {
+				return JavaTypes.WILDCARD;
+			}
+			JavaType bound = resolveTypeArgument(ctx, wildcard.getBound());
+			return wildcard.isLowerBound() ? JavaTypes.wildcardSuper(bound) : JavaTypes.wildcardExtends(bound);
+		}
+		JavaType type = resolve(ctx, (TypeNode) typeArgument);
+		if (type.isPrimitive()) {
+			throw ctx.error(typeArgument, "Type arguments must not be primitive");
+		}
+		return type;
 	}
 
 	/**
@@ -149,11 +173,11 @@ final class Types
 		return Value.ofPackage(packageName);
 	}
 
-	static Class<?> getArrayClass(Class<?> componentClass, int dimensions) {
-		Class<?> clazz = componentClass;
+	static JavaType getArrayType(JavaType componentType, int dimensions) {
+		JavaType type = componentType;
 		for (int i = 0; i < dimensions; i++) {
-			clazz = Array.newInstance(clazz, 0).getClass();
+			type = JavaTypes.arrayOf(type);
 		}
-		return clazz;
+		return type;
 	}
 }

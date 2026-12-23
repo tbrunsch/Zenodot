@@ -5,10 +5,11 @@ import dd.kms.zenodot.v2.core.eval.Scope;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.parselets.NameNode;
 import dd.kms.zenodot.v2.java.api.eval.Expectation;
-import dd.kms.zenodot.v2.java.types.JavaTypes;
 import dd.kms.zenodot.v2.java.api.eval.NodeException;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.syntax.nodes.*;
+import dd.kms.zenodot.v2.java.types.JavaType;
+import dd.kms.zenodot.v2.java.types.JavaTypes;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -105,11 +106,10 @@ final class ScriptMethods
 		String name = declaration.getName().getName();
 		ScriptMethod method;
 		try {
-			Class<?> returnType = resolveType(ctx, declaration.getReturnType());
-			List<MethodParameterNode> parameters = declaration.getParameters();
-			Class<?>[] parameterTypes = new Class<?>[parameters.size()];
-			for (int i = 0; i < parameterTypes.length; i++) {
-				parameterTypes[i] = resolveParameterType(ctx, parameters.get(i));
+			JavaType returnType = resolveType(ctx, declaration.getReturnType());
+			List<JavaType> parameterTypes = new ArrayList<>();
+			for (MethodParameterNode parameter : declaration.getParameters()) {
+				parameterTypes.add(resolveParameterType(ctx, parameter));
 			}
 			method = new ScriptMethod(declaration, returnType, parameterTypes, precedingVariables);
 		} catch (NodeException e) {
@@ -126,26 +126,26 @@ final class ScriptMethods
 		methodsByNode.put(declaration, method);
 	}
 
-	private static Class<?> resolveType(Context ctx, TypeNode type) {
+	private static JavaType resolveType(Context ctx, TypeNode type) {
 		if (Types.isVar(ctx, type)) {
 			throw ctx.error(type, "'var' is not allowed in the signature of a method");
 		}
 		return Types.resolve(ctx, type);
 	}
 
-	private static Class<?> resolveParameterType(Context ctx, MethodParameterNode parameter) {
-		Class<?> type = resolveType(ctx, parameter.getType());
-		if (type == void.class) {
+	private static JavaType resolveParameterType(Context ctx, MethodParameterNode parameter) {
+		JavaType type = resolveType(ctx, parameter.getType());
+		if (type.toClass() == void.class) {
 			throw ctx.error(parameter.getType(), "Parameters cannot be of type void");
 		}
-		return Types.getArrayClass(type, parameter.isVarArgs() ? 1 : 0);
+		return Types.getArrayType(type, parameter.isVarArgs() ? 1 : 0);
 	}
 
 	/**
 	 * {@code throws} has no effect, because scripts need not handle checked exceptions. Only its types are checked.
 	 */
 	private static void checkExceptionType(Context ctx, TypeNode exceptionType) {
-		Class<?> type = Types.resolve(ctx, exceptionType);
+		Class<?> type = Types.resolve(ctx, exceptionType).toClass();
 		if (!Throwable.class.isAssignableFrom(type)) {
 			throw ctx.error(exceptionType, "Expected a Throwable, but found '" + JavaTypes.of(type).getName() + "'");
 		}
@@ -207,17 +207,17 @@ final class ScriptMethods
 		Context bodyCtx = ctx.run.scriptMethods.createBodyContext(ctx, node, Collections.emptySet()).withJumpTargets(jumpTargets);
 		List<MethodParameterNode> parameters = node.getParameters();
 		for (int i = 0; i < parameters.size(); i++) {
-			Class<?> parameterType = method == null ? getTypeForCompletion(ctx, parameters.get(i)) : method.getParameterTypes()[i];
-			declareParameter(bodyCtx, parameters.get(i), Value.indeterminate(JavaTypes.of(parameterType)));
+			JavaType parameterType = method == null ? getTypeForCompletion(ctx, parameters.get(i)) : method.getGenericParameterTypes().get(i);
+			declareParameter(bodyCtx, parameters.get(i), Value.indeterminate(parameterType));
 		}
 		bodyCtx.evaluate(node.getBody());
 	}
 
-	private static Class<?> getTypeForCompletion(Context ctx, MethodParameterNode parameter) {
+	private static JavaType getTypeForCompletion(Context ctx, MethodParameterNode parameter) {
 		try {
 			return resolveParameterType(ctx, parameter);
 		} catch (NodeException e) {
-			return Object.class;
+			return JavaTypes.OBJECT;
 		}
 	}
 
@@ -231,12 +231,12 @@ final class ScriptMethods
 			Context bodyCtx = ctx.run.scriptMethods.createBodyContext(ctx, declaration, method.precedingVariables)
 				.withJumpTargets(JumpTargets.methodBody(method));
 			for (int i = 0; i < arguments.length; i++) {
-				declareParameter(bodyCtx, declaration.getParameters().get(i), Value.of(arguments[i], JavaTypes.of(method.getParameterTypes()[i])));
+				declareParameter(bodyCtx, declaration.getParameters().get(i), Value.of(arguments[i], method.getGenericParameterTypes().get(i)));
 			}
 			bodyCtx.evaluate(declaration.getBody());
 		} catch (Signals.ReturnSignal returnSignal) {
 			// the return statement has converted the value; a new value has no setter
-			return returnType == void.class ? Value.VOID : Value.of(returnSignal.value.getObject(), JavaTypes.of(returnType));
+			return returnType == void.class ? Value.VOID : Value.of(returnSignal.value.getObject(), method.getGenericReturnType());
 		} catch (StackOverflowError e) {
 			// endless recursion: scripts can catch it, like in Java
 			throw new Signals.ScriptException(callNode, e);

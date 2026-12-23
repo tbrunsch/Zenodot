@@ -4,8 +4,11 @@ import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.java.impl.common.AbstractGeneralizedExecutable;
 import dd.kms.zenodot.v2.java.syntax.nodes.MethodDeclarationNode;
 import dd.kms.zenodot.v2.java.syntax.nodes.MethodParameterNode;
+import dd.kms.zenodot.v2.java.types.JavaType;
 
 import java.lang.reflect.Executable;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
@@ -15,19 +18,19 @@ import java.util.Set;
  */
 final class ScriptMethod extends AbstractGeneralizedExecutable
 {
-	final MethodDeclarationNode	declaration;
-	private final Class<?>		returnType;
-	private final Class<?>[]	parameterTypes;
+	final MethodDeclarationNode		declaration;
+	private final JavaType			returnType;
+	private final List<JavaType>	parameterTypes;
 
 	/**
 	 * The names of the script variables declared before the method in the text. The body sees only these.
 	 */
 	final Set<String>			precedingVariables;
 
-	ScriptMethod(MethodDeclarationNode declaration, Class<?> returnType, Class<?>[] parameterTypes, Set<String> precedingVariables) {
+	ScriptMethod(MethodDeclarationNode declaration, JavaType returnType, List<JavaType> parameterTypes, Set<String> precedingVariables) {
 		this.declaration = declaration;
 		this.returnType = returnType;
-		this.parameterTypes = parameterTypes;
+		this.parameterTypes = Collections.unmodifiableList(new ArrayList<>(parameterTypes));
 		this.precedingVariables = precedingVariables;
 	}
 
@@ -44,7 +47,14 @@ final class ScriptMethod extends AbstractGeneralizedExecutable
 
 	@Override
 	public Class<?>[] getParameterTypes() {
-		return parameterTypes.clone();
+		return parameterTypes.stream().map(JavaType::toClass).toArray(Class<?>[]::new);
+	}
+
+	/**
+	 * Returns the types of the parameters with their type arguments
+	 */
+	List<JavaType> getGenericParameterTypes() {
+		return parameterTypes;
 	}
 
 	@Override
@@ -55,6 +65,10 @@ final class ScriptMethod extends AbstractGeneralizedExecutable
 
 	@Override
 	public Class<?> getReturnType() {
+		return returnType.toClass();
+	}
+
+	JavaType getGenericReturnType() {
 		return returnType;
 	}
 

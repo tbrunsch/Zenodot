@@ -17,8 +17,7 @@ final class JumpTargets
 	}
 
 	static JumpTargets methodBody(ScriptMethod method) {
-		Class<?> returnType = method.getReturnType();
-		return new JumpTargets(false, false, null, false, returnType == void.class ? Expectation.NONE : Expectation.of(returnType), method);
+		return new JumpTargets(false, false, null, false, method.getReturnType() == void.class ? Expectation.NONE : Expectation.of(method.getGenericReturnType()), method);
 	}
 
 	final boolean			breakAllowed;

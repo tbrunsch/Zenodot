@@ -8,11 +8,11 @@ import dd.kms.zenodot.v2.java.api.ResolverBuilder;
 import dd.kms.zenodot.v2.java.api.completion.CompletionRatings;
 import dd.kms.zenodot.v2.java.api.completion.CompletionRequest;
 import dd.kms.zenodot.v2.java.api.eval.EvaluationContext;
-import dd.kms.zenodot.v2.java.types.JavaTypes;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.api.matching.MatchRating;
 import dd.kms.zenodot.v2.java.api.matching.TypeMatch;
 import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
+import dd.kms.zenodot.v2.java.types.JavaTypes;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -39,7 +39,7 @@ public final class CustomHierarchyHandlers
 		}
 		Object userObject = current.getUserObject();
 		// like a constant: the declared type is the runtime type of the user object
-		return ctx.createValue(userObject, userObject == null ? JavaTypes.OBJECT : JavaTypes.of(userObject.getClass()));
+		return ctx.createValue(userObject, userObject == null ? JavaTypes.OBJECT : JavaTypes.withUnknownArguments(userObject.getClass()));
 	}
 
 	private static ObjectTreeNode findChild(ObjectTreeNode parent, String name) {

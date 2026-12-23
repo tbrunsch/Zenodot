@@ -13,7 +13,6 @@ import dd.kms.zenodot.v2.java.api.completion.CompletionInfo;
 import dd.kms.zenodot.v2.java.api.completion.CompletionRequest;
 import dd.kms.zenodot.v2.java.api.completion.StringLiteralCompletionProvider;
 import dd.kms.zenodot.v2.java.api.eval.Expectation;
-import dd.kms.zenodot.v2.java.types.JavaTypes;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.api.matching.MatchRating;
 import dd.kms.zenodot.v2.java.api.matching.StringMatch;
@@ -29,6 +28,8 @@ import dd.kms.zenodot.v2.java.impl.matching.MatchRatings;
 import dd.kms.zenodot.v2.java.impl.result.codecompletions.CodeCompletionFactory;
 import dd.kms.zenodot.v2.java.syntax.nodes.MethodReferenceNode;
 import dd.kms.zenodot.v2.java.syntax.nodes.ThisNode;
+import dd.kms.zenodot.v2.java.types.JavaType;
+import dd.kms.zenodot.v2.java.types.JavaTypes;
 
 import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
@@ -88,15 +89,17 @@ final class Completions
 				completions.addAll(completeScriptMethods(ctx, prefix, begin, end, expectation));
 				Predicate<String> notHidden = name -> !ctx.run.scriptMethods.isDeclared(name);
 				Value thisValue = ctx.getThis();
-				Class<?> thisClass = ctx.getEffectiveType(thisValue).toClass();
+				JavaType thisType = ctx.getEffectiveType(thisValue);
+				Class<?> thisClass = thisType.toClass();
 				if (thisClass != null) {
 					completions.addAll(completeFields(ctx, thisValue, thisClass, false, prefix, begin, end, expectation, ALL_NAMES));
-					completions.addAll(completeMethods(ctx, thisClass, false, prefix, begin, end, expectation, notHidden));
+					completions.addAll(completeMethods(ctx, thisType, false, prefix, begin, end, expectation, notHidden));
 				}
 				for (StaticImport staticImport : ctx.run.classDataProvider.getStaticImports()) {
 					Class<?> clazz = staticImport.getImportingClass();
-					completions.addAll(completeFields(ctx, Value.ofType(JavaTypes.of(clazz)), clazz, true, prefix, begin, end, expectation, staticImport::imports));
-					completions.addAll(completeMethods(ctx, clazz, true, prefix, begin, end, expectation, notHidden.and(staticImport::imports)));
+					JavaType type = JavaTypes.of(clazz);
+					completions.addAll(completeFields(ctx, Value.ofType(type), clazz, true, prefix, begin, end, expectation, staticImport::imports));
+					completions.addAll(completeMethods(ctx, type, true, prefix, begin, end, expectation, notHidden.and(staticImport::imports)));
 				}
 			}
 			completions.addAll(ctx.run.classDataProvider.completeClassName(begin, end, prefix, ctx.getSettings().isConsiderAllClassesForClassCompletions()));
@@ -117,7 +120,7 @@ final class Completions
 				}
 				if (!typeContext) {
 					completions.addAll(completeFields(ctx, qualifier, clazz, true, prefix, begin, end, expectation, ALL_NAMES));
-					completions.addAll(completeMethods(ctx, clazz, true, prefix, begin, end, expectation, ALL_NAMES));
+					completions.addAll(completeMethods(ctx, qualifier.getDeclaredType(), true, prefix, begin, end, expectation, ALL_NAMES));
 				}
 				completions.addAll(ClassDataProvider.completeInnerClass(prefix, clazz, begin, end));
 				if (!typeContext && CLASS_KEYWORD.startsWith(prefix)) {
@@ -132,7 +135,7 @@ final class Completions
 					throw ctx.error(node, "Cannot access members of null");
 				}
 				completions.addAll(completeFields(ctx, qualifier, clazz, false, prefix, begin, end, expectation, ALL_NAMES));
-				completions.addAll(completeMethods(ctx, clazz, false, prefix, begin, end, expectation, ALL_NAMES));
+				completions.addAll(completeMethods(ctx, ctx.getEffectiveType(qualifier), false, prefix, begin, end, expectation, ALL_NAMES));
 				return completions;
 			}
 			default:
@@ -207,7 +210,7 @@ final class Completions
 	 */
 	@Nullable
 	private static Class<?> getFieldValueType(Context ctx, GeneralizedField field, Value target) throws IllegalAccessException {
-		Class<?> declaredType = field.getType();
+		Class<?> declaredType = Members.getFieldType(field, Members.getTargetType(ctx, target)).toClass();
 		boolean isStatic = Modifier.isStatic(field.getModifiers());
 		Object targetObject = isStatic ? null : target.getObject();
 		if (!ctx.isEvaluateValues() || !ctx.isUseRuntimeTypes() || declaredType.isPrimitive() || targetObject == Value.INDETERMINATE || (!isStatic && targetObject == null)) {
@@ -218,9 +221,9 @@ final class Completions
 		return value == null ? declaredType : value.getClass();
 	}
 
-	private static List<CodeCompletion> completeMethods(Context ctx, Class<?> clazz, boolean contextIsStatic, String prefix, int begin, int end, Expectation expectation, Predicate<String> nameFilter) {
+	private static List<CodeCompletion> completeMethods(Context ctx, JavaType type, boolean contextIsStatic, String prefix, int begin, int end, Expectation expectation, Predicate<String> nameFilter) {
 		List<CodeCompletion> completions = new ArrayList<>();
-		for (Method method : Members.getMethods(ctx, clazz, null, contextIsStatic, true)) {
+		for (Method method : Members.getMethods(ctx, type.toClass(), null, contextIsStatic, true)) {
 			if (!nameFilter.test(method.getName())) {
 				continue;
 			}
@@ -229,8 +232,10 @@ final class Completions
 			 * Even under dynamic typing only the declared return type is considered. Otherwise, the method
 			 * would have to be invoked, possibly causing undesired side effects.
 			 */
-			MatchRating rating = MatchRatings.create(MatchRatings.rateStringMatch(prefix, method.getName()), expectation.rateTypeMatch(method.getReturnType()), accessDiscouraged);
-			completions.add(CodeCompletionFactory.methodCompletion(JavaExecutable.of(method), begin, end, rating));
+			JavaExecutable executable = JavaExecutable.of(method);
+			Class<?> returnType = Executables.getReturnType(executable, type).toClass();
+			MatchRating rating = MatchRatings.create(MatchRatings.rateStringMatch(prefix, method.getName()), expectation.rateTypeMatch(returnType), accessDiscouraged);
+			completions.add(CodeCompletionFactory.methodCompletion(executable, begin, end, rating));
 		}
 		return completions;
 	}
@@ -262,7 +267,7 @@ final class Completions
 				}
 				if (isStatic) {
 					completions.addAll(completeFields(ctx, qualifier, clazz, true, prefix, begin, end, Expectation.NONE, ALL_NAMES));
-					completions.addAll(completeMethods(ctx, clazz, true, prefix, begin, end, Expectation.NONE, ALL_NAMES));
+					completions.addAll(completeMethods(ctx, qualifier.getDeclaredType(), true, prefix, begin, end, Expectation.NONE, ALL_NAMES));
 				}
 				completions.addAll(ClassDataProvider.completeInnerClass(prefix, clazz, begin, end));
 				addKeywordCompletion(completions, ON_DEMAND, null, prefix, begin, end, Expectation.NONE);

@@ -88,7 +88,7 @@ public class CodeExecutionTest
 		String[][] failures = {
 			{ "Integer i = (Integer) getText();",							"ClassCastException" },
 			{ "Object o = \"a\"; Integer i = (Integer) o;",				"ClassCastException" },
-			{ "Integer i = names.get(0);",									"ClassCastException" },
+			{ "java.util.List raw = names; Integer i = raw.get(0);",		"ClassCastException" },
 			{ "int i = getNull();",											"NullPointerException" },
 			{ "int i = (int) getNull();",									"NullPointerException" },
 			{ "Math.abs(getNull());",										"NullPointerException" },

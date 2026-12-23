@@ -8,13 +8,13 @@ import dd.kms.zenodot.v2.core.operators.NumericOperations;
 import dd.kms.zenodot.v2.core.operators.UnaryOperationNode;
 import dd.kms.zenodot.v2.core.parselets.LiteralNode;
 import dd.kms.zenodot.v2.core.parselets.ParenthesizedNode;
-import dd.kms.zenodot.v2.java.types.JavaType;
-import dd.kms.zenodot.v2.java.types.JavaTypes;
 import dd.kms.zenodot.v2.java.api.eval.NodeException;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.common.ReflectionUtils;
 import dd.kms.zenodot.v2.java.impl.matching.MatchRatings;
 import dd.kms.zenodot.v2.java.syntax.nodes.CastNode;
+import dd.kms.zenodot.v2.java.types.JavaType;
+import dd.kms.zenodot.v2.java.types.JavaTypes;
 
 /**
  * Java operators (JLS 15.15 - 15.26). Types are checked first; values are computed only if all operands
@@ -39,21 +39,29 @@ final class Operators
 		if (leftObject == Value.INDETERMINATE || rightObject == Value.INDETERMINATE || !ctx.isEvaluateValues()) {
 			return Value.indeterminate(JavaTypes.of(resultType));
 		}
+		if (!isEqualityOperator(operator) && resultType != String.class) {
+			ctx.checkIsInstanceOfDeclaredType(node, left);
+			ctx.checkIsInstanceOfDeclaredType(node, right);
+		}
 		Object result;
 		try {
 			result = computeBinary(operator, leftType, rightType, leftObject, rightObject);
 		} catch (RuntimeException e) {
-			return handleException(ctx, node, resultType, e);
+			return handleException(ctx, node, JavaTypes.of(resultType), e);
 		}
 		return Value.of(result, JavaTypes.of(resultType));
 	}
 
-	private static Value handleException(Context ctx, Node node, Class<?> resultType, RuntimeException e) {
+	private static boolean isEqualityOperator(String operator) {
+		return operator.equals("==") || operator.equals("!=");
+	}
+
+	private static Value handleException(Context ctx, Node node, JavaType resultType, RuntimeException e) {
 		if (ctx.isExecution()) {
 			throw new Signals.ScriptException(node, e);
 		}
 		// analysis: the exception will be thrown when executing
-		return Value.indeterminate(JavaTypes.of(resultType));
+		return Value.indeterminate(resultType);
 	}
 
 	static Class<?> getBinaryResultType(Context ctx, Node node, String operator, @Nullable Class<?> leftType, @Nullable Class<?> rightType) {
@@ -249,13 +257,14 @@ final class Operators
 		if (object == Value.INDETERMINATE || !ctx.isEvaluateValues()) {
 			return Value.indeterminate(JavaTypes.of(resultType));
 		}
+		ctx.checkIsInstanceOfDeclaredType(node, operand);
 		try {
 			Object result = operator.equals("!")
 				? (Object) !(Boolean) requireNonNull(object)
 				: NumericOperations.unary(operator, requireNonNull(object));
 			return Value.of(result, JavaTypes.of(resultType));
 		} catch (RuntimeException e) {
-			return handleException(ctx, node, resultType, e);
+			return handleException(ctx, node, JavaTypes.of(resultType), e);
 		}
 	}
 
@@ -265,16 +274,17 @@ final class Operators
 	 */
 	static Value convertForAssignment(Context ctx, Node node, Value value, JavaType targetType) {
 		Class<?> targetClass = targetType.toClass();
-		Class<?> sourceClass = ctx.getEffectiveType(value).toClass();
+		JavaType sourceType = ctx.getEffectiveType(value);
+		Class<?> sourceClass = sourceType.toClass();
 		Object object = value.getObject();
 		boolean convertible = targetClass == null || isAssignable(sourceClass, targetClass)
 			|| isConstantExpression(node) && isNarrowableConstant(object, sourceClass, targetClass);
 		if (!convertible) {
 			Class<?> declaredClass = value.getDeclaredClass();
 			if (sourceClass != declaredClass && isAssignable(declaredClass, targetClass)) {
-				return JavaHandlers.failedCast(ctx, node, sourceClass, targetClass);
+				return JavaHandlers.failedCast(ctx, node, sourceType, targetType);
 			}
-			throw ctx.typeError(node, "Cannot assign a value of type '" + typeName(sourceClass) + "' to type '" + typeName(targetClass) + "'", value);
+			throw ctx.typeError(node, "Cannot assign a value of type '" + sourceType.getName() + "' to type '" + targetType.getName() + "'", value);
 		}
 		if (object == Value.INDETERMINATE || targetClass == null) {
 			return Value.indeterminate(targetType);
@@ -283,15 +293,15 @@ final class Operators
 			Object convertedObject = ReflectionUtils.convertTo(object, targetClass, true);
 			return Value.of(convertedObject, targetType);
 		} catch (RuntimeException e) {
-			return handleException(ctx, node, targetClass, e);
+			return handleException(ctx, node, targetType, e);
 		}
 	}
 
 	/**
 	 * Returns whether a value of type {@code sourceClass} can be assigned to a variable of type
-	 * {@code targetClass}. Since generic types are not tracked, a value of a reference type may also be
-	 * assigned if a cast would be valid, e.g. the result of {@code list.get(0)} to a {@code String}. The
-	 * type is then checked at runtime.
+	 * {@code targetClass}. Since type arguments are not always known, a value of a reference type may also be
+	 * assigned if a cast would be valid, e.g. the result of {@code list.get(0)} to a {@code String} if the list
+	 * has been passed as {@code this}. The type is then checked at runtime.
 	 */
 	static boolean isAssignable(@Nullable Class<?> sourceClass, Class<?> targetClass) {
 		if (MatchRatings.isConvertibleTo(sourceClass, targetClass)) {
@@ -390,7 +400,7 @@ final class Operators
 				: object;
 			return Value.of(converted, targetType);
 		} catch (RuntimeException e) {
-			return handleException(ctx, node, targetClass, e);
+			return handleException(ctx, node, targetType, e);
 		}
 	}
 

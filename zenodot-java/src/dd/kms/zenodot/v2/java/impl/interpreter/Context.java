@@ -156,7 +156,24 @@ final class Context implements EvaluationContext
 		if (object == null || object == Value.INDETERMINATE || declaredType.isPrimitive()) {
 			return declaredType;
 		}
-		return JavaTypes.of(object.getClass());
+		return run.cache.getRuntimeType(declaredType, object.getClass());
+	}
+
+	/**
+	 * Checks that a value whose members or elements are about to be used is an instance of its declared type. It may be
+	 * none if the declared type results from a type argument: a {@code List<Channel>} can contain a {@code String},
+	 * because type arguments are not checked. Java throws the {@link ClassCastException} at the same places, not when
+	 * the element is read as an {@code Object}.<br>
+	 * If runtime types are used, the declared type does not matter.
+	 */
+	void checkIsInstanceOfDeclaredType(Node node, Value value) {
+		Object object = value.getObject();
+		Class<?> declaredClass = value.getDeclaredClass();
+		if (!policy.execution || policy.useRuntimeTypes || value.getKind() != Value.Kind.OBJECT || object == null || object == Value.INDETERMINATE
+			|| declaredClass == null || declaredClass.isPrimitive() || declaredClass.isInstance(object)) {
+			return;
+		}
+		JavaHandlers.failedCast(this, node, JavaTypes.of(object.getClass()), value.getDeclaredType());
 	}
 
 	@Override

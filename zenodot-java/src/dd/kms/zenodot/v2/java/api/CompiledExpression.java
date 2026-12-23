@@ -26,7 +26,7 @@ public class CompiledExpression
 
 	@Nullable
 	public Object evaluate(@Nullable Object thisValue) throws ParseException {
-		return compiled.execute(Interpreter.thisValue(thisValue));
+		return compiled.execute(thisValue);
 	}
 
 	/**

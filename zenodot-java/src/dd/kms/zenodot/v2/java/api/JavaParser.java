@@ -9,6 +9,8 @@ import dd.kms.zenodot.v2.java.api.result.ExecutableArgumentInfo;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
 import dd.kms.zenodot.v2.java.impl.interpreter.Interpreter;
 import dd.kms.zenodot.v2.java.impl.interpreter.ResolverConfiguration;
+import dd.kms.zenodot.v2.java.types.JavaType;
+import dd.kms.zenodot.v2.java.types.JavaTypes;
 
 import java.util.List;
 import java.util.Optional;
@@ -18,7 +20,9 @@ import java.util.Optional;
  * text in the context of an object that the text refers to by {@code this}.<br>
  * <br>
  * Methods without the parameter {@code thisValue} use {@code null}. The methods {@code ...ForType} analyse the text
- * without knowing the object, only its type. Therefore, they use declared types where the object would be needed.
+ * without knowing the object, only its type. Therefore, they use declared types where the object would be needed. If the
+ * type is generic, pass a {@link JavaType} such as {@code JavaTypes.parameterized(List.class, Channel.class)}. With a
+ * {@code Class}, the type arguments are unknown.
  */
 public abstract class JavaParser
 {
@@ -67,6 +71,10 @@ public abstract class JavaParser
 	 * Compiles a text that will be evaluated for objects of type {@code thisType}
 	 */
 	public CompiledExpression compileForType(String text, Class<?> thisType) throws ParseException {
+		return compileForType(text, JavaTypes.withUnknownArguments(thisType));
+	}
+
+	public CompiledExpression compileForType(String text, JavaType thisType) throws ParseException {
 		return new CompiledExpression(interpreter.compile(source(text), Interpreter.thisType(thisType), getExpectation()));
 	}
 
@@ -82,6 +90,10 @@ public abstract class JavaParser
 	}
 
 	public List<CodeCompletion> getCompletionsForType(String text, int caretPosition, Class<?> thisType) throws ParseException {
+		return getCompletionsForType(text, caretPosition, JavaTypes.withUnknownArguments(thisType));
+	}
+
+	public List<CodeCompletion> getCompletionsForType(String text, int caretPosition, JavaType thisType) throws ParseException {
 		return interpreter.complete(source(text), caretPosition, Interpreter.thisType(thisType), getExpectation());
 	}
 
@@ -97,6 +109,10 @@ public abstract class JavaParser
 	}
 
 	public Optional<ExecutableArgumentInfo> getExecutableArgumentInfoForType(String text, int caretPosition, Class<?> thisType) throws ParseException {
+		return getExecutableArgumentInfoForType(text, caretPosition, JavaTypes.withUnknownArguments(thisType));
+	}
+
+	public Optional<ExecutableArgumentInfo> getExecutableArgumentInfoForType(String text, int caretPosition, JavaType thisType) throws ParseException {
 		return interpreter.getExecutableArgumentInfo(source(text), caretPosition, Interpreter.thisType(thisType), getExpectation());
 	}
 
