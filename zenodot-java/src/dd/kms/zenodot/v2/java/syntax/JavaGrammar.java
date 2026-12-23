@@ -240,25 +240,28 @@ public final class JavaGrammar
 	}
 
 	/**
-	 * Checks whether the tokens up to the matching closing parenthesis are followed by "->"
+	 * Checks whether the tokens up to the closing parenthesis are followed by "->". Lambda parameters contain no
+	 * parentheses, so the search ends at the next opening one. Otherwise, the effort for nested parentheses would grow
+	 * quadratically.
 	 */
 	private static boolean isLambdaAhead(Parser parser) {
 		Parser.Mark mark = parser.mark();
 		try {
-			int depth = 1;
 			while (true) {
 				Token token = parser.next();
 				if (token.is(TokenType.END_OF_TEXT)) {
 					return false;
 				}
-				if (token.getText().equals("(")) {
-					depth++;
-				} else if (token.getText().equals(")")) {
-					if (--depth == 0) {
+				switch (token.getText()) {
+					case ")":
 						return parser.isAt("->");
-					}
-				} else if (token.getText().equals(";") || token.getText().equals("{") || token.getText().equals("}")) {
-					return false;
+					case "(":
+					case ";":
+					case "{":
+					case "}":
+						return false;
+					default:
+						break;
 				}
 			}
 		} finally {
