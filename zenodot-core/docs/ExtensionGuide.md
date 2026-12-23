@@ -374,7 +374,7 @@ No extension is needed for this:
   `null`.
 - Output: pass an object the script writes to, e.g. a `StringBuilder` or a `PrintWriter`, as a variable
   (`Variables.create().createVariable("out", writer, true)`, passed with
-  `Parsers.createExpressionParserBuilder(settings).variables(...)`).
+  `Parsers.createParserBuilder(settings).variables(...)`).
   The script calls its methods, so the host gets the output without the script using `System.out`.
 
 ## Checklist
