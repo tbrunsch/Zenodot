@@ -3,6 +3,7 @@ package dd.kms.zenodot.v2.java.impl.interpreter;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.eval.ExecutionBudget;
 import dd.kms.zenodot.v2.core.nodes.Node;
+import dd.kms.zenodot.v2.java.api.LambdaExecutionException;
 import dd.kms.zenodot.v2.java.api.eval.Expectation;
 import dd.kms.zenodot.v2.java.api.eval.NodeException;
 import dd.kms.zenodot.v2.java.api.eval.Value;
@@ -243,7 +244,7 @@ final class Lambdas
 		assert ResolutionCache.isClosed(parameterTypes) && ResolutionCache.isClosed(returnType) : "Open type in a lambda";
 		Context captureCtx = ctx;
 		return createProxy(functionalInterface, functionalMethod, "Lambda (" + functionalInterface.getName() + ")",
-			arguments -> invokeBody(captureCtx, node, parameterTypes, returnType, arguments));
+			arguments -> invoke(captureCtx, bodyCtx -> evaluateBody(bodyCtx, node, parameterTypes, returnType, arguments)));
 	}
 
 	/**
@@ -291,32 +292,53 @@ final class Lambdas
 	}
 
 	/**
-	 * The budget of a lambda called after its run, see {@link #invokeBody}
+	 * The budget of a lambda or method reference called after its run, see {@link #invoke}
 	 */
 	private static final ThreadLocal<ExecutionBudget>	CALL_BUDGET	= new ThreadLocal<>();
 
 	/**
-	 * While the run that created the lambda is active, the body counts against the budget of that run. A call after
-	 * the run gets its own budget with the same limits. Lambdas it calls, directly or through Java code, share that
-	 * budget, so nested lambdas cannot multiply the limits.
+	 * What a lambda or method reference does when it is called
 	 */
-	private static Object invokeBody(Context captureCtx, LambdaNode node, List<JavaType> parameterTypes, JavaType returnType, Object[] arguments) throws Throwable {
+	@FunctionalInterface
+	interface FunctionBody
+	{
+		@Nullable
+		Object evaluate(Context ctx) throws Throwable;
+	}
+
+	/**
+	 * Evaluates the body of a lambda or method reference. While the run that created it is active, the body counts against the
+	 * budget of that run. A call after the run gets its own budget with the same limits. Lambdas it calls, directly or through
+	 * Java code, share that budget, so nested lambdas cannot multiply the limits.
+	 */
+	@Nullable
+	static Object invoke(Context captureCtx, FunctionBody body) throws Throwable {
 		if (!captureCtx.budget.isFinished()) {
-			return evaluateBody(captureCtx, node, parameterTypes, returnType, arguments);
+			return body.evaluate(captureCtx);
 		}
 		ExecutionBudget callBudget = CALL_BUDGET.get();
 		if (callBudget != null) {
-			return evaluateBody(captureCtx.withBudget(callBudget), node, parameterTypes, returnType, arguments);
+			return body.evaluate(captureCtx.withBudget(callBudget));
 		}
 		callBudget = captureCtx.budget.restart();
 		CALL_BUDGET.set(callBudget);
 		try {
-			return evaluateBody(captureCtx.withBudget(callBudget), node, parameterTypes, returnType, arguments);
+			return evaluateAfterRun(captureCtx.withBudget(callBudget), body);
+		} catch (NodeException e) {
+			throw new LambdaExecutionException(Interpreter.toParseException(captureCtx.run.text, e));
 		} finally {
 			callBudget.finish();
 			CALL_BUDGET.remove();
+		}
+	}
+
+	@Nullable
+	private static Object evaluateAfterRun(Context ctx, FunctionBody body) throws Throwable {
+		try {
+			return body.evaluate(ctx);
+		} finally {
 			// like at the end of a run
-			callBudget.throwIfStopped();
+			ctx.budget.throwIfStopped();
 		}
 	}
 

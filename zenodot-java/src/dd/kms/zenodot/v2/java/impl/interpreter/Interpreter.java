@@ -126,7 +126,7 @@ public final class Interpreter
 			RunState analysis = analyse(parseResult, source, thisValue, Policy.analysis(mode), expectation, cache);
 			throwIfErrors(parseResult, analysis);
 		}
-		return execute(parseResult, source, thisValue, expectation, cache);
+		return execute(parseResult, source, thisValue, variables, expectation, cache);
 	}
 
 	/**
@@ -162,6 +162,17 @@ public final class Interpreter
 		return new ConstructReport(ImmutableList.copyOf(analysis.constructUses.values()), errors, analysis.unresolvedUntilRuntime);
 	}
 
+	/**
+	 * What the analysis of a text depends on: the type of each variable and whether it is final
+	 */
+	private static Map<String, List<Object>> describe(Variables variables) {
+		Map<String, List<Object>> declarations = new TreeMap<>();
+		for (String name : variables.getNames()) {
+			declarations.put(name, Arrays.asList(variables.getJavaType(name), variables.isFinal(name) ? "final" : "not final"));
+		}
+		return declarations;
+	}
+
 	public final class Compiled
 	{
 		private final ParseResult				parseResult;
@@ -174,6 +185,7 @@ public final class Interpreter
 		@Nullable
 		private final Class<?>					lambdaResultType;
 		private final ConstructReport			constructs;
+		private final Map<String, List<Object>>	variableDeclarations	= describe(variables);
 
 		Compiled(ParseResult parseResult, Source source, JavaType thisType, Expectation expectation, ResolutionCache cache, @Nullable Class<?> resultType, @Nullable Class<?> lambdaResultType, ConstructReport constructs) {
 			this.parseResult = parseResult;
@@ -190,15 +202,21 @@ public final class Interpreter
 		 * {@code this} keeps the type the text has been compiled for. Otherwise, the execution could select other overloads
 		 * than the analysis, whose accesses {@link #getConstructs()} reports.
 		 *
-		 * @throws IllegalArgumentException if {@code thisObject} does not have that type
+		 * @param otherVariables	{@code null} for the variables of the parser
+		 * @throws IllegalArgumentException if {@code thisObject} does not have that type or if {@code otherVariables} are
+		 * declared differently
 		 */
 		@Nullable
-		public Object execute(@Nullable Object thisObject) throws ParseException {
+		public Object execute(@Nullable Object thisObject, @Nullable Variables otherVariables) throws ParseException {
 			Class<?> thisClass = thisType.toClass();
 			if (thisObject != null && thisClass != null && !Primitives.wrap(thisClass).isInstance(thisObject)) {
 				throw new IllegalArgumentException("The text has been compiled for '" + thisType.getName() + "', but 'this' is a '" + thisObject.getClass().getName() + "'");
 			}
-			return Interpreter.this.execute(parseResult, source, Value.of(thisObject, thisType), expectation, cache);
+			if (otherVariables != null && !describe(otherVariables).equals(variableDeclarations)) {
+				throw new IllegalArgumentException("The text has been compiled for other variables: expected " + variableDeclarations + ", but got " + describe(otherVariables));
+			}
+			Variables variables = otherVariables != null ? otherVariables : Interpreter.this.variables;
+			return Interpreter.this.execute(parseResult, source, Value.of(thisObject, thisType), variables, expectation, cache);
 		}
 
 		@Nullable
@@ -334,13 +352,15 @@ public final class Interpreter
 	 * Runs over the tree and records errors instead of throwing them. Only an abort is thrown.
 	 */
 	private void runTolerant(RunState run, Policy policy, Node root, Source source, Value thisValue, Expectation expectation) throws ExecutionAbortedException {
-		Context ctx = createRootContext(run, policy, thisValue);
+		Context ctx = createRootContext(run, policy, thisValue, variables);
 		// code completion does not care whether the whole expression is void, e.g. for "method()"
 		boolean completionRun = run.caretPosition >= 0;
 		try {
-			Value result = source.code || completionRun ? ctx.evaluate(root, expectation) : ctx.evaluateObject(root, expectation);
+			Value result = source.code || completionRun ? ctx.evaluate(root, expectation) : evaluateExpression(ctx, root, expectation);
 			if (!source.code && result.getKind() == Value.Kind.OBJECT) {
 				run.resultType = ctx.getEffectiveType(result).toClass();
+			} else if (!source.code && result.getKind() == Value.Kind.VOID) {
+				run.resultType = void.class;
 			}
 		} catch (Signals.SyntaxErrorReached | Signals.UnresolvableUntilRuntime e) {
 			// syntax errors have been reported by the parser
@@ -359,9 +379,9 @@ public final class Interpreter
 	}
 
 	@Nullable
-	private Object execute(ParseResult parseResult, Source source, Value thisValue, Expectation expectation, ResolutionCache cache) throws ParseException {
+	private Object execute(ParseResult parseResult, Source source, Value thisValue, Variables variables, Expectation expectation, ResolutionCache cache) throws ParseException {
 		RunState run = new RunState(config, settings, source.text, cache, thisValue.getDeclaredClass(), false, false, parseResult.getRoot(), null, -1);
-		Context ctx = createRootContext(run, Policy.execution(settings.getEvaluationMode()), thisValue);
+		Context ctx = createRootContext(run, Policy.execution(settings.getEvaluationMode()), thisValue, variables);
 		Node root = parseResult.getRoot();
 		try {
 			Value result = evaluateRoot(ctx, root, source, expectation);
@@ -384,9 +404,17 @@ public final class Interpreter
 		}
 	}
 
+	/**
+	 * A void call such as {@code device.start()} is a valid text without result, unless a certain type is expected
+	 */
+	private static Value evaluateExpression(Context ctx, Node root, Expectation expectation) {
+		Value value = ctx.evaluate(root, expectation);
+		return value.getKind() == Value.Kind.VOID && expectation == Expectation.NONE ? value : ctx.checkIsObject(root, value);
+	}
+
 	private static Value evaluateRoot(Context ctx, Node root, Source source, Expectation expectation) {
 		try {
-			return source.code ? ctx.evaluate(root, expectation) : ctx.evaluateObject(root, expectation);
+			return source.code ? ctx.evaluate(root, expectation) : evaluateExpression(ctx, root, expectation);
 		} catch (Signals.ReturnSignal returnSignal) {
 			return returnSignal.value;
 		} finally {
@@ -405,7 +433,7 @@ public final class Interpreter
 		}
 	}
 
-	private Context createRootContext(RunState run, Policy policy, Value thisValue) {
+	private static Context createRootContext(RunState run, Policy policy, Value thisValue, Variables variables) {
 		Scope<LocalVariable> scope = new Scope<>();
 		for (String name : variables.getNames()) {
 			scope.declare(name, LocalVariable.userVariable(name, variables, policy.executeSideEffects));
@@ -448,7 +476,7 @@ public final class Interpreter
 	/**
 	 * Converts an error raised by a node handler
 	 */
-	private static ParseException toParseException(String text, NodeException e) {
+	static ParseException toParseException(String text, NodeException e) {
 		Diagnostic error = toDiagnostic(e);
 		List<Diagnostic> errors = ImmutableList.of(error);
 		return error.getKind() == Diagnostic.Kind.EVALUATION
@@ -503,7 +531,7 @@ public final class Interpreter
 		throwIfErrors(parseResult.getText(), parseResult.getSyntaxErrors());
 		TypeNode typeNode = toQualifiedName(parseResult, text, packagesOnly);
 		RunState run = new RunState(config, settings, text, new ResolutionCache(), null, false, false, parseResult.getRoot(), null, -1);
-		Context ctx = createRootContext(run, Policy.TYPES_ONLY, thisType(JavaTypes.OBJECT));
+		Context ctx = createRootContext(run, Policy.TYPES_ONLY, thisType(JavaTypes.OBJECT), variables);
 		try {
 			return resolveQualifiedName(ctx, typeNode, packagesOnly);
 		} catch (NodeException e) {
@@ -522,7 +550,7 @@ public final class Interpreter
 			}
 		}
 		RunState run = new RunState(config, settings, text, new ResolutionCache(), null, true, false, parseResult.getRoot(), target, caretPosition);
-		Context ctx = createRootContext(run, Policy.TYPES_ONLY, thisType(JavaTypes.OBJECT));
+		Context ctx = createRootContext(run, Policy.TYPES_ONLY, thisType(JavaTypes.OBJECT), variables);
 		try {
 			resolveQualifiedName(ctx, typeNode, packagesOnly);
 		} catch (Signals.CompletionFound found) {

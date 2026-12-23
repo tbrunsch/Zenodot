@@ -7,8 +7,8 @@ import dd.kms.zenodot.v2.core.parser.Diagnostic;
 import java.util.List;
 
 /**
- * The execution failed, e.g. because the script or code it called threw an exception (the cause), or because a tag
- * listener blocked an access (its exception is the cause). Side effects may have happened.
+ * The execution failed, e.g. because the script or code it called threw an exception (the cause), or because an
+ * access listener blocked an access (its exception is the cause). Side effects may have happened.
  */
 public class EvaluationException extends ParseException
 {

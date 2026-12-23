@@ -11,7 +11,7 @@ import dd.kms.zenodot.v2.core.eval.ExecutionAbortedError;
  * <br>
  * A lambda created by a script or by a {@link LambdaExpressionParser} throws the {@link ExecutionAbortedError}
  * unchanged when it is called after the run that created it, because the functional method cannot throw a checked
- * exception.
+ * exception. If it fails otherwise, it throws a {@link LambdaExecutionException}.
  */
 public class ExecutionAbortedException extends EvaluationException
 {

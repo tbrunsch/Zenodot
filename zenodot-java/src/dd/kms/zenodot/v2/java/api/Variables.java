@@ -13,7 +13,10 @@ import java.util.Map;
 
 /**
  * A modifiable collection of variables that scripts can read and, if not final, write. An assignment in a script
- * changes the variable immediately, so it remains if the script fails later.
+ * changes the variable immediately, so it remains if the script fails later.<br>
+ * <br>
+ * This class is not thread-safe. Threads that evaluate texts at the same time should have their own variables if any of them
+ * writes, see {@link CompiledExpression#evaluate(Object, Variables)}.
  */
 public final class Variables
 {
@@ -35,8 +38,8 @@ public final class Variables
 	}
 
 	/**
-	 * Creates a variable with a declared type, to which the value is converted if both are numeric. If the class is generic, its type arguments are unknown: use
-	 * {@link #createVariable(String, JavaType, Object, boolean)} to declare them.
+	 * Creates a variable with a declared type, to which the value is converted if both are numeric. If the class is generic,
+	 * its type arguments are unknown: use {@link #createVariable(String, JavaType, Object, boolean)} to declare them.
 	 *
 	 * @throws IllegalArgumentException if a variable with that name already exists or if the value is not
 	 * assignable to the type

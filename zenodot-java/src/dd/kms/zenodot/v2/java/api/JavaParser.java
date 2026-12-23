@@ -21,7 +21,10 @@ import java.util.Optional;
  * Methods without the parameter {@code thisValue} use {@code null}. The methods {@code ...ForType} analyse the text
  * without knowing the object, only its type. Therefore, they use declared types where the object would be needed. If the
  * type is generic, pass a {@link JavaType} such as {@code JavaTypes.parameterized(List.class, Channel.class)}. With a
- * {@code Class}, the type arguments are unknown.
+ * {@code Class}, the type arguments are unknown.<br>
+ * <br>
+ * A parser has no state besides its {@link Variables}, so several threads can use it at the same time as long as the texts do
+ * not assign these variables. Extensions and access listeners are called by the threads that use the parser.
  */
 public abstract class JavaParser
 {
@@ -44,6 +47,10 @@ public abstract class JavaParser
 
 	/*
 	 * Evaluation
+	 */
+	/**
+	 * Returns the value of the text, or {@code null} if it has none: a call of a void method, or code that ends without
+	 * {@code return}
 	 */
 	@Nullable
 	public Object evaluate(String text) throws ParseException {
@@ -124,6 +131,8 @@ public abstract class JavaParser
 	 * not throw an exception, so that an editor can use the report while the user is typing. A host that checks a
 	 * text before evaluating it must also check {@link ConstructReport#isComplete()}, or compile the text, which
 	 * throws the errors, and use {@link CompiledExpression#getConstructs()}.
+	 *
+	 * @throws dd.kms.zenodot.v2.core.eval.ExecutionAbortedError if a limit has been reached or the thread has been interrupted
 	 */
 	public ConstructReport getConstructs(String text) {
 		return getConstructs(text, null);

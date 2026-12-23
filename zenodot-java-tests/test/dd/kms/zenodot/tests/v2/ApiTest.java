@@ -1,0 +1,199 @@
+package dd.kms.zenodot.tests.v2;
+
+import dd.kms.zenodot.v2.core.eval.ExecutionAbortedError;
+import dd.kms.zenodot.v2.java.api.CodeParser;
+import dd.kms.zenodot.v2.java.api.CompiledExpression;
+import dd.kms.zenodot.v2.java.api.EvaluationException;
+import dd.kms.zenodot.v2.java.api.ExpressionParser;
+import dd.kms.zenodot.v2.java.api.LambdaExecutionException;
+import dd.kms.zenodot.v2.java.api.ParseException;
+import dd.kms.zenodot.v2.java.api.Parsers;
+import dd.kms.zenodot.v2.java.api.Variables;
+import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
+import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
+import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * The API as a host uses it: compiled texts with variables per evaluation, error positions, texts without result, lambdas
+ * that outlive their run, and invalid settings
+ */
+public class ApiTest
+{
+	/*
+	 * Variables per evaluation
+	 */
+	@Test
+	public void testVariablesPerEvaluation() throws ParseException {
+		Variables variables = createVariables(1);
+		CompiledExpression compiled = Parsers.createParserBuilder(ParserSettingsBuilder.create().build()).variables(variables).createExpressionParser().compile("x += 10");
+		Variables otherVariables = createVariables(2);
+		assertEquals(12, compiled.evaluate(null, otherVariables));
+		assertEquals(12, otherVariables.getValue("x"));
+		assertEquals(1, variables.getValue("x"));
+		assertEquals(11, compiled.evaluate());
+	}
+
+	@Test
+	public void testVariablesInParallel() throws ParseException {
+		CompiledExpression compiled = Parsers.createParserBuilder(ParserSettingsBuilder.create().build()).variables(createVariables(0)).createCodeParser()
+			.compile("int start = x; for (int i = 0; i < 100; i++) { x++; } return x - start;");
+		List<Object> results = IntStream.range(0, 200).parallel().mapToObj(i -> {
+			try {
+				return compiled.evaluate(null, createVariables(i));
+			} catch (ParseException e) {
+				return e;
+			}
+		}).distinct().collect(Collectors.toList());
+		assertEquals(100, results.get(0));
+		assertEquals(1, results.size());
+	}
+
+	@Test
+	public void testOtherDeclarations() throws ParseException {
+		CompiledExpression compiled = Parsers.createParserBuilder(ParserSettingsBuilder.create().build()).variables(createVariables(1)).createExpressionParser().compile("x");
+		assertThrows(IllegalArgumentException.class, () -> compiled.evaluate(null, Variables.create()));
+		assertThrows(IllegalArgumentException.class, () -> compiled.evaluate(null, Variables.create().createVariable("x", "a", false)));
+		assertThrows(IllegalArgumentException.class, () -> compiled.evaluate(null, Variables.create().createVariable("x", int.class, 1, true)));
+		assertThrows(IllegalArgumentException.class, () -> compiled.evaluate(null, createVariables(1).createVariable("y", 1, false)));
+	}
+
+	private static Variables createVariables(int x) {
+		return Variables.create().createVariable("x", int.class, x, false);
+	}
+
+	/*
+	 * Error positions
+	 */
+	@Test
+	public void testLineAndColumn() {
+		CodeParser parser = Parsers.createCodeParser(ParserSettingsBuilder.create().build());
+		ParseException e = assertThrows(ParseException.class, () -> parser.evaluate("int i = 1;\n\treturn unknown;"));
+		assertEquals(2, e.getTextPosition().getLine());
+		assertEquals(9, e.getTextPosition().getColumn());
+		assertTrue(e.getMessage().startsWith("Parse exception at position 19 (line 2, column 9): "), e.getMessage());
+	}
+
+	/*
+	 * Texts without result
+	 */
+	@ParameterizedTest
+	@EnumSource(EvaluationMode.class)
+	public void testVoidExpression(EvaluationMode evaluationMode) throws ParseException {
+		ExpressionParser parser = Parsers.createExpressionParser(ParserSettingsBuilder.create().evaluationMode(evaluationMode).build());
+		Device device = new Device();
+		assertNull(parser.evaluate("setValue(3)", device));
+		assertEquals(3, device.value);
+		CompiledExpression compiled = parser.compile("setValue(4)", device);
+		assertNull(compiled.evaluate(device));
+		assertEquals(4, device.value);
+		if (evaluationMode != EvaluationMode.DYNAMIC_TYPING) {
+			assertEquals(void.class, compiled.getResultType());
+		}
+		// a part of an expression still needs a value
+		assertThrows(ParseException.class, () -> parser.evaluate("1 + setValue(5)", device));
+		assertThrows(ParseException.class, () -> parser.evaluate("String.valueOf(setValue(5))", device));
+		if (evaluationMode != EvaluationMode.DYNAMIC_TYPING) {
+			// without an analysis, the call is only known to have no value after it has been executed
+			assertEquals(4, device.value);
+		}
+	}
+
+	/*
+	 * Lambdas after their run
+	 */
+	@ParameterizedTest
+	@ValueSource(strings = { "() -> getValue()", "this::getValue" })
+	public void testDeniedAccessAfterRun(String lambda) throws ParseException {
+		boolean[] deny = { false };
+		SecurityException denial = new SecurityException("denied");
+		ParserSettings settings = ParserSettingsBuilder.create().importPackages("java.util.function").accessListener(access -> {
+			if (deny[0] && access.getConstruct().toString().contains("getValue")) {
+				throw denial;
+			}
+		}).build();
+		Supplier<?> supplier = (Supplier<?>) Parsers.createCodeParser(settings).evaluate("Supplier<Integer> s = " + lambda + "; return s;", new Device());
+		assertEquals(0, supplier.get());
+		deny[0] = true;
+		LambdaExecutionException e = assertThrows(LambdaExecutionException.class, supplier::get);
+		assertInstanceOf(EvaluationException.class, e.getParseException());
+		assertSame(denial, e.getParseException().getCause());
+	}
+
+	/**
+	 * An exception of the called code reaches the caller unchanged
+	 */
+	@ParameterizedTest
+	@ValueSource(strings = { "() -> fail()", "this::fail" })
+	public void testExceptionAfterRun(String lambda) throws ParseException {
+		ParserSettings settings = ParserSettingsBuilder.create().importPackages("java.util.function").build();
+		Supplier<?> supplier = (Supplier<?>) Parsers.createCodeParser(settings).evaluate("Supplier<Integer> s = " + lambda + "; return s;", new Device());
+		assertEquals("failed", assertThrows(IllegalStateException.class, supplier::get).getMessage());
+	}
+
+	/**
+	 * All lambdas that a method reference calls share its limits, so 1000 calls with at least one step each exceed it
+	 */
+	@Test
+	public void testMethodReferenceAfterRunIsLimited() throws ParseException {
+		ParserSettings settings = ParserSettingsBuilder.create().stepLimit(500).build();
+		Runnable runnable = (Runnable) Parsers.createCodeParser(settings).evaluate("setTask(() -> getValue()); Runnable r = this::runOften; return r;", new Device());
+		assertThrows(ExecutionAbortedError.class, runnable::run);
+	}
+
+	/*
+	 * Settings
+	 */
+	@Test
+	public void testInvalidSettings() {
+		ParserSettingsBuilder builder = ParserSettingsBuilder.create();
+		assertThrows(IllegalArgumentException.class, () -> builder.timeout(Duration.ofSeconds(-1)));
+		assertThrows(IllegalArgumentException.class, () -> builder.stepLimit(-1));
+		assertThrows(IllegalArgumentException.class, () -> builder.importPackages("java.util.*"));
+		assertThrows(IllegalArgumentException.class, () -> builder.importPackages(""));
+		assertThrows(IllegalArgumentException.class, () -> builder.importClasses(int.class));
+		assertThrows(IllegalArgumentException.class, () -> builder.tag("java.util.List", "tag"));
+		assertThrows(IllegalArgumentException.class, () -> builder.tag(List.class));
+		assertThrows(NullPointerException.class, () -> builder.evaluationMode(null));
+		assertThrows(NullPointerException.class, () -> builder.accessListener(null));
+	}
+
+	public static class Device
+	{
+		private int			value;
+		private Runnable	task;
+
+		public int getValue() {
+			return value;
+		}
+
+		public void setValue(int value) {
+			this.value = value;
+		}
+
+		public int fail() {
+			throw new IllegalStateException("failed");
+		}
+
+		public void setTask(Runnable task) {
+			this.task = task;
+		}
+
+		public void runOften() {
+			for (int i = 0; i < 1000; i++) {
+				task.run();
+			}
+		}
+	}
+}

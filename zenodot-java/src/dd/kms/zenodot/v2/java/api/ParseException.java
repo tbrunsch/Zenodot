@@ -2,6 +2,7 @@ package dd.kms.zenodot.v2.java.api;
 
 import com.google.common.collect.ImmutableList;
 import dd.kms.zenodot.v2.core.parser.Diagnostic;
+import dd.kms.zenodot.v2.core.parser.TextPosition;
 
 import java.util.List;
 
@@ -27,10 +28,18 @@ public abstract class ParseException extends Exception
 	 * 					error described by the other parameters
 	 */
 	protected ParseException(String text, int position, String message, Throwable cause, List<Diagnostic> errors) {
-		super("Parse exception at position " + position + ": " + message, cause);
+		super("Parse exception at position " + position + describeLine(text, position) + ": " + message, cause);
 		this.text = text;
 		this.position = position;
 		this.errors = ImmutableList.copyOf(errors);
+	}
+
+	/**
+	 * In a text with several lines, nobody wants to count characters
+	 */
+	private static String describeLine(String text, int position) {
+		boolean isValid = position >= 0 && position <= text.length();
+		return isValid && text.trim().contains("\n") ? " (" + TextPosition.of(text, position) + ")" : "";
 	}
 
 	public String getText() {
@@ -39,6 +48,14 @@ public abstract class ParseException extends Exception
 
 	public int getPosition() {
 		return position;
+	}
+
+	/**
+	 * Returns the line and the column of {@link #getPosition()}. For the other errors use
+	 * {@code TextPosition.of(getText(), error.getStart())}.
+	 */
+	public TextPosition getTextPosition() {
+		return TextPosition.of(text, position);
 	}
 
 	/**

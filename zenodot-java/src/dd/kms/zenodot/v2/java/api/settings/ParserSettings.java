@@ -10,7 +10,7 @@ import dd.kms.zenodot.v2.java.impl.interpreter.ResolverConfiguration;
 import java.util.List;
 
 /**
- * Immutable settings of a parser. Create them with {@link ParserSettingsBuilder}.
+ * Immutable settings of a parser, which several parsers and threads can share. Create them with {@link ParserSettingsBuilder}.
  */
 public final class ParserSettings
 {

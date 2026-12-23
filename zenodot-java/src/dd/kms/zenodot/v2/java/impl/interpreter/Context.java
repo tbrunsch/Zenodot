@@ -173,7 +173,7 @@ final class Context implements EvaluationContext
 		return checkIsObject(node, evaluate(node, expectation));
 	}
 
-	private Value checkIsObject(Node node, Value value) {
+	Value checkIsObject(Node node, Value value) {
 		switch (value.getKind()) {
 			case OBJECT:	return value;
 			case TYPE:		throw error(node, "Expected an expression, but found type '" + value.getDeclaredType() + "'");
