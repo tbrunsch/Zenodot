@@ -3,16 +3,10 @@ package dd.kms.zenodot.v2.java.impl.interpreter;
 import com.google.common.primitives.Primitives;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.nodes.Node;
-import dd.kms.zenodot.v2.core.operators.BinaryOperationNode;
 import dd.kms.zenodot.v2.core.operators.NumericOperations;
-import dd.kms.zenodot.v2.core.operators.UnaryOperationNode;
-import dd.kms.zenodot.v2.core.parselets.LiteralNode;
-import dd.kms.zenodot.v2.core.parselets.ParenthesizedNode;
 import dd.kms.zenodot.v2.java.api.eval.NodeException;
 import dd.kms.zenodot.v2.java.api.eval.Value;
-import dd.kms.zenodot.v2.java.common.ReflectionUtils;
-import dd.kms.zenodot.v2.java.impl.matching.MatchRatings;
-import dd.kms.zenodot.v2.java.syntax.nodes.CastNode;
+import dd.kms.zenodot.v2.java.impl.common.Conversions;
 import dd.kms.zenodot.v2.java.types.JavaType;
 import dd.kms.zenodot.v2.java.types.JavaTypes;
 
@@ -46,6 +40,10 @@ final class Operators
 		Object result;
 		try {
 			result = computeBinary(operator, leftType, rightType, leftObject, rightObject);
+			if (result instanceof String && Constants.isConstant(node)) {
+				// equal constants are the same object (JLS 3.10.5)
+				result = ((String) result).intern();
+			}
 		} catch (RuntimeException e) {
 			return handleException(ctx, node, JavaTypes.of(resultType), e);
 		}
@@ -277,102 +275,46 @@ final class Operators
 		JavaType sourceType = ctx.getEffectiveType(value);
 		Class<?> sourceClass = sourceType.toClass();
 		Object object = value.getObject();
-		boolean convertible = targetClass == null || isAssignable(sourceClass, targetClass)
-			|| isConstantExpression(node) && isNarrowableConstant(object, sourceClass, targetClass);
-		if (!convertible) {
+		if (targetClass == null) {
+			// a user variable that has been created with the value null and without a type accepts everything
+			return Value.of(object, targetType);
+		}
+		if (!Conversions.isAssignable(sourceClass, targetClass)) {
+			Object constant = Constants.getValue(ctx, node);
+			if (Constants.isNarrowable(constant, sourceClass, targetClass)) {
+				return Value.of(NumericOperations.convert(constant, targetClass), targetType);
+			}
 			Class<?> declaredClass = value.getDeclaredClass();
-			if (sourceClass != declaredClass && isAssignable(declaredClass, targetClass)) {
+			if (sourceClass != declaredClass && Conversions.isAssignable(declaredClass, targetClass)) {
 				return JavaHandlers.failedCast(ctx, node, sourceType, targetType);
 			}
 			throw ctx.typeError(node, "Cannot assign a value of type '" + sourceType.getName() + "' to type '" + targetType.getName() + "'", value);
 		}
-		if (object == Value.INDETERMINATE || targetClass == null) {
+		if (object == Value.INDETERMINATE) {
 			return Value.indeterminate(targetType);
 		}
 		try {
-			Object convertedObject = ReflectionUtils.convertTo(object, targetClass, true);
-			return Value.of(convertedObject, targetType);
+			return Value.of(Conversions.convert(object, targetClass), targetType);
 		} catch (RuntimeException e) {
 			return handleException(ctx, node, targetType, e);
 		}
 	}
 
 	/**
-	 * Returns whether a value of type {@code sourceClass} can be assigned to a variable of type
-	 * {@code targetClass}. Since type arguments are not always known, a value of a reference type may also be
-	 * assigned if a cast would be valid, e.g. the result of {@code list.get(0)} to a {@code String} if the list
-	 * has been passed as {@code this}. The type is then checked at runtime.
-	 */
-	static boolean isAssignable(@Nullable Class<?> sourceClass, Class<?> targetClass) {
-		if (MatchRatings.isConvertibleTo(sourceClass, targetClass)) {
-			return true;
-		}
-		return sourceClass != null && !sourceClass.isPrimitive() && JavaHandlers.isCastable(sourceClass, targetClass);
-	}
-
-	/**
-	 * Whether {@code node} is a constant expression in the sense of JLS 15.29, as far as it matters for the
-	 * narrowing of int constants: literals and operators and casts applied to them. Constant variables are
-	 * not considered.
-	 */
-	private static boolean isConstantExpression(Node node) {
-		if (node instanceof LiteralNode) {
-			return ((LiteralNode) node).getValue() != null;
-		}
-		if (node instanceof ParenthesizedNode) {
-			return isConstantExpression(((ParenthesizedNode) node).getExpression());
-		}
-		if (node instanceof UnaryOperationNode) {
-			UnaryOperationNode unaryNode = (UnaryOperationNode) node;
-			return !unaryNode.getOperator().equals("++") && !unaryNode.getOperator().equals("--") && isConstantExpression(unaryNode.getOperand());
-		}
-		if (node instanceof BinaryOperationNode) {
-			BinaryOperationNode binaryNode = (BinaryOperationNode) node;
-			return !binaryNode.getOperator().endsWith("=") || isComparison(binaryNode.getOperator())
-				? isConstantExpression(binaryNode.getLeft()) && isConstantExpression(binaryNode.getRight())
-				: false;
-		}
-		if (node instanceof CastNode) {
-			return isConstantExpression(((CastNode) node).getOperand());
-		}
-		return false;
-	}
-
-	private static boolean isComparison(String operator) {
-		return operator.equals("==") || operator.equals("!=") || operator.equals("<=") || operator.equals(">=");
-	}
-
-	private static boolean isNarrowableConstant(@Nullable Object object, @Nullable Class<?> sourceClass, Class<?> targetClass) {
-		if (!(object instanceof Number || object instanceof Character) || NumericOperations.unbox(sourceClass) != int.class && NumericOperations.unbox(sourceClass) != char.class && NumericOperations.unbox(sourceClass) != short.class && NumericOperations.unbox(sourceClass) != byte.class) {
-			return false;
-		}
-		Class<?> unboxedTarget = NumericOperations.unbox(targetClass);
-		if (unboxedTarget != byte.class && unboxedTarget != short.class && unboxedTarget != char.class) {
-			return false;
-		}
-		if (!targetClass.isPrimitive() && unboxedTarget == null) {
-			return false;
-		}
-		int intValue = object instanceof Character ? (Character) object : ((Number) object).intValue();
-		if (unboxedTarget == byte.class)	return Byte.MIN_VALUE <= intValue && intValue <= Byte.MAX_VALUE;
-		if (unboxedTarget == short.class)	return Short.MIN_VALUE <= intValue && intValue <= Short.MAX_VALUE;
-		return Character.MIN_VALUE <= intValue && intValue <= Character.MAX_VALUE;
-	}
-
-	/**
 	 * Checks a compound assignment {@code E1 op= E2}, which means {@code E1 = (T) ((E1) op (E2))} (JLS 15.26.2):
-	 * except for {@code +=} on strings, the variable must have a numeric or boolean type, and the result must
-	 * be castable to it. E.g., {@code Character c; c += 1} is invalid because {@code (Character) int} is.
+	 * except for {@code +=} with a string as result, the variable must have a numeric or boolean type, and the result
+	 * must be castable to it. E.g., {@code Character c; c += 1} is invalid because {@code (Character) int} is.
 	 */
 	static void checkCompoundAssignment(Context ctx, Node node, String operator, Value variable, Value result) {
 		Class<?> variableClass = variable.getDeclaredClass();
-		if (operator.equals("+=") && variableClass == String.class) {
+		Class<?> resultClass = result.getDeclaredClass();
+		if (resultClass == String.class && variableClass != null && variableClass.isAssignableFrom(String.class)) {
+			// e.g. Object o; o += "b"
 			return;
 		}
 		Class<?> unboxedVariableClass = NumericOperations.unbox(variableClass);
 		boolean validVariableType = unboxedVariableClass != null && (NumericOperations.isNumericType(unboxedVariableClass) || unboxedVariableClass == boolean.class);
-		Class<?> resultClass = result.getDeclaredClass();
-		if (!validVariableType || resultClass == null || !JavaHandlers.isCastable(resultClass, variableClass) || !resultClass.isPrimitive() && !variableClass.isAssignableFrom(resultClass) && !variableClass.isPrimitive()) {
+		if (!validVariableType || resultClass == null || !Conversions.isCastable(resultClass, variableClass) || !resultClass.isPrimitive() && !variableClass.isAssignableFrom(resultClass) && !variableClass.isPrimitive()) {
 			throw ctx.typeError(node, "Operator '" + operator + "' cannot be applied to '" + typeName(variableClass) + "' and '" + typeName(resultClass) + "'", variable, result);
 		}
 		if (!variableClass.isPrimitive() && resultClass.isPrimitive() && Primitives.wrap(resultClass) != variableClass) {
@@ -386,9 +328,6 @@ final class Operators
 	 */
 	static Value castBack(Context ctx, Node node, Value value, JavaType targetType) {
 		Class<?> targetClass = targetType.toClass();
-		if (targetClass == String.class) {
-			return value.withDeclaredType(targetType);
-		}
 		Object object = value.getObject();
 		if (object == Value.INDETERMINATE) {
 			return Value.indeterminate(targetType);

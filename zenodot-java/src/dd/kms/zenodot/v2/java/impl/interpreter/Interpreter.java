@@ -361,9 +361,11 @@ public final class Interpreter
 		Node root = parseResult.getRoot();
 		try {
 			Value result = source.code ? ctx.evaluate(root, expectation) : ctx.evaluateObject(root, expectation);
+			assert !result.isIndeterminate() : "Unknown result of an execution";
 			return result.getKind() == Value.Kind.OBJECT ? result.getObject() : null;
 		} catch (Signals.ReturnSignal returnSignal) {
 			Value result = returnSignal.value;
+			assert !result.isIndeterminate() : "Unknown result of an execution";
 			return result.getKind() == Value.Kind.OBJECT ? result.getObject() : null;
 		} catch (Signals.ScriptException e) {
 			abortIfInterrupted(run, e);
@@ -399,7 +401,7 @@ public final class Interpreter
 	private Context createRootContext(RunState run, Policy policy, Value thisValue) {
 		Scope<LocalVariable> scope = new Scope<>();
 		for (String name : variables.getNames()) {
-			scope.declare(name, new LocalVariable(name, variables.getJavaType(name), variables.getValue(name), variables.isFinal(name), value -> variables.setValue(name, value), -1));
+			scope.declare(name, LocalVariable.userVariable(name, variables, policy.executeSideEffects));
 		}
 		// the code gets its own scope so that its variables may shadow the user variables, but not each other
 		return new Context(run, run.budget, policy, scope.createChild(), thisValue, Expectation.NONE, JumpTargets.SCRIPT);

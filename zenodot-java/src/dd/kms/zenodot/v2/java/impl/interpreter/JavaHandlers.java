@@ -15,6 +15,7 @@ import dd.kms.zenodot.v2.core.parselets.NameNode;
 import dd.kms.zenodot.v2.core.parselets.ParenthesizedNode;
 import dd.kms.zenodot.v2.java.api.eval.*;
 import dd.kms.zenodot.v2.java.common.ReflectionUtils;
+import dd.kms.zenodot.v2.java.impl.common.Conversions;
 import dd.kms.zenodot.v2.java.syntax.JavaGrammar;
 import dd.kms.zenodot.v2.java.syntax.nodes.*;
 import dd.kms.zenodot.v2.java.types.GenericTypes;
@@ -29,6 +30,7 @@ import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.function.BiFunction;
+import java.util.stream.Collectors;
 
 /**
  * The node handlers of the Java language
@@ -292,14 +294,15 @@ final class JavaHandlers
 		boolean executeSideEffects = ctx.isExecuteSideEffects();
 		Value.Setter setter = value -> {
 			if (executeSideEffects && value != Value.INDETERMINATE && arrayObject != Value.INDETERMINATE && indexObject != Value.INDETERMINATE) {
-				Array.set(arrayObject, ((Number) ReflectionUtils.convertTo(indexObject, int.class, false)).intValue(), ReflectionUtils.convertTo(value, componentType, false));
+				setArrayElement(arrayObject, toInt(indexObject), Conversions.convert(value, componentType));
 			}
 		};
-		if (arrayObject == Value.INDETERMINATE || indexObject == Value.INDETERMINATE || !ctx.isEvaluateValues()) {
+		if (arrayObject == Value.INDETERMINATE || indexObject == Value.INDETERMINATE || !ctx.isEvaluateValues() || ctx.isWriteOnly()) {
 			return Value.of(Value.INDETERMINATE, componentJavaType, setter);
 		}
 		try {
-			int i = ((Number) ReflectionUtils.convertTo(indexObject, int.class, false)).intValue();
+			int i = toInt(indexObject);
+			checkIndex(arrayObject, i);
 			return Value.of(Array.get(arrayObject, i), componentJavaType, setter);
 		} catch (RuntimeException e) {
 			if (ctx.isExecution()) {
@@ -312,6 +315,32 @@ final class JavaHandlers
 			// the values are known (no side effects so far), so the access will fail, e.g. due to an invalid index
 			throw ctx.error(node, e.getClass().getSimpleName() + ": " + e.getMessage(), e);
 		}
+	}
+
+	/**
+	 * The exceptions of {@link Array} have no message or another class than those of an array access in Java
+	 */
+	private static void setArrayElement(Object array, int index, @Nullable Object value) {
+		checkIndex(array, index);
+		Class<?> componentType = array.getClass().getComponentType();
+		if (value != null && !componentType.isPrimitive() && !componentType.isInstance(value)) {
+			throw new ArrayStoreException(value.getClass().getName());
+		}
+		Array.set(array, index, value);
+	}
+
+	private static void checkIndex(@Nullable Object array, int index) {
+		if (array == null) {
+			throw new NullPointerException("Cannot access an element of null");
+		}
+		int length = Array.getLength(array);
+		if (index < 0 || index >= length) {
+			throw new ArrayIndexOutOfBoundsException("Index " + index + " out of bounds for length " + length);
+		}
+	}
+
+	private static int toInt(@Nullable Object value) {
+		return (Integer) Conversions.convert(value, int.class);
 	}
 
 	private static Value evaluateIntExpression(Context ctx, Node node) {
@@ -334,21 +363,16 @@ final class JavaHandlers
 		if (node.getInitializer() != null) {
 			return ctx.evaluateObject(node.getInitializer(), Expectation.of(arrayType));
 		}
-		int[] dimensions = new int[dimensionExpressions.size()];
-		boolean known = ctx.isEvaluateValues();
-		for (int i = 0; i < dimensions.length; i++) {
-			Value dimension = evaluateIntExpression(ctx, dimensionExpressions.get(i));
-			if (dimension.isIndeterminate()) {
-				known = false;
-			} else {
-				dimensions[i] = ((Number) ReflectionUtils.convertTo(dimension.getObject(), int.class, false)).intValue();
-			}
+		List<Object> dimensionObjects = new ArrayList<>();
+		for (Node dimensionExpression : dimensionExpressions) {
+			dimensionObjects.add(evaluateIntExpression(ctx, dimensionExpression).getObject());
 		}
-		if (!known || !ctx.isExecuteSideEffects()) {
+		if (dimensionObjects.contains(Value.INDETERMINATE) || !ctx.isExecuteSideEffects()) {
 			// an analysis must not allocate memory of a size the script chooses
 			return Value.indeterminate(arrayType);
 		}
 		try {
+			int[] dimensions = dimensionObjects.stream().mapToInt(JavaHandlers::toInt).toArray();
 			Class<?> componentClass = Types.getArrayType(elementType, node.getDimensions() - dimensions.length).toClass();
 			return Value.of(Array.newInstance(componentClass, dimensions), arrayType);
 		} catch (RuntimeException | OutOfMemoryError e) {
@@ -400,8 +424,8 @@ final class JavaHandlers
 		Value operand = ctx.evaluateObject(node.getOperand(), Expectation.castTo(targetType));
 		JavaType sourceType = ctx.getEffectiveType(operand);
 		Class<?> sourceClass = sourceType.toClass();
-		if (!isCastable(sourceClass, targetClass) && !isUnboxingAndPrimitiveCast(sourceClass, targetClass)) {
-			if (isCastable(operand.getDeclaredClass(), targetClass)) {
+		if (!Conversions.isCastable(sourceClass, targetClass) && !isUnboxingAndPrimitiveCast(sourceClass, targetClass)) {
+			if (Conversions.isCastable(operand.getDeclaredClass(), targetClass)) {
 				// valid Java, but the cast fails for this object
 				return failedCast(ctx, node, sourceType, targetType);
 			}
@@ -411,10 +435,13 @@ final class JavaHandlers
 			return Value.indeterminate(targetType);
 		}
 		try {
-			Object object = operand.getObject();
-			Object converted = targetClass.isPrimitive() && object != null
-				? NumericOperations.isNumericType(targetClass) ? NumericOperations.convert(object, targetClass) : ReflectionUtils.convertTo(object, targetClass, true)
-				: ReflectionUtils.convertTo(object, targetClass, true);
+			// (int) o for an Object is a cast to Integer and unboxing, so a Long is no int
+			Object converted = NumericOperations.unbox(sourceClass) != null
+				? Conversions.cast(operand.getObject(), targetClass)
+				: Conversions.convert(operand.getObject(), Primitives.wrap(targetClass));
+			if (converted == null && targetClass.isPrimitive()) {
+				throw new NullPointerException("Unboxing of null");
+			}
 			return Value.of(converted, targetType);
 		} catch (RuntimeException e) {
 			if (ctx.isExecution()) {
@@ -446,51 +473,6 @@ final class JavaHandlers
 		}
 		Class<?> unboxedSource = Primitives.unwrap(source);
 		return unboxedSource.isPrimitive() && NumericOperations.isNumericType(unboxedSource) && NumericOperations.isNumericType(target);
-	}
-
-	static boolean isCastable(@Nullable Class<?> source, Class<?> target) {
-		if (source == null) {
-			return !target.isPrimitive();
-		}
-		if (source == void.class || target == void.class) {
-			return false;
-		}
-		if (target.isPrimitive()) {
-			Class<?> unboxedSource = Primitives.unwrap(source);
-			if (!unboxedSource.isPrimitive()) {
-				// e.g. (int) object
-				return source.isAssignableFrom(Primitives.wrap(target));
-			}
-			return unboxedSource == target
-				|| NumericOperations.isNumericType(unboxedSource) && NumericOperations.isNumericType(target) && (source.isPrimitive() || ReflectionUtils.isPrimitiveConvertibleTo(unboxedSource, target, false, false));
-		}
-		if (source.isPrimitive()) {
-			return target.isAssignableFrom(Primitives.wrap(source));
-		}
-		return isReferenceCastable(source, target);
-	}
-
-	private static boolean isReferenceCastable(Class<?> source, Class<?> target) {
-		if (source.isAssignableFrom(target) || target.isAssignableFrom(source)) {
-			return true;
-		}
-		if (source.isArray() && target.isArray()) {
-			Class<?> sourceComponent = source.getComponentType();
-			Class<?> targetComponent = target.getComponentType();
-			return !sourceComponent.isPrimitive() && !targetComponent.isPrimitive() && isReferenceCastable(sourceComponent, targetComponent);
-		}
-		if (source.isArray() || target.isArray()) {
-			return false;
-		}
-		boolean sourceIsFinal = java.lang.reflect.Modifier.isFinal(source.getModifiers());
-		boolean targetIsFinal = java.lang.reflect.Modifier.isFinal(target.getModifiers());
-		if (source.isInterface()) {
-			return !targetIsFinal || source.isAssignableFrom(target);
-		}
-		if (target.isInterface()) {
-			return !sourceIsFinal || target.isAssignableFrom(source);
-		}
-		return false;
 	}
 
 	private static Value instanceOf(InstanceOfNode node, Context ctx) {
@@ -557,28 +539,43 @@ final class JavaHandlers
 			elseValue = ctx.evaluateObject(node.getElseExpression(), expectation);
 		} else if (knownCondition) {
 			thenValue = ctx.evaluateObject(node.getThenExpression(), expectation);
-			elseValue = ctx.typesOnly().evaluateObject(node.getElseExpression(), expectation);
+			elseValue = ctx.skipped().evaluateObject(node.getElseExpression(), expectation);
 		} else {
-			thenValue = ctx.typesOnly().evaluateObject(node.getThenExpression(), expectation);
+			thenValue = ctx.skipped().evaluateObject(node.getThenExpression(), expectation);
 			elseValue = ctx.evaluateObject(node.getElseExpression(), expectation);
 		}
-		JavaType resultType = getConditionalType(ctx.getEffectiveType(thenValue), ctx.getEffectiveType(elseValue));
+		JavaType resultType = getResultType(ctx, Arrays.asList(node.getThenExpression(), node.getElseExpression()), Arrays.asList(thenValue, elseValue));
 		if (TypeInference.isOpen(thenValue.getDeclaredType()) || TypeInference.isOpen(elseValue.getDeclaredType())) {
 			resultType = TypeInference.join(Arrays.asList(thenValue.getDeclaredType(), elseValue.getDeclaredType()));
 		}
-		Class<?> resultClass = resultType.toClass();
 		if (knownCondition == null) {
 			return Value.indeterminate(resultType);
 		}
-		Value chosen = knownCondition ? thenValue : elseValue;
-		Object object = chosen.getObject();
+		return convertResult(ctx, node, knownCondition ? thenValue : elseValue, resultType);
+	}
+
+	/**
+	 * Converts the result of a conditional or a switch expression to its type. If that is primitive, a result of
+	 * {@code null} is an error, e.g. in {@code Integer i = b ? map.get("a") : 0;}, whose type is {@code int}.
+	 */
+	static Value convertResult(Context ctx, Node node, Value result, JavaType type) {
+		Object object = result.getObject();
 		if (object == Value.INDETERMINATE) {
-			return Value.indeterminate(resultType);
+			return Value.indeterminate(type);
 		}
-		if (resultClass != null && resultClass.isPrimitive() && NumericOperations.isNumericType(resultClass) && object != null) {
-			object = NumericOperations.convert(object, resultClass);
+		Class<?> clazz = type.toClass();
+		if (clazz == null || !Primitives.unwrap(clazz).isPrimitive()) {
+			return Value.of(object, type);
 		}
-		return Value.of(object, resultType);
+		try {
+			// a primitive result is a constant if its type is wider, e.g. in 'Byte b = switch (i) { default -> 1; };'
+			return Value.of(result.getDeclaredType().isPrimitive() ? Conversions.cast(object, Primitives.unwrap(clazz)) : Conversions.convert(object, clazz), type);
+		} catch (RuntimeException e) {
+			if (ctx.isExecution()) {
+				throw new Signals.ScriptException(node, e);
+			}
+			return Value.indeterminate(type);
+		}
 	}
 
 	/**
@@ -616,10 +613,45 @@ final class JavaHandlers
 	}
 
 	/**
-	 * Returns the type of a conditional with operands of the given types. If the types have different type arguments, then
+	 * Returns the type of a conditional or a switch expression that is determined by its possible results (JLS 15.25,
+	 * 15.28.1)
+	 */
+	static JavaType getResultType(Context ctx, List<Node> nodes, List<Value> results) {
+		List<JavaType> types = results.stream().map(ctx::getEffectiveType).collect(Collectors.toList());
+		if (types.stream().distinct().count() > 1 && types.stream().allMatch(type -> NumericOperations.isNumericType(type.toClass()))) {
+			return JavaTypes.of(getNumericResultType(ctx, nodes, types));
+		}
+		return types.stream().reduce(JavaHandlers::getCommonType).orElse(JavaTypes.NULL_TYPE);
+	}
+
+	/**
+	 * Numeric results have the smallest type among {@code byte}, {@code short} and {@code char} that all of them have or can
+	 * be converted to, where {@code int} constants count as well if they fit. Otherwise, numeric promotion applies:
+	 * {@code b ? 'x' : 0} is a {@code char}, but {@code b ? 'x' : i} an {@code int}.
+	 */
+	private static Class<?> getNumericResultType(Context ctx, List<Node> nodes, List<JavaType> types) {
+		List<Class<?>> classes = types.stream().map(type -> Primitives.unwrap(type.toClass())).collect(Collectors.toList());
+		for (Class<?> candidate : Arrays.asList(byte.class, short.class, char.class)) {
+			if (!classes.contains(candidate)) {
+				continue;
+			}
+			boolean accepted = true;
+			for (int i = 0; i < nodes.size() && accepted; i++) {
+				accepted = Conversions.isIdentityOrWidening(classes.get(i), candidate)
+					|| types.get(i).toClass() == int.class && Constants.isNarrowable(Constants.getValue(ctx, nodes.get(i)), int.class, candidate);
+			}
+			if (accepted) {
+				return candidate;
+			}
+		}
+		return classes.stream().reduce((type1, type2) -> type1 == type2 ? type1 : NumericOperations.binaryPromotion(type1, type2)).get();
+	}
+
+	/**
+	 * Returns the common type of two results that are not both numeric. If the types have different type arguments, then
 	 * those of the result are unknown.
 	 */
-	static JavaType getConditionalType(JavaType thenType, JavaType elseType) {
+	private static JavaType getCommonType(JavaType thenType, JavaType elseType) {
 		if (thenType.equals(elseType)) {
 			return thenType;
 		}
@@ -629,7 +661,7 @@ final class JavaHandlers
 		if (elseType.isNullType() && !thenType.isPrimitive()) {
 			return thenType;
 		}
-		Class<?> resultClass = getConditionalClass(thenType.toClass(), elseType.toClass());
+		Class<?> resultClass = getCommonClass(thenType.toClass(), elseType.toClass());
 		if (resultClass == null || resultClass.getTypeParameters().length == 0) {
 			return JavaTypes.of(resultClass);
 		}
@@ -638,7 +670,7 @@ final class JavaHandlers
 	}
 
 	@Nullable
-	private static Class<?> getConditionalClass(@Nullable Class<?> thenType, @Nullable Class<?> elseType) {
+	private static Class<?> getCommonClass(@Nullable Class<?> thenType, @Nullable Class<?> elseType) {
 		if (thenType == elseType) {
 			return thenType;
 		}
@@ -650,9 +682,6 @@ final class JavaHandlers
 		}
 		Class<?> unboxedThen = Primitives.unwrap(thenType);
 		Class<?> unboxedElse = Primitives.unwrap(elseType);
-		if (NumericOperations.isNumericType(unboxedThen) && NumericOperations.isNumericType(unboxedElse)) {
-			return NumericOperations.binaryPromotion(unboxedThen, unboxedElse);
-		}
 		if (unboxedThen == boolean.class && unboxedElse == boolean.class) {
 			return boolean.class;
 		}
@@ -704,12 +733,15 @@ final class JavaHandlers
 		Value left = ctx.evaluateObject(node.getLeft(), Expectation.hint(boolean.class));
 		// the type of the left operand is checked with the right one; until then, it may be no boolean
 		Boolean knownLeft = !left.isIndeterminate() && ctx.isEvaluateValues() && left.getObject() instanceof Boolean ? (Boolean) left.getObject() : null;
+		if (ctx.isExecution() && left.getObject() == null && NumericOperations.unbox(ctx.getEffectiveType(left).toClass()) == boolean.class) {
+			throw new Signals.ScriptException(node.getLeft(), new NullPointerException("Unboxing of null"));
+		}
 		boolean shortCircuit = knownLeft != null && knownLeft != isAnd;
 		JavaType booleanType = JavaTypes.of(boolean.class);
 		if (shortCircuit) {
 			if (!ctx.isExecution() || ctx.containsCompletionTarget(node.getRight())) {
 				// check the skipped operand, e.g. for errors and code completion
-				Value right = ctx.typesOnly().evaluateObject(node.getRight(), Expectation.hint(boolean.class));
+				Value right = ctx.skipped().evaluateObject(node.getRight(), Expectation.hint(boolean.class));
 				Operators.getBinaryResultType(ctx, node, operator, ctx.getEffectiveType(left).toClass(), ctx.getEffectiveType(right).toClass());
 			}
 			return Value.of(knownLeft, booleanType);
@@ -728,7 +760,7 @@ final class JavaHandlers
 
 	private static Value assignment(BinaryOperationNode node, Context ctx) {
 		String operator = node.getOperator();
-		Value left = ctx.evaluateObject(node.getLeft());
+		Value left = operator.equals("=") ? ctx.evaluateAssignmentTarget(node.getLeft()) : ctx.evaluateObject(node.getLeft());
 		Value.Setter setter = left.getSetter();
 		if (setter == null) {
 			throw ctx.error(node, "Operator '" + operator + "' cannot be applied because the left operand does not permit assignments");
@@ -804,29 +836,31 @@ final class JavaHandlers
 			VariableDeclaratorNode declarator = declarators.get(i);
 			JavaType variableType = Types.getArrayType(type, declarator.getAdditionalDimensions());
 			Node initializer = declarator.getInitializer();
+			if (initializer == null) {
+				declareUnassigned(ctx, declarator, variableType, node.isFinal());
+				continue;
+			}
 			Value value;
-			if (initializer != null) {
-				try {
-					Value initialValue = ctx.evaluateObject(initializer, Expectation.of(variableType));
-					value = Operators.convertForAssignment(ctx, initializer, initialValue, variableType);
-				} catch (NodeException | Signals.UnresolvableUntilRuntime e) {
-					if (ctx.run.tolerant) {
-						declareAfterFailedInitializer(ctx, node, type, declarators.subList(i, declarators.size()));
-					}
-					throw e;
+			try {
+				Value initialValue = ctx.evaluateObject(initializer, Expectation.of(variableType));
+				value = Operators.convertForAssignment(ctx, initializer, initialValue, variableType);
+			} catch (NodeException | Signals.UnresolvableUntilRuntime e) {
+				if (ctx.run.tolerant) {
+					declareAfterFailedInitializer(ctx, node, type, declarators.subList(i, declarators.size()));
 				}
-			} else {
-				// Java requires an assignment before the first read, so the default value is never read
-				value = Value.of(getDefaultValue(variableType), variableType);
+				throw e;
 			}
 			ctx.declareVariable(declarator.getName(), declarator.getName().getName(), value, node.isFinal());
 		}
 		return Value.VOID;
 	}
 
-	@Nullable
-	private static Object getDefaultValue(JavaType type) {
-		return type.isPrimitive() ? Array.get(Array.newInstance(type.toClass(), 1), 0) : null;
+	/**
+	 * Java requires an assignment before the first read, so the default value is never read
+	 */
+	private static void declareUnassigned(Context ctx, VariableDeclaratorNode declarator, JavaType type, boolean isFinal) {
+		Object defaultValue = type.isPrimitive() ? Array.get(Array.newInstance(type.toClass(), 1), 0) : null;
+		ctx.declareUnassignedVariable(declarator.getName(), declarator.getName().getName(), Value.of(defaultValue, type), isFinal);
 	}
 
 	/**
@@ -837,13 +871,13 @@ final class JavaHandlers
 		if (Types.isVar(ctx, node.getType())) {
 			VariableDeclaratorNode declarator = node.getDeclarators().get(0);
 			JavaType type = ctx.typesOnly().evaluateObject(declarator.getInitializer()).getDeclaredType();
-			ctx.declareVariable(declarator.getName(), declarator.getName().getName(), Value.of(getDefaultValue(type), type), node.isFinal());
+			declareUnassigned(ctx, declarator, type, node.isFinal());
 			return;
 		}
 		JavaType type = Types.resolve(ctx, node.getType());
 		for (VariableDeclaratorNode declarator : node.getDeclarators()) {
 			JavaType variableType = Types.getArrayType(type, declarator.getAdditionalDimensions());
-			ctx.declareVariable(declarator.getName(), declarator.getName().getName(), Value.of(getDefaultValue(variableType), variableType), node.isFinal());
+			declareUnassigned(ctx, declarator, variableType, node.isFinal());
 		}
 	}
 
@@ -1036,7 +1070,7 @@ final class JavaHandlers
 		if (elementType == null) {
 			throw ctx.error(node.getIterable(), "Expected an array or an Iterable, but found '" + iterableType.getName() + "'");
 		}
-		if (!isVar && !Operators.isAssignable(elementType.toClass(), declaredVariableType.toClass())) {
+		if (!isVar && !Conversions.isAssignable(elementType.toClass(), declaredVariableType.toClass())) {
 			throw ctx.error(node.getType(), "Cannot assign elements of type '" + elementType.getName() + "' to '" + declaredVariableType.getName() + "'");
 		}
 		ctx.checkIsInstanceOfDeclaredType(node.getIterable(), iterable);
@@ -1062,7 +1096,7 @@ final class JavaHandlers
 		while (iterator.hasNext()) {
 			Object element;
 			try {
-				element = ReflectionUtils.convertTo(iterator.next(), variableClass, true);
+				element = Conversions.convert(iterator.next(), variableClass);
 			} catch (RuntimeException e) {
 				throw new Signals.ScriptException(node, e);
 			}
@@ -1130,14 +1164,16 @@ final class JavaHandlers
 			checkReturnFromMethod(node, ctx, jumpTargets.method);
 		}
 		Value value = node.getExpression() == null ? Value.VOID : ctx.evaluateObject(node.getExpression(), jumpTargets.returnExpectation);
-		if (jumpTargets.method != null && node.getExpression() != null) {
-			value = Operators.convertForAssignment(ctx, node.getExpression(), value, jumpTargets.method.getGenericReturnType());
+		if (value.getKind() == Value.Kind.OBJECT && jumpTargets.returnTypes != null) {
+			jumpTargets.returnTypes.add(value.getDeclaredType());
+		}
+		List<JavaType> returnTypes = jumpTargets.returnExpectation.getExpectedTypes();
+		if (node.getExpression() != null && returnTypes != null && !TypeInference.isOpenVariable(returnTypes.get(0))) {
+			// a method or lambda has exactly one return type
+			value = Operators.convertForAssignment(ctx, node.getExpression(), value, returnTypes.get(0));
 		}
 		if (ctx.isExecution()) {
 			throw new Signals.ReturnSignal(value);
-		}
-		if (value.getKind() == Value.Kind.OBJECT && jumpTargets.returnTypes != null) {
-			jumpTargets.returnTypes.add(value.getDeclaredType());
 		}
 		return Value.VOID;
 	}

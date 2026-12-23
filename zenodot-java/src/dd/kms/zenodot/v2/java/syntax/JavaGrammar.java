@@ -10,7 +10,9 @@ import dd.kms.zenodot.v2.core.grammar.PrefixParselet;
 import dd.kms.zenodot.v2.core.grammar.StatementParselet;
 import dd.kms.zenodot.v2.core.nodes.ErrorNode;
 import dd.kms.zenodot.v2.core.nodes.Node;
+import dd.kms.zenodot.v2.core.operators.BinaryOperationNode;
 import dd.kms.zenodot.v2.core.operators.OperatorParselets;
+import dd.kms.zenodot.v2.core.operators.UnaryOperationNode;
 import dd.kms.zenodot.v2.core.parselets.ExpressionStatementNode;
 import dd.kms.zenodot.v2.core.parselets.LiteralNode;
 import dd.kms.zenodot.v2.core.parselets.NameNode;
@@ -71,6 +73,15 @@ public final class JavaGrammar
 	 * Lambdas are not allowed in the label of a {@code case}, like in javac (mode {@code NOLAMBDA}): in
 	 * {@code case 1 + B -> 2;}, the name {@code B} followed by {@code ->} is no lambda parameter.
 	 */
+	/**
+	 * The expressions of Java that are no statements, apart from operators
+	 */
+	private static final Set<Class<? extends Node>>	NO_STATEMENT_EXPRESSIONS	= ImmutableSet.of(
+		LiteralNode.class, NameNode.class, ThisNode.class, ParenthesizedNode.class, FieldAccessNode.class, ArrayAccessNode.class,
+		ClassLiteralNode.class, NewArrayNode.class, CastNode.class, InstanceOfNode.class, ConditionalNode.class, LambdaNode.class,
+		MethodReferenceNode.class, SwitchNode.class
+	);
+
 	private static final ParseRestriction	NO_LAMBDA	= new ParseRestriction("no lambda");
 
 	private static final Map<Grammar, TokenContext>	TYPE_ARGUMENT_CONTEXTS	= Collections.synchronizedMap(new WeakHashMap<>());
@@ -226,7 +237,8 @@ public final class JavaGrammar
 			} else if (parser.getGrammar().getPrefixParselet(next.getType()) == null) {
 				isCast = isPrimitiveType;
 			} else {
-				isCast = isPrimitiveType || !Arrays.asList("+", "-", "++", "--").contains(next.getText());
+				// '(a) + b' and '(a)[0]' are no casts
+				isCast = isPrimitiveType || parser.getGrammar().getInfixEntry(next.getType()) == null;
 			}
 			if (isCast) {
 				Node operand = parser.parseExpression(UNARY);
@@ -732,8 +744,25 @@ public final class JavaGrammar
 		}
 		parser.reset(mark);
 		Node expression = parser.parseExpression();
+		if (parser.isAt(";") && !parser.hasErrors() && !isStatementExpression(expression)) {
+			parser.reportError(expression.getStart(), expression.getEnd(), "Not a statement");
+		}
 		parser.expect(";");
 		return new ExpressionStatementNode(start, Math.max(start, parser.getPosition()), expression);
+	}
+
+	/**
+	 * Returns whether an expression may be used as a statement (JLS 14.8). The expressions of extensions may.
+	 */
+	public static boolean isStatementExpression(Node expression) {
+		if (expression instanceof BinaryOperationNode) {
+			return ASSIGNMENT_OPERATORS.contains(((BinaryOperationNode) expression).getOperator());
+		}
+		if (expression instanceof UnaryOperationNode) {
+			String operator = ((UnaryOperationNode) expression).getOperator();
+			return operator.equals("++") || operator.equals("--");
+		}
+		return !NO_STATEMENT_EXPRESSIONS.contains(expression.getClass());
 	}
 
 	/**

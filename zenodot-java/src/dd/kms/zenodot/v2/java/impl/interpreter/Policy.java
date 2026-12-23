@@ -11,7 +11,12 @@ import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
  */
 final class Policy
 {
-	static final Policy	TYPES_ONLY	= new Policy(false, false, false, false, false);
+	static final Policy	TYPES_ONLY	= new Policy(false, false, false, false, false, true);
+
+	/**
+	 * For constant expressions, whose values matter even if only types are determined (see {@link Constants})
+	 */
+	static final Policy	CONSTANTS	= new Policy(true, false, false, false, false, false);
 
 	/**
 	 * Static typing only needs types. The other modes use runtime types, so they evaluate values without side effects
@@ -21,8 +26,8 @@ final class Policy
 	static Policy analysis(EvaluationMode mode) {
 		switch (mode) {
 			case STATIC_TYPING:		return TYPES_ONLY;
-			case MIXED:				return new Policy(true, false, true, false, false);
-			case DYNAMIC_TYPING:	return new Policy(true, false, true, false, false);
+			case MIXED:				return new Policy(true, false, true, false, false, true);
+			case DYNAMIC_TYPING:	return new Policy(true, false, true, false, false, true);
 			default:				throw new IllegalArgumentException("Unsupported evaluation mode " + mode);
 		}
 	}
@@ -32,12 +37,12 @@ final class Policy
 	 * an unknown value are resolved at runtime.
 	 */
 	static Policy lenientAnalysis() {
-		return new Policy(true, false, true, true, false);
+		return new Policy(true, false, true, true, false, true);
 	}
 
 	static Policy execution(EvaluationMode mode) {
 		boolean useRuntimeTypes = mode != EvaluationMode.STATIC_TYPING;
-		return new Policy(true, true, useRuntimeTypes, false, true);
+		return new Policy(true, true, useRuntimeTypes, false, true, true);
 	}
 
 	/**
@@ -46,7 +51,7 @@ final class Policy
 	 */
 	static Policy completion(EvaluationMode mode) {
 		switch (mode) {
-			case STATIC_TYPING:		return new Policy(true, false, false, false, false);
+			case STATIC_TYPING:		return new Policy(true, false, false, false, false, true);
 			case DYNAMIC_TYPING:	return execution(mode);
 			default:				return analysis(mode);
 		}
@@ -58,15 +63,33 @@ final class Policy
 	final boolean	lenient;
 	final boolean	execution;
 
-	private Policy(boolean evaluateValues, boolean executeSideEffects, boolean useRuntimeTypes, boolean lenient, boolean execution) {
+	/**
+	 * Whether assignments change local variables. A part of the text that is not executed must not change them: neither
+	 * the operand of a conditional that is not selected nor the body of a lambda that is only created.
+	 */
+	final boolean	setVariables;
+
+	private Policy(boolean evaluateValues, boolean executeSideEffects, boolean useRuntimeTypes, boolean lenient, boolean execution, boolean setVariables) {
 		this.evaluateValues = evaluateValues;
 		this.executeSideEffects = executeSideEffects;
 		this.useRuntimeTypes = useRuntimeTypes;
 		this.lenient = lenient;
 		this.execution = execution;
+		this.setVariables = setVariables;
 	}
 
+	/**
+	 * For a part of the text of which only the types matter. During an analysis, it may be executed later, so variables
+	 * it assigns get an unknown value.
+	 */
 	Policy typesOnly() {
-		return lenient ? new Policy(false, false, false, true, false) : TYPES_ONLY;
+		return new Policy(false, false, false, lenient, false, setVariables && !execution);
+	}
+
+	/**
+	 * Like {@link #typesOnly()}, but for a part that is known not to be executed
+	 */
+	Policy skipped() {
+		return new Policy(false, false, false, lenient, false, false);
 	}
 }

@@ -1,7 +1,7 @@
 package dd.kms.zenodot.v2.java.impl.overloadresolution;
 
 import dd.kms.zenodot.v2.core.common.Nullable;
-import dd.kms.zenodot.v2.java.common.ReflectionUtils;
+import dd.kms.zenodot.v2.java.impl.common.Conversions;
 import dd.kms.zenodot.v2.java.api.matching.TypeMatch;
 import dd.kms.zenodot.v2.java.impl.matching.MatchRatings;
 
@@ -28,18 +28,6 @@ public class OverloadResolver<T>
 		ParameterDescription parameterDescription = new ParameterDescription(Arrays.asList(parameterTypes), true);
 		overloadsByParameterDescription.put(parameterDescription, overload);
 		return this;
-	}
-
-	public List<T> getMatchingOverloads() {
-		List<T> overloads = new ArrayList<>();
-		for (ParameterDescription parameterDescription : overloadsByParameterDescription.keySet()) {
-			ParameterMatchInfo matchInfo = createMatchInfo(parameterDescription);
-			if (matchInfo != null) {
-				T overload = overloadsByParameterDescription.get(parameterDescription);
-				overloads.add(overload);
-			}
-		}
-		return overloads;
 	}
 
 	/*
@@ -288,8 +276,8 @@ public class OverloadResolver<T>
 	}
 
 	private int compareWideningCandidates(Class<?> parameterType1, Class<?> parameterType2) {
-		boolean parameter1MoreSpecific = ReflectionUtils.isPrimitiveConvertibleTo(parameterType1, parameterType2, false, false);
-		boolean parameter2MoreSpecific = ReflectionUtils.isPrimitiveConvertibleTo(parameterType2, parameterType1, false, false);
+		boolean parameter1MoreSpecific = Conversions.isIdentityOrWidening(parameterType1, parameterType2);
+		boolean parameter2MoreSpecific = Conversions.isIdentityOrWidening(parameterType2, parameterType1);
 		if (parameter1MoreSpecific) {
 			if (parameter2MoreSpecific) {
 				// this implies parameterType1 == parameterType2 and should have been checked before

@@ -9,9 +9,8 @@ import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.v2.java.common.ConstructorScannerBuilder;
 import dd.kms.zenodot.v2.java.common.GeneralizedExecutable;
-import dd.kms.zenodot.v2.java.common.ReflectionUtils;
+import dd.kms.zenodot.v2.java.impl.common.Conversions;
 import dd.kms.zenodot.v2.java.impl.common.JavaExecutable;
-import dd.kms.zenodot.v2.java.impl.matching.MatchRatings;
 import dd.kms.zenodot.v2.java.syntax.nodes.MethodReferenceNode;
 import dd.kms.zenodot.v2.java.syntax.nodes.ThisNode;
 import dd.kms.zenodot.v2.java.syntax.nodes.TypeNode;
@@ -276,7 +275,7 @@ final class MethodReferences
 		String description = "Method reference (" + functionalInterface.getName() + ": " + target.describe() + ")";
 		Object proxy = Lambdas.createProxy(functionalInterface.toClass(), functionalMethod, description, arguments -> {
 			Match match = selected != null ? selected : selectForArguments(captureCtx, target, finalFunctionalInterface, finalParameterTypes, returnType, arguments);
-			return invoke(captureCtx, target, match, receiver, returnType, arguments);
+			return invoke(captureCtx, target, match, receiver, finalParameterTypes, returnType, arguments);
 		});
 		return Value.of(proxy, functionalInterface);
 	}
@@ -484,7 +483,7 @@ final class MethodReferences
 	}
 
 	private static boolean accepts(Class<?> source, Class<?> target, boolean lenient) {
-		return MatchRatings.isConvertibleTo(source, target) || lenient && JavaHandlers.isCastable(source, target);
+		return Conversions.isConvertible(source, target) || lenient && Conversions.isCastable(source, target);
 	}
 
 	private static boolean isReturnTypeCompatible(Class<?> referencedReturnType, Class<?> functionalReturnType, boolean lenient) {
@@ -520,25 +519,27 @@ final class MethodReferences
 	}
 
 	@Nullable
-	private static Object invoke(Context ctx, Target target, Match match, @Nullable Object receiver, Class<?> returnType, Object[] arguments) throws Throwable {
+	private static Object invoke(Context ctx, Target target, Match match, @Nullable Object receiver, Class<?>[] parameterTypes, Class<?> returnType, Object[] arguments) throws Throwable {
 		Object result;
 		if (match.executable == null) {
-			int length = ((Number) ReflectionUtils.convertTo(arguments[0], int.class, false)).intValue();
+			int length = (Integer) Conversions.convert(arguments[0], int.class);
 			result = Array.newInstance(target.clazz.getComponentType(), length);
 		} else {
 			GeneralizedExecutable executable = match.executable;
 			Object instance;
 			List<Object> argumentList = new ArrayList<>(Arrays.asList(arguments));
+			List<Class<?>> argumentTypes = new ArrayList<>(Arrays.asList(parameterTypes));
 			if (match.unbound) {
 				instance = argumentList.remove(0);
+				argumentTypes.remove(0);
 				if (instance == null) {
 					throw new NullPointerException("Cannot invoke " + executable + " on null");
 				}
-				instance = ReflectionUtils.convertTo(instance, target.clazz, false);
+				instance = Conversions.convert(instance, target.clazz);
 			} else {
 				instance = executable.isInstanceMethod() ? receiver : null;
 			}
-			Object[] argumentArray = Executables.createArgumentArray(executable, argumentList);
+			Object[] argumentArray = Executables.createArgumentArray(executable, argumentList, argumentTypes);
 			NameNode name = Objects.requireNonNull(target.node).getName();
 			Executable wrappedExecutable = executable.getWrappedExecutable();
 			ctx.beforeAccess(name, wrappedExecutable, instance, argumentArray);
@@ -548,7 +549,7 @@ final class MethodReferences
 				throw e.getCause();
 			}
 		}
-		return returnType == void.class ? null : ReflectionUtils.convertTo(result, returnType, false);
+		return returnType == void.class ? null : Conversions.convert(result, returnType);
 	}
 
 	private MethodReferences() {}

@@ -484,6 +484,13 @@ public final class Parser
 		return Arrays.asList(error.getStart(), error.getEnd());
 	}
 
+	/**
+	 * Returns whether an error has been reported so far. A parselet can use this to avoid follow-up errors.
+	 */
+	public boolean hasErrors() {
+		return !errors.isEmpty();
+	}
+
 	private void reportTokenErrors(List<Token> faultyTokens) {
 		for (Token token : faultyTokens) {
 			reportError(token.getStart(), token.getEnd(), token.getError(), token.isIncomplete());

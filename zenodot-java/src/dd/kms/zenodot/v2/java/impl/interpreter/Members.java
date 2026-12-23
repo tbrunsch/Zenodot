@@ -10,6 +10,7 @@ import dd.kms.zenodot.v2.java.api.eval.Expectation;
 import dd.kms.zenodot.v2.java.api.eval.NodeException;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.common.*;
+import dd.kms.zenodot.v2.java.impl.common.Conversions;
 import dd.kms.zenodot.v2.java.impl.common.JavaExecutable;
 import dd.kms.zenodot.v2.java.impl.result.ExecutableArgumentInfoImpl;
 import dd.kms.zenodot.v2.java.syntax.nodes.LambdaNode;
@@ -29,6 +30,16 @@ import java.util.stream.Collectors;
  */
 final class Members
 {
+	private static final Method	ARRAY_CLONE	= getArrayClone();
+
+	private static Method getArrayClone() {
+		try {
+			return Object.class.getDeclaredMethod("clone");
+		} catch (NoSuchMethodException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
 	/*
 	 * Fields
 	 */
@@ -102,7 +113,7 @@ final class Members
 		}
 		Object targetObject = isStatic ? null : target.getObject();
 		Value.Setter setter = Modifier.isFinal(field.getModifiers()) ? null : createFieldSetter(ctx, node, field, targetObject);
-		if (!ctx.isEvaluateValues() || targetObject == Value.INDETERMINATE) {
+		if (!ctx.isEvaluateValues() || targetObject == Value.INDETERMINATE || ctx.isWriteOnly()) {
 			return Value.of(Value.INDETERMINATE, fieldType, setter);
 		}
 		if (isStatic && !ctx.isExecuteSideEffects()) {
@@ -145,7 +156,7 @@ final class Members
 			}
 			ctx.beforeAccess(node, getConstruct(field), targetObject, new Object[]{ value });
 			ReflectionUtils.tryMakeAccessible(field);
-			field.set(targetObject, ReflectionUtils.convertTo(value, field.getType(), false));
+			field.set(targetObject, Conversions.convert(value, field.getType()));
 		};
 	}
 
@@ -184,6 +195,9 @@ final class Members
 			throw nullTarget(ctx, nameNode, "method '" + name + "'");
 		}
 		boolean staticOnly = target.getKind() == Value.Kind.TYPE;
+		if (clazz.isArray() && !staticOnly && name.equals(ARRAY_CLONE.getName()) && argumentNodes.isEmpty()) {
+			return cloneArray(ctx, nameNode, target);
+		}
 		List<Method> methods = getMethods(ctx, clazz, name, staticOnly, true);
 		if (methods.isEmpty()) {
 			if (ctx.isLenient() && target.isIndeterminate()) {
@@ -195,6 +209,27 @@ final class Members
 		ctx.checkIsInstanceOfDeclaredType(nameNode, target);
 		Object callerObject = staticOnly ? null : target.getObject();
 		return callMethod(ctx, callNode, nameNode, getTargetType(ctx, target), methods, callerObject, argumentNodes);
+	}
+
+	/**
+	 * Arrays have a public method {@code clone()} that returns their own type (JLS 10.7), which reflection does not know
+	 */
+	private static Value cloneArray(Context ctx, NameNode nameNode, Value target) {
+		ctx.recordConstruct(nameNode, ARRAY_CLONE);
+		ctx.checkIsInstanceOfDeclaredType(nameNode, target);
+		JavaType arrayType = getTargetType(ctx, target);
+		Object array = target.getObject();
+		if (!ctx.isExecuteSideEffects() || array == Value.INDETERMINATE) {
+			return Value.indeterminate(arrayType);
+		}
+		if (array == null) {
+			throw nullTarget(ctx, nameNode, "method '" + nameNode.getName() + "'");
+		}
+		ctx.beforeAccess(nameNode, ARRAY_CLONE, array, new Object[0]);
+		int length = Array.getLength(array);
+		Object clone = Array.newInstance(array.getClass().getComponentType(), length);
+		System.arraycopy(array, 0, clone, 0, length);
+		return Value.of(clone, arrayType);
 	}
 
 	/**
@@ -239,10 +274,9 @@ final class Members
 		if (!ctx.isExecuteSideEffects() || containsIndeterminate(argumentValues)) {
 			return method.getReturnType() == void.class ? Value.VOID : Value.indeterminate(method.getGenericReturnType());
 		}
-		List<Object> objects = argumentValues.stream().map(Value::getObject).collect(Collectors.toList());
 		Object[] argumentArray;
 		try {
-			argumentArray = Executables.createArgumentArray(method, objects);
+			argumentArray = createArgumentArray(ctx, method, argumentValues);
 		} catch (RuntimeException e) {
 			throw new Signals.ScriptException(callNode, e);
 		}
@@ -318,7 +352,7 @@ final class Members
 			}
 			if (argumentNode instanceof LambdaNode) {
 				int numParameters = ((LambdaNode) argumentNode).getParameters().size();
-				candidates.removeIf(executable -> !acceptsLambda(executable, argIndex, numParameters));
+				retainForLambda(inference, candidates, argIndex, (LambdaNode) argumentNode);
 				values.add(null);
 				previousObjects.add(Value.INDETERMINATE);
 				argumentTypes[i] = null;
@@ -355,6 +389,7 @@ final class Members
 			values.add(value);
 			previousObjects.add(value.getObject());
 			argumentTypes[i] = argumentType;
+			addConditionIfUnambiguous(inference, candidates, argIndex, argumentNodes.size(), value);
 		}
 		checkArgumentInfoRequest(ctx, callNode, argumentNodes.size(), executables, argumentTypes);
 		candidates.removeIf(executable -> !Executables.acceptsNumberOfArguments(executable, argumentNodes.size()));
@@ -371,7 +406,7 @@ final class Members
 			int argIndex = i;
 			Node argumentNode = argumentNodes.get(i);
 			if (argumentNode instanceof LambdaNode) {
-				result.removeIf(executable -> !acceptsLambda(executable, argIndex, ((LambdaNode) argumentNode).getParameters().size()));
+				retainForLambda(inference, result, argIndex, (LambdaNode) argumentNode);
 			} else if (methodReferences.containsKey(i)) {
 				result.removeIf(executable -> !MethodReferences.isAcceptedByAny(methodReferences.get(argIndex), Executables.getExpectedArgumentTypes(executable, argIndex, inference.getTypes(executable))));
 			} else {
@@ -422,14 +457,39 @@ final class Members
 		throw result;
 	}
 
-	private static boolean acceptsLambda(GeneralizedExecutable executable, int argIndex, int numParameters) {
-		for (Class<?> expectedType : Executables.getExpectedArgumentTypes(executable, argIndex)) {
-			Method method = Lambdas.getFunctionalMethod(expectedType);
-			if (method != null && method.getParameterCount() == numParameters) {
-				return true;
+	/**
+	 * Retains the executables that accept a lambda with this number of parameters. Among them, those are preferred whose
+	 * functional method returns a value if and only if the body can.
+	 */
+	private static void retainForLambda(CallInference inference, List<GeneralizedExecutable> executables, int argIndex, LambdaNode lambda) {
+		executables.removeIf(executable -> !Lambdas.isAcceptedByAny(lambda, Executables.getExpectedArgumentTypes(executable, argIndex, inference.getTypes(executable)), false));
+		if (executables.size() <= 1) {
+			return;
+		}
+		List<GeneralizedExecutable> compatibleExecutables = executables.stream()
+			.filter(executable -> Lambdas.isAcceptedByAny(lambda, Executables.getExpectedArgumentTypes(executable, argIndex, inference.getTypes(executable)), true))
+			.collect(Collectors.toList());
+		if (!compatibleExecutables.isEmpty()) {
+			executables.retainAll(compatibleExecutables);
+		}
+	}
+
+	/**
+	 * If only one executable is possible, an argument already determines its type variables for the following arguments:
+	 * {@code c} is a {@code Channel} in {@code Collections.sort(channels, Comparator.comparing(c -> c.getName()))}
+	 */
+	private static void addConditionIfUnambiguous(CallInference inference, List<GeneralizedExecutable> candidates, int argIndex, int numArguments, Value argument) {
+		List<GeneralizedExecutable> possibleExecutables = candidates.stream()
+			.filter(candidate -> Executables.acceptsNumberOfArguments(candidate, numArguments))
+			.collect(Collectors.toList());
+		if (argIndex + 1 < numArguments && possibleExecutables.size() == 1) {
+			GeneralizedExecutable executable = possibleExecutables.get(0);
+			CallTypes types = inference.getTypes(executable);
+			if (types.isGeneric()) {
+				JavaType argumentType = argument.getDeclaredType();
+				TypeInference.addAssignment(argumentType, Executables.getParameterType(executable, argIndex, types, argumentType));
 			}
 		}
-		return false;
 	}
 
 	private static GeneralizedExecutable selectMethod(Context ctx, Node callNode, NameNode nameNode, Arguments arguments) {
@@ -443,7 +503,7 @@ final class Members
 			? arguments.candidates
 			: ctx.run.cache.get(callNode, cacheKey, () -> Executables.getBestMatchingExecutables(arguments.candidates, arguments.argumentTypes));
 		if (bestMatches.size() > 1) {
-			bestMatches = arguments.preferValueReturningMethodReferences(bestMatches);
+			bestMatches = arguments.preferByFunctionResults(ctx, bestMatches);
 		}
 		Value[] involvedValues = arguments.values.toArray(new Value[0]);
 		switch (bestMatches.size()) {
@@ -456,11 +516,20 @@ final class Members
 		}
 	}
 
+	private static Object[] createArgumentArray(Context ctx, GeneralizedExecutable executable, List<Value> arguments) {
+		List<Object> objects = new ArrayList<>();
+		List<Class<?>> types = new ArrayList<>();
+		for (Value argument : arguments) {
+			objects.add(argument.getObject());
+			types.add(ctx.getEffectiveType(argument).toClass());
+		}
+		return Executables.createArgumentArray(executable, objects, types);
+	}
+
 	private static Object invoke(Context ctx, Node callNode, Node nameNode, GeneralizedExecutable executable, @Nullable Object instance, List<Value> argumentValues) {
-		List<Object> objects = argumentValues.stream().map(Value::getObject).collect(Collectors.toList());
 		Object[] arguments;
 		try {
-			arguments = Executables.createArgumentArray(executable, objects);
+			arguments = createArgumentArray(ctx, executable, argumentValues);
 		} catch (RuntimeException e) {
 			throw new Signals.ScriptException(callNode, e);
 		}
@@ -538,12 +607,16 @@ final class Members
 		}
 
 		/**
-		 * If a method reference refers to a method that returns a value, then executables whose functional
-		 * interface returns a value are preferred, e.g. {@code submit(Callable)} over {@code submit(Runnable)}
-		 * (JLS 15.12.2.5)
+		 * If a lambda or method reference returns a value, then executables whose functional interface returns a value are
+		 * preferred, e.g. {@code submit(Callable)} over {@code submit(Runnable)} (JLS 15.12.2.5)
 		 */
-		List<GeneralizedExecutable> preferValueReturningMethodReferences(List<GeneralizedExecutable> executables) {
+		List<GeneralizedExecutable> preferByFunctionResults(Context ctx, List<GeneralizedExecutable> executables) {
 			List<GeneralizedExecutable> result = executables;
+			for (int i = 0; i < argumentNodes.size() && result.size() > 1; i++) {
+				if (argumentNodes.get(i) instanceof LambdaNode) {
+					result = preferByLambdaResult(ctx, result, i, (LambdaNode) argumentNodes.get(i));
+				}
+			}
 			for (Map.Entry<Integer, MethodReferences.Target> entry : methodReferences.entrySet()) {
 				int argIndex = entry.getKey();
 				MethodReferences.Target target = entry.getValue();
@@ -558,6 +631,23 @@ final class Members
 				}
 			}
 			return result;
+		}
+
+		private List<GeneralizedExecutable> preferByLambdaResult(Context ctx, List<GeneralizedExecutable> executables, int argIndex, LambdaNode lambda) {
+			// the types in the body do not change anymore between two executions, but may do so while an analysis infers them
+			Optional<Boolean> yieldsValue = ctx.isExecution()
+				? ctx.run.cache.get(lambda, "yields value", () -> Optional.ofNullable(Lambdas.yieldsValue(ctx, lambda)))
+				: Optional.ofNullable(Lambdas.yieldsValue(ctx, lambda));
+			if (!yieldsValue.isPresent()) {
+				return executables;
+			}
+			List<GeneralizedExecutable> preferred = executables.stream()
+				.filter(executable -> {
+					Method method = Lambdas.getFunctionalMethod(getFunctionType(executable, argIndex, inference.getTypes(executable)).toClass());
+					return method != null && (method.getReturnType() != void.class) == yieldsValue.get();
+				})
+				.collect(Collectors.toList());
+			return preferred.isEmpty() ? executables : preferred;
 		}
 
 		/**
@@ -605,7 +695,8 @@ final class Members
 			JavaType functionType = methodReference != null
 				? MethodReferences.getAcceptingType(methodReference, parameterTypes)
 				: parameterTypes.stream().filter(type -> Lambdas.getFunctionalMethod(type.toClass()) != null).findFirst().orElse(null);
-			return functionType != null ? functionType : JavaTypes.OBJECT;
+			// a type variable that is a functional interface has got it from the expected type or another argument
+			return functionType == null ? JavaTypes.OBJECT : TypeInference.isOpenVariable(functionType) ? TypeInference.getType(functionType) : functionType;
 		}
 
 		private void addParameterConditions(Context ctx, int argIndex, JavaType functionType) {

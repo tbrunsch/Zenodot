@@ -4,7 +4,7 @@ import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.java.common.AccessDeniedException;
 import dd.kms.zenodot.v2.java.common.GeneralizedExecutable;
 import dd.kms.zenodot.v2.java.common.ReflectionUtils;
-import dd.kms.zenodot.v2.java.impl.matching.MatchRatings;
+import dd.kms.zenodot.v2.java.impl.common.Conversions;
 import dd.kms.zenodot.v2.java.impl.overloadresolution.OverloadResolver;
 import dd.kms.zenodot.v2.java.types.CallTypes;
 import dd.kms.zenodot.v2.java.types.GenericTypes;
@@ -49,7 +49,7 @@ final class Executables
 	static JavaType getParameterType(GeneralizedExecutable executable, int argIndex, CallTypes types, JavaType argumentType) {
 		List<JavaType> parameterTypes = getExpectedArgumentTypes(executable, argIndex, types);
 		return parameterTypes.stream()
-			.filter(parameterType -> MatchRatings.isConvertibleTo(argumentType.toClass(), parameterType.toClass()))
+			.filter(parameterType -> Conversions.isConvertible(argumentType.toClass(), parameterType.toClass()))
 			.findFirst()
 			.orElse(parameterTypes.get(parameterTypes.size() - 1));
 	}
@@ -141,7 +141,7 @@ final class Executables
 	 */
 	static boolean acceptsArgument(GeneralizedExecutable executable, int argIndex, @Nullable Class<?> argumentType) {
 		return getExpectedArgumentTypes(executable, argIndex).stream()
-			.anyMatch(expectedType -> MatchRatings.isConvertibleTo(argumentType, expectedType));
+			.anyMatch(expectedType -> Conversions.isConvertible(argumentType, expectedType));
 	}
 
 	static boolean acceptsNumberOfArguments(GeneralizedExecutable executable, int numArguments) {
@@ -162,7 +162,13 @@ final class Executables
 		return overloadResolver.getBestMatchingOverloads();
 	}
 
-	static Object[] createArgumentArray(GeneralizedExecutable executable, List<Object> argumentValues) {
+	/**
+	 * Converts the arguments to the types of the parameters and collects those of a variadic parameter in an array
+	 *
+	 * @param argumentTypes	the types of the arguments ({@code null} for the null type). They, not the values, determine
+	 *						whether a single variadic argument is the array itself or an element of it.
+	 */
+	static Object[] createArgumentArray(GeneralizedExecutable executable, List<Object> argumentValues, List<Class<?>> argumentTypes) {
 		Class<?>[] parameterTypes = executable.getParameterTypes();
 		int numParameters = parameterTypes.length;
 		int numArguments = argumentValues.size();
@@ -172,7 +178,7 @@ final class Executables
 			}
 			Object[] arguments = new Object[numParameters];
 			for (int i = 0; i < numParameters; i++) {
-				arguments[i] = ReflectionUtils.convertTo(argumentValues.get(i), parameterTypes[i], false);
+				arguments[i] = Conversions.convert(argumentValues.get(i), parameterTypes[i]);
 			}
 			return arguments;
 		}
@@ -183,22 +189,25 @@ final class Executables
 		Object[] arguments = new Object[numParameters];
 		int variadicArgumentIndex = numParameters - 1;
 		for (int i = 0; i < variadicArgumentIndex; i++) {
-			arguments[i] = ReflectionUtils.convertTo(argumentValues.get(i), parameterTypes[i], false);
+			arguments[i] = Conversions.convert(argumentValues.get(i), parameterTypes[i]);
 		}
 		Class<?> varArgClass = parameterTypes[variadicArgumentIndex];
+		Class<?> varArgComponentClass = varArgClass.getComponentType();
 		if (numArguments == numParameters) {
-			// one variadic argument: it can be the array itself (preferred) or an element of it
 			Object variadicArgument = argumentValues.get(variadicArgumentIndex);
-			if (variadicArgument == null || varArgClass.isInstance(variadicArgument)) {
-				arguments[variadicArgumentIndex] = variadicArgument;
+			Class<?> argumentType = argumentTypes.get(variadicArgumentIndex);
+			// if the type fits neither (possible for the parameters of a method reference), then the value decides
+			boolean isArray = Conversions.isConvertible(argumentType, varArgClass)
+				|| !Conversions.isConvertible(argumentType, varArgComponentClass) && (variadicArgument == null || varArgClass.isInstance(variadicArgument));
+			if (isArray) {
+				arguments[variadicArgumentIndex] = Conversions.convert(variadicArgument, varArgClass);
 				return arguments;
 			}
 		}
 		int numVarArgs = numArguments - numParameters + 1;
-		Class<?> varArgComponentClass = varArgClass.getComponentType();
 		Object varArgArray = Array.newInstance(varArgComponentClass, numVarArgs);
 		for (int i = 0; i < numVarArgs; i++) {
-			Array.set(varArgArray, i, ReflectionUtils.convertTo(argumentValues.get(variadicArgumentIndex + i), varArgComponentClass, false));
+			Array.set(varArgArray, i, Conversions.convert(argumentValues.get(variadicArgumentIndex + i), varArgComponentClass));
 		}
 		arguments[variadicArgumentIndex] = varArgArray;
 		return arguments;
@@ -210,9 +219,15 @@ final class Executables
 	 */
 	static Object invoke(Executable executable, @Nullable Object instance, Object[] arguments) throws InvocationTargetException, IllegalAccessException, InstantiationException, AccessDeniedException {
 		Executable accessibleExecutable = makeAccessible(executable);
-		return accessibleExecutable instanceof Method
-			? ((Method) accessibleExecutable).invoke(instance, arguments)
-			: ((Constructor<?>) accessibleExecutable).newInstance(arguments);
+		try {
+			return accessibleExecutable instanceof Method
+				? ((Method) accessibleExecutable).invoke(instance, arguments)
+				: ((Constructor<?>) accessibleExecutable).newInstance(arguments);
+		} catch (InvocationTargetException e) {
+			Throwable cause = e.getCause();
+			// a lambda of the script may throw any checked exception, which its proxy wraps
+			throw cause instanceof UndeclaredThrowableException && cause.getCause() != null ? new InvocationTargetException(cause.getCause()) : e;
+		}
 	}
 
 	private static Executable makeAccessible(Executable executable) throws AccessDeniedException {

@@ -6,8 +6,8 @@ import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.java.api.eval.Expectation;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
 import dd.kms.zenodot.v2.java.common.ReflectionUtils;
+import dd.kms.zenodot.v2.java.impl.common.Conversions;
 import dd.kms.zenodot.v2.java.impl.interpreter.Interpreter;
-import dd.kms.zenodot.v2.java.impl.matching.MatchRatings;
 import dd.kms.zenodot.v2.java.types.JavaType;
 import dd.kms.zenodot.v2.java.types.JavaTypes;
 
@@ -31,7 +31,7 @@ public final class LambdaExpressionParser<T> extends ExpressionParser
 			Preconditions.checkArgument(declaredParameterTypes.length == parameterTypes.length,
 				"Wrong number of parameter types for method '" + functionalInterface.getName() + "." + method.getName() + "': " + parameterTypes.length + " instead of " + declaredParameterTypes.length);
 			for (int i = 0; i < parameterTypes.length; i++) {
-				Preconditions.checkArgument(MatchRatings.isConvertibleTo(parameterTypes[i], declaredParameterTypes[i]),
+				Preconditions.checkArgument(Conversions.isConvertible(parameterTypes[i], declaredParameterTypes[i]),
 					"Type of parameter " + i + " (" + parameterTypes[i].getName() + ") of method '" + functionalInterface.getName() + "." + method.getName() + "' is not assignable to the declared type " + declaredParameterTypes[i].getName());
 			}
 		}

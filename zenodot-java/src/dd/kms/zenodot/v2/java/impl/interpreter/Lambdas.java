@@ -4,8 +4,10 @@ import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.eval.ExecutionBudget;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.java.api.eval.Expectation;
+import dd.kms.zenodot.v2.java.api.eval.NodeException;
 import dd.kms.zenodot.v2.java.api.eval.Value;
 import dd.kms.zenodot.v2.java.common.ReflectionUtils;
+import dd.kms.zenodot.v2.java.impl.common.Conversions;
 import dd.kms.zenodot.v2.java.syntax.nodes.BlockNode;
 import dd.kms.zenodot.v2.java.syntax.nodes.LambdaNode;
 import dd.kms.zenodot.v2.java.syntax.nodes.LambdaParameterNode;
@@ -18,6 +20,7 @@ import dd.kms.zenodot.v2.java.types.TypeInference;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -104,6 +107,42 @@ final class Lambdas
 	}
 
 	/**
+	 * Returns whether the functional methods of {@code types} contain one that the lambda can implement as far as the
+	 * number of parameters and, if {@code checkBody} is set, the body are concerned
+	 */
+	static boolean isAcceptedByAny(LambdaNode node, Collection<JavaType> types, boolean checkBody) {
+		return types.stream().anyMatch(type -> {
+			Method method = getFunctionalMethod(type.toClass());
+			return method != null && method.getParameterCount() == node.getParameters().size()
+				&& (!checkBody || (method.getReturnType() == void.class ? LambdaBodies.isVoidCompatible(node) : LambdaBodies.isValueCompatible(node)));
+		});
+	}
+
+	/**
+	 * Returns whether the body of a lambda yields a value, or {@code null} if that is not known because its parameters have
+	 * no declared types. It matters if the body fits functional methods with and without a result, e.g. {@code () -> f()}.
+	 */
+	@Nullable
+	static Boolean yieldsValue(Context ctx, LambdaNode node) {
+		if (node.getBody() instanceof BlockNode) {
+			return LambdaBodies.isValueCompatible(node);
+		}
+		Context bodyCtx = ctx.withNewScope().typesOnly();
+		for (LambdaParameterNode parameter : node.getParameters()) {
+			if (parameter.getType() == null || Types.isVar(ctx, parameter.getType())) {
+				return null;
+			}
+			bodyCtx.declareVariable(parameter, parameter.getName().getName(), Value.indeterminate(Types.resolve(ctx, parameter.getType())), false);
+		}
+		try {
+			return bodyCtx.evaluate(node.getBody()).getKind() == Value.Kind.OBJECT;
+		} catch (NodeException | Signals.UnresolvableUntilRuntime e) {
+			// the evaluation of the lambda reports the error
+			return null;
+		}
+	}
+
+	/**
 	 * The declared types of the parameters can determine type variables of the call the lambda is passed to
 	 */
 	static void addParameterConditions(Context ctx, LambdaNode node, JavaType functionalInterface) {
@@ -173,6 +212,12 @@ final class Lambdas
 		if (body instanceof BlockNode) {
 			bodyCtx.evaluate(body);
 			returnTypes.forEach(type -> TypeInference.addAssignment(type, returnType));
+			if (isVoid && !LambdaBodies.isVoidCompatible(node)) {
+				throw ctx.error(node, "The lambda must not return a value");
+			}
+			if (!isVoid && !LambdaBodies.isValueCompatible(node)) {
+				throw ctx.error(node, "The lambda must return a value of type '" + returnType.getName() + "' or throw an exception on each path");
+			}
 			return;
 		}
 		Value result = bodyCtx.evaluate(body, getReturnExpectation(returnType));
@@ -301,6 +346,6 @@ final class Lambdas
 			// the exception thrown by the script, e.g. by a throw statement
 			throw e.getThrown();
 		}
-		return returnType.toClass() == void.class ? null : ReflectionUtils.convertTo(result, returnType.toClass(), false);
+		return returnType.toClass() == void.class ? null : Conversions.convert(result, returnType.toClass());
 	}
 }

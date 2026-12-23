@@ -36,7 +36,16 @@ final class Context implements EvaluationContext
 
 	private final JumpTargets			jumpTargets;
 
+	/**
+	 * See {@link #evaluateAssignmentTarget}
+	 */
+	private final boolean				assignmentTarget;
+
 	Context(RunState run, ExecutionBudget budget, Policy policy, Scope<LocalVariable> scope, Value thisValue, Expectation expectation, JumpTargets jumpTargets) {
+		this(run, budget, policy, scope, thisValue, expectation, jumpTargets, false);
+	}
+
+	private Context(RunState run, ExecutionBudget budget, Policy policy, Scope<LocalVariable> scope, Value thisValue, Expectation expectation, JumpTargets jumpTargets, boolean assignmentTarget) {
 		this.run = run;
 		this.budget = budget;
 		this.policy = policy;
@@ -44,6 +53,7 @@ final class Context implements EvaluationContext
 		this.thisValue = thisValue;
 		this.expectation = expectation;
 		this.jumpTargets = jumpTargets;
+		this.assignmentTarget = assignmentTarget;
 	}
 
 	Context withPolicy(Policy policy) {
@@ -51,7 +61,7 @@ final class Context implements EvaluationContext
 	}
 
 	Context withExpectation(Expectation expectation) {
-		return expectation == this.expectation ? this : new Context(run, budget, policy, scope, thisValue, expectation, jumpTargets);
+		return expectation == this.expectation && !assignmentTarget ? this : new Context(run, budget, policy, scope, thisValue, expectation, jumpTargets);
 	}
 
 	Context withScope(Scope<LocalVariable> scope) {
@@ -80,6 +90,27 @@ final class Context implements EvaluationContext
 
 	@Override
 	public Value evaluate(Node node, Expectation expectation) {
+		return evaluateWith(node, withExpectation(expectation));
+	}
+
+	/**
+	 * Evaluates the left side of an assignment with {@code =}. An execution does not read the field or array element,
+	 * because it is only written: Java neither reports an invalid index nor a target of {@code null} before the right side
+	 * has been evaluated (JLS 15.26.1).
+	 */
+	Value evaluateAssignmentTarget(Node node) {
+		Value value = evaluateWith(node, new Context(run, budget, policy, scope, thisValue, Expectation.NONE, jumpTargets, true));
+		return checkIsObject(node, value);
+	}
+
+	/**
+	 * Whether the current node is an assignment target whose value must not be read
+	 */
+	boolean isWriteOnly() {
+		return assignmentTarget && policy.execution;
+	}
+
+	private Value evaluateWith(Node node, Context nodeCtx) {
 		budget.step(run.text, node);
 		Class<? extends Node> nodeClass = node.getClass();
 		NodeHandler<Node> handler = run.config.findHandler(nodeClass);
@@ -90,9 +121,9 @@ final class Context implements EvaluationContext
 			// the handler of an extension need not report its node kind itself
 			recordConstruct(node, nodeClass);
 			beforeAccess(node, nodeClass, null, new Object[0]);
-			return evaluateExtensionNode(handler, node, withExpectation(expectation));
+			return evaluateExtensionNode(handler, node, nodeCtx);
 		}
-		return handler.evaluate(node, withExpectation(expectation));
+		return handler.evaluate(node, nodeCtx);
 	}
 
 	/**
@@ -124,7 +155,10 @@ final class Context implements EvaluationContext
 
 	@Override
 	public Value evaluateObject(Node node, Expectation expectation) {
-		Value value = evaluate(node, expectation);
+		return checkIsObject(node, evaluate(node, expectation));
+	}
+
+	private Value checkIsObject(Node node, Value value) {
 		switch (value.getKind()) {
 			case OBJECT:	return value;
 			case TYPE:		throw error(node, "Expected an expression, but found type '" + value.getDeclaredType() + "'");
@@ -229,18 +263,33 @@ final class Context implements EvaluationContext
 		if (variable == null || variable.calledMethod != null) {
 			return null;
 		}
-		Object object = policy.evaluateValues ? variable.value : Value.INDETERMINATE;
-		Value.Setter setter = variable.isFinal ? null : new LocalSetter(variable, policy.executeSideEffects);
+		Object object = policy.evaluateValues ? variable.getValue() : Value.INDETERMINATE;
+		Value.Setter setter = !variable.isAssignable() ? null : policy.setVariables ? variable::setValue : value -> {};
 		return Value.of(object, variable.declaredType, setter);
 	}
 
 	@Override
 	public void declareVariable(Node node, String name, Value value, boolean isFinal) {
+		Object object = policy.evaluateValues ? value.getObject() : Value.INDETERMINATE;
+		declareVariable(node, LocalVariable.local(name, value.getDeclaredType(), object, isFinal, node.getStart()));
+	}
+
+	/**
+	 * Declares a variable without an initializer. If it is final, it can be assigned once.
+	 */
+	void declareUnassignedVariable(Node node, String name, Value defaultValue, boolean isFinal) {
+		Object object = policy.evaluateValues ? defaultValue.getObject() : Value.INDETERMINATE;
+		declareVariable(node, isFinal
+			? LocalVariable.blankFinal(name, defaultValue.getDeclaredType(), object, node.getStart(), policy.execution)
+			: LocalVariable.local(name, defaultValue.getDeclaredType(), object, false, node.getStart()));
+	}
+
+	private void declareVariable(Node node, LocalVariable variable) {
+		String name = variable.name;
 		if (scope.lookup(name) != null && isLocalVariableName(name)) {
 			throw error(node, "Variable '" + name + "' is already defined");
 		}
-		Object object = policy.evaluateValues ? value.getObject() : Value.INDETERMINATE;
-		scope.declare(name, new LocalVariable(name, value.getDeclaredType(), object, isFinal, null, node.getStart()));
+		scope.declare(name, variable);
 	}
 
 	private boolean isLocalVariableName(String name) {
@@ -261,6 +310,13 @@ final class Context implements EvaluationContext
 	@Override
 	public Context typesOnly() {
 		return withPolicy(policy.typesOnly());
+	}
+
+	/**
+	 * Returns a context for a part of the text that is known not to be executed
+	 */
+	Context skipped() {
+		return withPolicy(policy.skipped());
 	}
 
 	/*
@@ -389,28 +445,5 @@ final class Context implements EvaluationContext
 	private Set<String> getTags(Object construct) {
 		Tags tags = run.config.getTags();
 		return tags.isEmpty() ? Collections.emptySet() : run.tagsByConstruct.computeIfAbsent(construct, c -> tags.getTags(c, false));
-	}
-
-	/**
-	 * Sets local variables. Local variables are part of the run, so they may be set even without side
-	 * effects. User variables are only written back in runs with side effects.
-	 */
-	static final class LocalSetter implements Value.Setter
-	{
-		private final LocalVariable	variable;
-		private final boolean		writeThrough;
-
-		LocalSetter(LocalVariable variable, boolean writeThrough) {
-			this.variable = variable;
-			this.writeThrough = writeThrough;
-		}
-
-		@Override
-		public void set(@Nullable Object object) {
-			variable.value = object;
-			if (writeThrough && variable.writeThrough != null && object != Value.INDETERMINATE) {
-				variable.writeThrough.accept(object);
-			}
-		}
 	}
 }

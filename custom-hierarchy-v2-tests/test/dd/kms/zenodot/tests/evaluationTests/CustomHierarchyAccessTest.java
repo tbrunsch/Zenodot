@@ -55,6 +55,15 @@ public class CustomHierarchyAccessTest
 		assertInstanceOf(SecurityException.class, e.getCause());
 	}
 
+	/**
+	 * The hierarchy begins with a bracket, but {@code (name)[0]} remains an array access
+	 */
+	@Test
+	public void testArrayAccessAfterParentheses() throws Exception {
+		assertEquals(5, createParser(access -> {}).evaluate("int[] array = { 5 }; return (array)[0];"));
+		assertEquals(5, createParser(access -> {}).evaluate("int[] array = { 5 }; int[] first = (int[]) array; return first[0];"));
+	}
+
 	private static CodeParser createParser(AccessListener listener) {
 		return Parsers.createCodeParser(ParserSettingsBuilder.create()
 			.extension(CustomHierarchyExtension.create(CustomHierarchy.ROOT))

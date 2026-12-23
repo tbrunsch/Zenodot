@@ -1,11 +1,10 @@
 package dd.kms.zenodot.v2.java.impl.matching;
 
-import com.google.common.primitives.Primitives;
-import dd.kms.zenodot.v2.java.common.ReflectionUtils;
 import dd.kms.zenodot.v2.java.common.RegexUtils;
 import dd.kms.zenodot.v2.java.api.matching.MatchRating;
 import dd.kms.zenodot.v2.java.api.matching.StringMatch;
 import dd.kms.zenodot.v2.java.api.matching.TypeMatch;
+import dd.kms.zenodot.v2.java.impl.common.Conversions;
 
 import java.util.Objects;
 import java.util.regex.Pattern;
@@ -74,35 +73,18 @@ public class MatchRatings
 			return TypeMatch.FULL;
 		}
 
-		if (actualClass == void.class && expectedClass != void.class) {
+		if (!Conversions.isConvertible(actualClass, expectedClass)) {
 			return TypeMatch.NONE;
 		}
 
 		if (expectedClass.isPrimitive()) {
-			boolean primitiveConvertible = ReflectionUtils.isPrimitiveConvertibleTo(actualClass, expectedClass, false, false);
-			if (actualClass.isPrimitive()) {
-				return primitiveConvertible
-					? TypeMatch.WIDENING    // int -> double
-					: TypeMatch.NONE;		// int -> boolean
-			} else {
-				return primitiveConvertible	? TypeMatch.BOXED	// Integer -> int or Integer -> double
-					: TypeMatch.NONE;	// Integer -> boolean
-			}
-		} else {
-			if (actualClass.isPrimitive()) {
-				Class<?> actualBoxedClass = Primitives.wrap(actualClass);
-				return actualBoxedClass == expectedClass || expectedClass.isAssignableFrom(actualBoxedClass)
-					? TypeMatch.BOXED	// int -> Integer or int -> Number
-					: TypeMatch.NONE;	// int -> Double or int -> String
-			} else {
-				return	expectedClass.isAssignableFrom(actualClass)	? TypeMatch.INHERITANCE		// ArrayList -> List
-					: TypeMatch.NONE;			// Integer -> Double
-			}
+			return actualClass.isPrimitive()
+				? TypeMatch.WIDENING	// int -> double
+				: TypeMatch.BOXED;		// Integer -> int or Integer -> double
 		}
-	}
-
-	public static boolean isConvertibleTo(Class<?> source, Class<?> target) {
-		return rateTypeMatch(target, source) != TypeMatch.NONE;
+		return actualClass.isPrimitive()
+			? TypeMatch.BOXED			// int -> Integer or int -> Number
+			: TypeMatch.INHERITANCE;	// ArrayList -> List
 	}
 
 	private static class WildcardPatternGenerator

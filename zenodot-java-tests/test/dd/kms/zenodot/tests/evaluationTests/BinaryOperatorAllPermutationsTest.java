@@ -8031,7 +8031,7 @@ public class BinaryOperatorAllPermutationsTest extends EvaluationTest
 			.addTestWithError("o += F2", SemanticException.class)
 			.addTestWithError("o += d2", SemanticException.class)
 			.addTestWithError("o += D2", SemanticException.class)
-			.addTestWithError("o += str2", SemanticException.class)
+			.addTest("o += str2",	"null" + testInstance.str2)
 			.addTestWithError("o += o2", SemanticException.class)
 		;
 

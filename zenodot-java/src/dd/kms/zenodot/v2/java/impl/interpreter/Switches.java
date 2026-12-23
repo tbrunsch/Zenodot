@@ -4,7 +4,6 @@ import com.google.common.primitives.Primitives;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.nodes.ErrorNode;
 import dd.kms.zenodot.v2.core.nodes.Node;
-import dd.kms.zenodot.v2.core.operators.NumericOperations;
 import dd.kms.zenodot.v2.core.parselets.ExpressionStatementNode;
 import dd.kms.zenodot.v2.core.parselets.LiteralNode;
 import dd.kms.zenodot.v2.core.parselets.NameNode;
@@ -220,12 +219,7 @@ final class Switches
 				return targetTypes.get(0);
 			}
 		}
-		JavaType resultType = JavaTypes.NULL_TYPE;
-		for (int i = 0; i < results.values.size(); i++) {
-			JavaType type = ctx.getEffectiveType(results.values.get(i));
-			resultType = i == 0 ? type : JavaHandlers.getConditionalType(resultType, type);
-		}
-		return resultType;
+		return JavaHandlers.getResultType(ctx, results.nodes, results.values);
 	}
 
 	private static boolean canAssignAll(Context ctx, Results results, JavaType targetType) {
@@ -327,11 +321,7 @@ final class Switches
 			// the type could not be determined, e.g. under dynamic typing
 			return value.withoutSetter();
 		}
-		Object object = value.getObject();
-		if (resultType.isPrimitive() && NumericOperations.isNumericType(resultType.toClass()) && object != null && object != Value.INDETERMINATE) {
-			object = NumericOperations.convert(object, resultType.toClass());
-		}
-		return Value.of(object, resultType);
+		return JavaHandlers.convertResult(ctx, node, value, resultType);
 	}
 
 	/**
@@ -449,6 +439,10 @@ final class Switches
 			throw ctx.error(label, "'case null' is not supported");
 		}
 		Value value = ctx.evaluateObject(label, Expectation.hint(selector.labelClass));
+		Object constant = Constants.getValue(ctx, label);
+		if (constant != null) {
+			value = Value.of(constant, value.getDeclaredType());
+		}
 		Value converted;
 		try {
 			converted = Operators.convertForAssignment(ctx, label, value, JavaTypes.of(selector.labelClass));

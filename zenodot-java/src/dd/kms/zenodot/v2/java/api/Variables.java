@@ -1,7 +1,8 @@
 package dd.kms.zenodot.v2.java.api;
 
+import com.google.common.primitives.Primitives;
 import dd.kms.zenodot.v2.core.common.Nullable;
-import dd.kms.zenodot.v2.java.common.ReflectionUtils;
+import dd.kms.zenodot.v2.java.impl.common.Conversions;
 import dd.kms.zenodot.v2.java.types.JavaType;
 import dd.kms.zenodot.v2.java.types.JavaTypes;
 
@@ -34,7 +35,7 @@ public final class Variables
 	}
 
 	/**
-	 * Creates a variable with a declared type. If the class is generic, its type arguments are unknown: use
+	 * Creates a variable with a declared type, to which the value is converted if both are numeric. If the class is generic, its type arguments are unknown: use
 	 * {@link #createVariable(String, JavaType, Object, boolean)} to declare them.
 	 *
 	 * @throws IllegalArgumentException if a variable with that name already exists or if the value is not
@@ -56,8 +57,7 @@ public final class Variables
 		if (variables.containsKey(name)) {
 			throw new IllegalArgumentException("Variable '" + name + "' already exists");
 		}
-		checkAssignable(type.toClass(), value);
-		variables.put(name, new Variable(type, value, isFinal));
+		variables.put(name, new Variable(type, convert(value, type.toClass()), isFinal));
 		return this;
 	}
 
@@ -106,13 +106,21 @@ public final class Variables
 		if (variable.isFinal) {
 			throw new IllegalArgumentException("Variable '" + name + "' is final");
 		}
-		checkAssignable(variable.type.toClass(), value);
-		variable.value = value;
+		variable.value = convert(value, variable.type.toClass());
 	}
 
-	private static void checkAssignable(@Nullable Class<?> type, @Nullable Object value) {
-		if (type != null && value != null && !ReflectionUtils.isConvertibleTo(value.getClass(), type, false, true)) {
-			throw new IllegalArgumentException("Value '" + value + "' is not assignable to type " + type.getName());
+	/**
+	 * A script relies on the value having the declared type, so {@code 7} becomes {@code 7.0} for a {@code double}
+	 */
+	@Nullable
+	private static Object convert(@Nullable Object value, @Nullable Class<?> type) {
+		if (type == null) {
+			return value;
+		}
+		try {
+			return Conversions.convert(value, value == null ? type : Primitives.unwrap(type));
+		} catch (NullPointerException | ClassCastException e) {
+			throw new IllegalArgumentException("Value '" + value + "' is not assignable to type " + type.getName(), e);
 		}
 	}
 

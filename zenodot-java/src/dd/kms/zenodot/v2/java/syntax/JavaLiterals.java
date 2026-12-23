@@ -86,10 +86,13 @@ public final class JavaLiterals
 	 * Converts a string literal including the double quotes. An unterminated literal is converted up to
 	 * its end.
 	 */
+	/**
+	 * Equal string literals yield the same object (JLS 3.10.5)
+	 */
 	public static String parseString(String literal) {
 		boolean terminated = literal.length() >= 2 && literal.endsWith("\"");
 		String content = literal.substring(1, terminated ? literal.length() - 1 : literal.length());
-		return unescape(content);
+		return unescape(content).intern();
 	}
 
 	public static String unescape(String text) {
@@ -106,6 +109,7 @@ public final class JavaLiterals
 			char next = text.charAt(++i);
 			switch (next) {
 				case 't':	builder.append('\t'); break;
+				case 's':	builder.append(' '); break;
 				case 'b':	builder.append('\b'); break;
 				case 'n':	builder.append('\n'); break;
 				case 'r':	builder.append('\r'); break;
