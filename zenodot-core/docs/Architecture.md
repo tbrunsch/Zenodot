@@ -10,9 +10,12 @@ The diagrams are Mermaid diagrams; GitHub renders them, IntelliJ needs the Merma
 ```mermaid
 flowchart BT
     core["zenodot-core<br/><i>tokenizer, Pratt parser, statements,<br/>syntax tree, errors, evaluator,<br/>access listeners, tags, execution limits</i>"]
+    types["zenodot-java-types<br/><i>types with type arguments</i>"]
     java["zenodot-java<br/><i>Java grammar, resolution and evaluation,<br/>completion, public API</i>"]
     hierarchy["custom-hierarchy-v2<br/><i>[parent#child]</i>"]
     directories["directory-completions-v2<br/><i>file paths in string literals</i>"]
+    types --> core
+    java --> types
     java --> core
     hierarchy --> java
     directories --> java
@@ -20,7 +23,7 @@ flowchart BT
 
 Each module has a test module: `zenodot-java-tests` (the ported tests of Zenodot 1 plus tests of the new features in
 `dd.kms.zenodot.tests.v2`), `custom-hierarchy-v2-tests` and `directory-completions-v2-tests`. The core has its own
-tests, among them `CalculatorDslTest`, a small DSL without any Java code.
+tests, among them `CalculatorDslTest`, a small DSL without any Java code. `zenodot-java-types` has its own tests, too.
 
 ## From text to result
 
@@ -253,6 +256,20 @@ case.
 Names are classified from left to right as variable, field, type or package (JLS 6.5.2), so `java.util.List.of(1)` is
 the package `java`, the package `java.util`, the type `List` and a static method.
 
+Types are `JavaType`s of the module `zenodot-java-types`. All logic about generics is in its class `GenericTypes`:
+
+- `getMemberType` replaces the type variables in the type of a member: `E` in `List<E>.get` becomes `Channel` for a
+  `List<Channel>`. For an inherited member, `asSuper` first determines the super type that declares it.
+- `getFunctionParameterTypes` and `getFunctionReturnType` do the same for lambdas and method references, with the
+  special rule for wildcards (JLS 9.9).
+- `getRuntimeType` transfers the type arguments of the declared type to the runtime class. The runtime class may not be
+  generic itself, but use type variables of its enclosing class or method, e.g. `TreeMap.EntrySet`.
+
+The interpreter calls these methods where a member is accessed (`Members`, `Executables`, `Lambdas`,
+`MethodReferences`) and caches the results per call site. Overloads are still selected by classes, as Java does after
+erasure. `Context.checkIsInstanceOfDeclaredType` throws the `ClassCastException` for elements that do not match their
+type argument. A handler that uses the object of a value directly must call it before.
+
 A `var` declaration (recognized by `Types.isVar`) evaluates its initializer without an expectation and declares the
 variable with the declared type of the resulting value.
 
@@ -305,15 +322,16 @@ See also the list in [Findings](Findings.md#implementation-2026-12).
 
 - The default characters of the custom hierarchy are `[`, `#`, `]` instead of `{`, `#`, `}`.
 - Assignments of a reference value to a more specific type are accepted when a cast would be valid; the type is
-  checked at runtime. Reason: generic types are erased (`String s = list.get(0)`).
-- Method references match erased functional interfaces leniently: if no method matches strictly, a parameter that
-  can be cast is accepted, and the cast is checked at runtime. So `map(String::length)` works although `apply` takes
-  an `Object`. Several lenient matches are ambiguous under static and mixed typing; dynamic typing selects by the
+  checked at runtime. Reason: type arguments are not always known (`String s = list.get(0)` for a list passed as `this`).
+- Method references match functional interfaces leniently: if no method matches strictly, a parameter that can be cast
+  is accepted, and the cast is checked at runtime. So `map(String::length)` works for a stream with unknown elements,
+  although `apply` takes an `Object`. Several lenient matches are ambiguous under static and mixed typing; dynamic typing selects by the
   runtime classes of the arguments on each invocation.
 - Lambdas implement only the functional method of their interface (plus `toString`, `hashCode` and `equals`); default
-  methods are not supported. Lambda parameters without declared types get erased types.
+  methods are not supported. Lambda parameters without declared types get their types from the receiver of the call.
 - Compiling under dynamic typing runs an analysis without side effects; members that the declared type does not have
   are resolved when the compiled expression is executed.
+- Values declared with an interface also have the public methods of `Object`, e.g. `list.toString()` (JLS 9.2).
 - Number literals follow Java: hexadecimal, octal and binary literals and underscores. Zenodot 1 only knew decimal
   literals, so `010` is now 8 instead of an error.
 - The parser classes of the old Zenodot (`TokenStream` and others) do not exist anymore; their tests were replaced by

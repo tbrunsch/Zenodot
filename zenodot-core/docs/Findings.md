@@ -396,5 +396,24 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   - Each fix was reverted in a copy; the tests `AccessListenerTest`, `CodeExecutionTest`, `ConstructReportTest`,
     `ErrorReportingTest` and `VariablesTest` failed each time. The test of the tag-based
     allow list guards no fix, because tags worked before.
-- Test counts of the last full run: `zenodot-core` 24, `zenodot-java` 4, `zenodot-java-tests` 23,037 (4 skipped as in
-  the old suite), `custom-hierarchy-v2-tests` 67, `directory-completions-v2-tests` 196.
+- Generics, stage 1 (2026-12-23), see Concept, [Generics](Concept.md#generics):
+  - The 16 scripts of the API review: static typing runs all of them (before: 7). Dynamic typing runs 15; the
+    remaining one is the overload that dynamic typing selects by the runtime class.
+  - 28 further scripts with collections, streams and maps: all run under static typing except for one that calls
+    `Comparator.reversed()` on a lambda of the script (default methods of lambdas, see Backlog).
+  - 9 candidates for stage 2: static typing runs one (`Comparator.comparing(Channel::getName)`) and rejects 8:
+    `map(c -> c.getName())` followed by `findFirst().get().length()` or `filter(n -> n.startsWith("a"))`,
+    `Arrays.asList("a").get(0).length()`, `Collections.max(…).intValue()`, `Comparator.comparing(c -> …)`,
+    `new ArrayList<>(channels).get(0).getMean()`, `toArray(new Channel[0])[0].getMean()` and `var` with `groupingBy`. Dynamic
+    typing runs 6 of these 8.
+  - Guava's `TypeToken` (tried with version 33.7): fails with an `AssertionError` for own implementations of `Type`, and
+    has no rule for lambdas with `? super` types. The comparison test lists the cases in which Zenodot differs.
+  - An element with an interface type lost the methods of `Object`: `runnables.get(0).equals(…)` worked as long as the
+    element was an `Object`. Interfaces now have these methods, also in completions.
+  - `Field.getGenericType()` parses the signature on each call, because Java returns a new `Field` object each time.
+    Without a cache, a loop with `list.get(i)` was up to four times slower.
+  - Speed compared to the version before (minimum of four JVMs, Java 17): loops, method calls and list access differ by
+    less than 10%. A call of a lambda body takes 0.07 to 0.17 µs more, because its result is converted to the return type.
+  - Each check for wrong elements and the other central places were removed in a copy; `GenericsTest` failed each time.
+- Test counts of the last full run: `zenodot-core` 24, `zenodot-java-types` 15, `zenodot-java` 4, `zenodot-java-tests`
+  23,068 (4 skipped as in the old suite), `custom-hierarchy-v2-tests` 67, `directory-completions-v2-tests` 196.

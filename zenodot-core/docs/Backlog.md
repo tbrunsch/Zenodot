@@ -9,14 +9,16 @@ Script, Java 8, Java > 8, Extras, Tags, Agents, Docs.
 
 All items are implemented.
 
-## Next: generics
+## Next: typing of code
 
 Decided on 2026-12-23: generics come before the documentation, because static typing rejects much valid Java without
-them. Order: generics, then the decision about dynamic typing for code, then the introduction.
+them. Stage 1 is implemented, see Concept, [Generics](Concept.md#generics). Order: exceptions in
+extensions, stage 2, then the decision about dynamic typing for code, then the introduction.
 
 | Item | Theme | Note |
 |---|---|---|
-| Generics in the type model | Java 8 | Stage 1: types from the receiver, e.g. the result of `List<Channel>.get` and the lambda parameters of `List<Channel>.sort`. Stage 2, types from lambda results as in `map(c -> c.getName())`, is decided after stage 1. All logic goes into a utility class of its own. |
+| Exceptions in extensions | Script | Decided on 2026-12-23. A runtime exception in the handler of an extension reaches the host directly: the script cannot catch it, and it has no position (from reading the code; write a test first). `Context.evaluate` knows whether a node belongs to an extension and should turn the exception into one of the script, with the position of the node and the original exception as cause, but only during the execution. Then `(Channel) value.getObject()` in a handler does the right thing for wrong elements (see Concept, [Generics](Concept.md#generics)), and no public check is needed. Errors and signals of Zenodot must pass unchanged. |
+| Generics, stage 2 | Java 8 | Decided on 2026-12-23, see Concept, [Generics](Concept.md#generics): infer the type variables of methods from the expected type, the arguments and the results of lambdas. Until then, static typing needs a typed variable, a declared lambda parameter type or a cast. Design the details first. 9 candidate scripts are in Findings. `RunState.lambdaResultTypes` contains only classes and needs the type arguments. |
 | Drop dynamic typing for code | Script | Only if static typing with generics handles typical agent scripts. Expressions keep all modes. |
 
 ## P2: documentation and samples
@@ -54,13 +56,14 @@ them. Order: generics, then the decision about dynamic typing for code, then the
 | Explicit type arguments of calls | Java 8 | `Collections.<String>emptyList()`; parse and drop. |
 | `-2147483648` and `-9223372036854775808L` | Java 8 | Probably rejected as out of range because the literal is parsed before the minus is applied (inferred from code; write a test first). |
 | Hex floating-point literals | Java 8 | `0x1.8p1`; the token rule has no `p` exponent. |
+| Several bounds | Java 8 | For `T extends Number & Comparable<T>` only the first bound is considered, so an unknown `T` has no `compareTo`. |
 | Annotations | Java 8 | Parse and ignore (locals, parameters). |
 | Lambda changes a captured local | Java 8 | Lambdas capture the live scope, so a lambda can change an outer local, which Java rejects. Reject assignments to outer locals inside a lambda body. |
 | Method references with type arguments | Java 8 | `ArrayList<String>::new` and `List::<String>of` need lookahead to tell `<` apart from the comparison. |
 | Labels for `break`/`continue` | Script | Additional statement parselet. |
 | Local and anonymous classes | Script | Needs types declared in the script (type model) and, for classes that are not interfaces, bytecode generation. |
 | Full compilation units (class declarations) | Script | Same as above. |
-| Generic methods in scripts | Java 8 | `<T> T first(List<T> list)` is an error that says to use concrete types or `Object`. Type parameters could be erased to their bounds; without generics in the type model, the result would then be an `Object`. |
+| Generic methods in scripts | Java 8 | `<T> T first(List<T> list)` is an error that says to use concrete types or `Object`. Type parameters could be erased to their bounds; without stage 2 of generics, the result would then be an `Object`. |
 | Constant variables | Java 8 | `final int x = 5; byte b = x;` is rejected; Java accepts it because `x` is a constant variable (JLS 4.12.4). Narrowing currently considers only literals and operators on them. |
 | Default methods of lambdas | Java 8 | A lambda implements only the functional method (plus `toString`, `hashCode`, `equals`). |
 | Extension methods | Extras | The host registers static methods, e.g. `ChannelUtils.mean(Channel)`, so that `channel.mean()` works. Lets a host offer a small, curated API. Fits `GeneralizedExecutable`; what is left to do is in Findings, [Implementation](Findings.md#implementation-2026-12), "Generalized executables". To decide: lookup rules (does a method of the class hide it?) and which parameter index string literal completions use. |

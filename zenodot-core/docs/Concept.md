@@ -238,11 +238,11 @@ Implementation notes are in Findings, [Implementation](Findings.md#implementatio
 
 Decided and implemented on 2026-12-22. The Java rules are in Findings, [Java syntax](Findings.md#java-syntax).
 
-- **Type**: a `var` variable gets the declared type of its initializer, with generics erased: `var i = 1` is an
-  `int`, `var b = (byte) 1` a `byte`, `var o = list.get(0)` an `Object` (Java infers the type argument). The
-  variable behaves like one declared with that type, so `o.length()` works only under dynamic typing.
+- **Type**: a `var` variable gets the declared type of its initializer: `var i = 1` is an `int`, `var b = (byte) 1` a
+  `byte`, and for a `List<String>`, `var s = list.get(0)` is a `String` (see [Generics](#generics)). The variable
+  behaves like one declared with that type.
 - **Places**: local declarations, the initialization of a classic `for`, the variable of a for-each loop (the
-  component type of an array, `Object` for an `Iterable`) and lambda parameters (`(var a, var b) -> …`, implicitly
+  component type of an array or the element type of an `Iterable`) and lambda parameters (`(var a, var b) -> …`, implicitly
   typed). `final var` is allowed.
 - **Errors**: `var` without an initializer, with `null`, a lambda, a method reference or an array initializer as
   initializer, in a declaration of several variables, with array brackets (`var a[]`, `var[] a`), and lambda
@@ -330,7 +330,8 @@ Decided on 2026-12-22.
 - A method reference is allowed wherever a lambda is: as argument, in a declaration or assignment, after a cast, as
   result of a lambda body, and as the whole text of a `LambdaExpressionParser`. Without a functional interface as
   target type it is an error.
-- Matching: generics are erased, so `map(String::length)` sees `apply(Object)`. A method is first matched strictly
+- Matching: the parameter types of the functional interface follow from the receiver, see [Generics](#generics). If they
+  are unknown, `map(String::length)` sees `apply(Object)`. A method is first matched strictly
   (the parameters of the functional method are convertible to the receiver and the parameters of the referenced
   method). If no method matches, a parameter that can be cast is accepted as well; the cast is checked at runtime.
   Boxing and varargs follow the rules of method calls.
@@ -369,8 +370,53 @@ Decided on 2026-12-22.
 
 ### Type model
 
-Zenodot gets its own type interface instead of `java.lang.Class`. The first implementation wraps `Class`. Later ones
-can represent types declared in a script, and generics.
+Zenodot has its own type interface `JavaType` instead of `java.lang.Class`. It describes a class with its type
+arguments. Another implementation could represent types declared in a script.
+
+### Generics
+
+Decided and implemented on 2026-12-23 (stage 1). Example: `getChannels().get(0).getMean()` with
+`List<Channel> getChannels()`. The declared type of `getChannels()` is `List<Channel>`. `List<E>.get` returns `E`, which
+is `Channel` for this receiver, so `getMean()` is found without a cast.
+
+- **What is known**: types follow from the receiver: results and parameters of methods, fields, elements in a for-each
+  loop, `var`, and the parameters of lambdas and method references (`channels.sort((a, b) -> …)`). This applies to all
+  evaluation modes. With runtime types, the type arguments still come from the declared type: an `ArrayList` declared
+  as `List<Channel>` is an `ArrayList<Channel>`.
+- **What is not known**: type variables of methods are not inferred. In `stream.map(c -> c.getName())`, the `R` of the
+  resulting `Stream<R>` is unknown, and so is the element type of `Arrays.asList(1, 2)`. They will be inferred in
+  stage 2, see below. The type arguments of `new ArrayList<>()`, of `this` and of variables that the host passes
+  with a `Class` are unknown, too.
+- **Unknown types** are treated like their bound, usually `Object`. As before, such a value can be assigned to a more
+  specific type; the type is checked at runtime: `Channel c = unknownList.get(0);`.
+- **Wrong classes are errors, wrong type arguments are not**: `Integer i = names.get(0);` is an error for a
+  `List<String>`. `List<Object> l = names;` is accepted, although Java rejects it, because type arguments are often
+  unknown.
+- **Wrong elements**: a `List<Integer>` can contain a `String`, because nobody checks the elements. As in Java, the
+  script can read it as an `Object`, but using it as an `Integer` is a `ClassCastException` that the script can catch.
+  Under dynamic typing the class of the element counts.
+- **Wildcards and bounds** follow Java. Elements of `List<? extends Channel>` are channels, those of
+  `List<? super Channel>` objects, but a lambda for `Consumer<? super Channel>` receives channels. If a type parameter
+  has several bounds (`T extends Number & Comparable<T>`), only the first one is considered.
+- **Host**: `JavaTypes.parameterized(List.class, Channel.class)` can be passed as the type of a variable or, for the
+  methods `…ForType`, of `this`.
+- **Error messages** name types with their type arguments; unknown ones are `?`.
+- **Own code instead of Guava's `TypeToken`**: `TypeToken` only accepts the `Type` implementations it knows, so types
+  declared in scripts would not be possible. It also treats the parameters of lambdas for `? super` types as `Object`. A
+  test compares both for the results that should be the same.
+
+**Stage 2** (decided on 2026-12-23, not implemented yet): the type variables of a method are inferred in a fixed order:
+
+1. from the expected type: in `l.sort(Comparator.comparing(c -> c.getMean()))`, `sort` expects a comparator for channels,
+   so `c` is a `Channel`;
+2. from the ordinary arguments: `Arrays.asList("a")` is a `List<String>`;
+3. from the results of lambdas and method references, from left to right: `map(c -> c.getName())` gives a
+   `Stream<String>`.
+
+Java solves all conditions of a call together, which is not planned. If a type variable stays unclear or the conditions
+contradict each other, it is unknown, as in stage 1. An unknown type is better than a wrong one, which would reject valid
+code: `Arrays.asList(1, 2.5)` must not be a `List<Integer>`. The results are to be compared with those of `javac`. The
+details, e.g. arguments of different types, are to be designed first.
 
 ### Completion
 

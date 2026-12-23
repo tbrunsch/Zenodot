@@ -222,8 +222,9 @@ private static Value evaluate(SafeNavigationNode node, EvaluationContext ctx) {
 		return member;
 	}
 	// the result may be null, so primitive results are boxed
-	Class<?> resultClass = Primitives.wrap(member.getDeclaredClass());
-	return ctx.createValue(targetIsNull ? null : member.getObject(), JavaTypes.of(resultClass));
+	JavaType type = member.getDeclaredType();
+	JavaType resultType = type.isPrimitive() ? JavaTypes.of(Primitives.wrap(type.toClass())) : type;
+	return ctx.createValue(targetIsNull ? null : member.getObject(), resultType);
 }
 ```
 
