@@ -5,13 +5,15 @@
 Zenodot 1.0 is a rework of the parser. It consists of new modules with the root package `dd.kms.zenodot.v2`. The modules of version 0.5 are still part of the project and unchanged.
 
   - New module `zenodot-core`: a parsing core (tokenizer, Pratt parser for expressions, statements, error reporting) without Java-specific parts. It can also be used for simple DSLs.
+  - New module `zenodot-java-types`: Java types with type arguments, used by `zenodot-java`.
   - New module `zenodot-java`: Java expressions and code on top of `zenodot-core`. It replaces the module `zenodot`.
   - New modules `custom-hierarchy-v2` and `directory-completions-v2`: the extensions of version 0.5 for `zenodot-java`.
   - Code blocks: the new `CodeParser` evaluates, compiles and completes code with local variables, `if`, `while`, `do`, `for` (including enhanced `for`), `break`, `continue`, `return`, `throw` and `try`/`catch`/`finally`.
   - Code can start with `import` and `import static` declarations. Java's rules for conflicting and ambiguous imports apply to them together with the imports of the settings, which count as if they were written at the start of the code.
   - Code can declare methods at the top level. They can be called before their declaration, be overloaded and use the variables declared before them. As in JShell, access modifiers and `static` have no effect. Generic methods are not supported.
   - Class, interface, enum, record and package declarations and anonymous classes are not supported. Each of them is reported as a single error that says what to do instead, where possible.
-  - Local variables, `for` variables and lambda parameters can be declared with `var`. The variable gets the declared type of the initializer; generic types are not inferred.
+  - Local variables, `for` variables and lambda parameters can be declared with `var`. The variable gets the declared type of the initializer.
+  - Generics: types that follow from the receiver are known, e.g. `channels.get(0).getMean()` and `channels.sort((a, b) -> …)` for a `List<Channel>`. Type variables of methods are not inferred, e.g. the result type of `map(c -> c.getName())`; such values are treated as `Object`.
   - `switch` statements in the classic and the arrow form, and switch expressions with `yield`. Labels can be numbers, characters, strings and enum constants (unqualified or qualified); patterns are not supported. Jump statements without a target (`break` outside of a loop or switch, `yield` outside of a switch expression, `return` inside a switch expression) are reported at the statement.
   - Added support for method references (`::`), the postfix operators `++` and `--`, the conditional operator `? :`, lambdas with code blocks, comments, and hexadecimal, octal and binary number literals with underscores.
   - Access listeners are called before every access of a script and can deny it, e.g. to allow only the constructs on a list. Classes, fields, methods and constructors can be tagged, and Zenodot reports every construct a text uses with its tags.
@@ -21,7 +23,8 @@ Zenodot 1.0 is a rework of the parser. It consists of new modules with the root 
   - Naming a class does not initialize it anymore. A class is initialized at the first access to a static member or constructor during execution, after the access listeners.
   - Errors: the reported error is the one that starts furthest left. At the same position a semantic error is preferred over a syntax error. `ParseException.getErrors()` lists all errors found by the analysis. Several expectations at the same token are merged into one syntax error.
   - The custom hierarchy uses the characters `[`, `#` and `]` by default instead of `{`, `#` and `}`.
-  - Assignments of a reference value to a more specific type are accepted if a cast would be valid. The type is checked at runtime. Reason: generic types are not inferred.
+  - Assignments of a reference value to a more specific type are accepted if a cast would be valid. The type is checked at runtime. Reason: type arguments are not always known.
+  - Values declared with an interface also have the public methods of `Object`.
   - Assigning, casting or passing `null` to a primitive type throws a `NullPointerException`, as in Java.
   - Texts that are nested too deeply are reported as a `ParseException` instead of a `StackOverflowError`.
   - Completions show a variadic parameter as in Java, e.g. `format(String, Object...)` instead of `format(String, Object[]...)`.
@@ -38,6 +41,7 @@ API changes:
   - New: `getConstructs()` with the result class `ConstructReport`, `getTags()`, `ParseException.getErrors()`, `ParserSettingsBuilder.timeout()`, `stepLimit()`, `importStaticMembers()`, `accessListener()`, `tag()` and `tagRelation()`.
   - The methods of the parsers can be called without a value for `this`. `importClasses()`, `importPackages()` and `importStaticMembers()` also accept varargs.
   - The methods that take the class of `this` instead of its value have been renamed: `compileForType()`, `getCompletionsForType()` and `getExecutableArgumentInfoForType()`. **Attention**: existing calls like `compile(text, MyClass.class)` still compile, but `this` is the `Class` object now.
+  - The methods `…ForType()` and `Variables.createVariable()` also accept a `JavaType`, e.g. `JavaTypes.parameterized(List.class, Channel.class)`. New: `Variables.getJavaType()`.
   - `Variables.setValue()` throws an `IllegalArgumentException` if the value does not match the type of the variable.
   - New: `GeneralizedExecutable`, which describes a method or constructor of a class or a method declared in the code.
   - `CodeCompletionMethod.getMethod()` returns a `GeneralizedExecutable` instead of a `Method`, `ExecutableArgumentInfo.getApplicableExecutableOverloads()` a `Map<GeneralizedExecutable, Boolean>`, and `CallerContext.getExecutables()` a `Set<GeneralizedExecutable>`. `GeneralizedExecutable.getWrappedExecutable()` returns the `Method` or `Constructor`.
