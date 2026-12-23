@@ -72,6 +72,7 @@ final class JavaHandlers
 		config.handler(SwitchNode.class,				handler(Switches::evaluate));
 		config.handler(YieldNode.class,					handler(Switches::yieldStatement));
 		config.handler(ImportNode.class,				handler(ImportDeclarations::evaluate));
+		config.handler(UnsupportedDeclarationNode.class, handler(JavaHandlers::unsupportedDeclaration));
 
 		// completion
 		config.completionProvider(NameNode.class,		Completions::completeName);
@@ -114,6 +115,11 @@ final class JavaHandlers
 	private static Value incompleteOperator(IncompleteOperatorNode node, Context ctx) {
 		ctx.evaluate(node.getOperand());
 		ctx.completeIfTarget(node, null, Expectation.NONE);
+		throw new Signals.SyntaxErrorReached(node);
+	}
+
+	private static Value unsupportedDeclaration(UnsupportedDeclarationNode node, Context ctx) {
+		// the parser has reported the declaration
 		throw new Signals.SyntaxErrorReached(node);
 	}
 

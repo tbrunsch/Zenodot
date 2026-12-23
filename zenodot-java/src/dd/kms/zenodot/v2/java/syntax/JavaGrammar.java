@@ -179,7 +179,8 @@ public final class JavaGrammar
 			})
 			.statement("try", JavaGrammar::parseTry)
 			.statement("switch", JavaGrammar::parseSwitchStatement)
-			.headerStatement("import", JavaGrammar::parseImport);
+			.headerStatement("import", JavaGrammar::parseImport)
+			.headerStatement("package", Declarations::parsePackage);
 		return builder;
 	}
 
@@ -330,6 +331,11 @@ public final class JavaGrammar
 		List<Node> arguments = openingParenthesis.getText().isEmpty()
 			? Collections.emptyList()
 			: Parselets.parseList(parser, ",", ")");
+		if (parser.isAt("{")) {
+			parser.reportError(token.getStart(), parser.getPosition(), "Anonymous classes are not supported. Use a lambda if the type is a functional interface.");
+			Declarations.skipBody(parser);
+			return new UnsupportedDeclarationNode(token.getStart(), parser.getPosition());
+		}
 		return new NewObjectNode(token.getStart(), parser.getPosition(), type, arguments);
 	}
 
@@ -679,12 +685,16 @@ public final class JavaGrammar
 		return new BlockNode(openingBrace.getStart(), parser.getPosition(), statements);
 	}
 
-	private static Node parseDeclarationOrExpressionStatement(Parser parser) {
+	static Node parseDeclarationOrExpressionStatement(Parser parser) {
 		if (isYieldStatement(parser)) {
 			Token token = parser.next();
 			Node expression = parser.parseExpression();
 			parser.expect(";");
 			return new YieldNode(token.getStart(), Math.max(parser.getPosition(), expression.getEnd()), expression);
+		}
+		Node typeDeclaration = Declarations.tryParseTypeDeclaration(parser);
+		if (typeDeclaration != null) {
+			return typeDeclaration;
 		}
 		int start = parser.peek().getStart();
 		Parser.Mark mark = parser.mark();
