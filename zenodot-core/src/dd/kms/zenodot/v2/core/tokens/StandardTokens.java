@@ -1,7 +1,8 @@
 package dd.kms.zenodot.v2.core.tokens;
 
 /**
- * Token types and rules that many simple DSLs need
+ * Token types that many simple DSLs need, with their rules. {@link TokenRules} has the building blocks for other tokens and
+ * for whitespace and comments.
  */
 public final class StandardTokens
 {
@@ -28,19 +29,5 @@ public final class StandardTokens
 	 */
 	public static TokenRule doubleQuotedStrings() {
 		return TokenRules.quoted(STRING, '"', '\\');
-	}
-
-	/**
-	 * String literals in single quotes with backslash as escape character
-	 */
-	public static TokenRule singleQuotedStrings() {
-		return TokenRules.quoted(STRING, '\'', '\\');
-	}
-
-	/**
-	 * Whitespace as only trivia
-	 */
-	public static TokenRule whitespace() {
-		return TokenRules.whitespace();
 	}
 }

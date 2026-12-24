@@ -11,6 +11,7 @@ import dd.kms.zenodot.v2.core.parselets.Parselets;
 import dd.kms.zenodot.v2.core.parser.ParseResult;
 import dd.kms.zenodot.v2.core.parser.Parser;
 import dd.kms.zenodot.v2.core.tokens.StandardTokens;
+import dd.kms.zenodot.v2.core.tokens.TokenRules;
 import dd.kms.zenodot.v2.core.tokens.TokenType;
 import org.junit.jupiter.api.Test;
 
@@ -23,7 +24,7 @@ class DecliningParseletTest
 {
 	private static GrammarBuilder grammarBuilder() {
 		return Grammar.builder()
-			.trivia(StandardTokens.whitespace())
+			.trivia(TokenRules.whitespace())
 			.tokens(StandardTokens.identifiers(), StandardTokens.decimalNumbers())
 			.prefix(StandardTokens.IDENTIFIER, Parselets.name())
 			.prefix(StandardTokens.DECIMAL_NUMBER, Parselets.literal(Double::parseDouble))

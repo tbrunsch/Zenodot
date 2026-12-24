@@ -14,6 +14,7 @@ import dd.kms.zenodot.v2.core.parser.Diagnostics;
 import dd.kms.zenodot.v2.core.parser.ParseResult;
 import dd.kms.zenodot.v2.core.parser.Parser;
 import dd.kms.zenodot.v2.core.tokens.StandardTokens;
+import dd.kms.zenodot.v2.core.tokens.TokenRules;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -24,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ErrorRecoveryTest
 {
 	private static final Grammar	GRAMMAR	= Grammar.builder()
-		.trivia(StandardTokens.whitespace())
+		.trivia(TokenRules.whitespace())
 		.tokens(StandardTokens.identifiers(), StandardTokens.decimalNumbers())
 		.prefix(StandardTokens.IDENTIFIER, Parselets.name())
 		.prefix(StandardTokens.DECIMAL_NUMBER, Parselets.literal(Double::parseDouble))

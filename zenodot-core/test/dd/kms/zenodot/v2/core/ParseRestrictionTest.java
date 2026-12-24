@@ -15,6 +15,7 @@ import dd.kms.zenodot.v2.core.parser.ParseResult;
 import dd.kms.zenodot.v2.core.parser.Parser;
 import dd.kms.zenodot.v2.core.tokens.StandardTokens;
 import dd.kms.zenodot.v2.core.tokens.Token;
+import dd.kms.zenodot.v2.core.tokens.TokenRules;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -34,7 +35,7 @@ class ParseRestrictionTest
 		GrammarBuilder builder = Grammar.builder();
 		builder.symbol(":");
 		return builder
-			.trivia(StandardTokens.whitespace())
+			.trivia(TokenRules.whitespace())
 			.tokens(StandardTokens.identifiers(), StandardTokens.decimalNumbers())
 			.prefix(StandardTokens.IDENTIFIER, ParseRestrictionTest::parseName)
 			.prefix(StandardTokens.DECIMAL_NUMBER, Parselets.literal(Double::parseDouble))

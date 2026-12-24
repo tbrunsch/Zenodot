@@ -20,6 +20,7 @@ import dd.kms.zenodot.v2.core.parselets.*;
 import dd.kms.zenodot.v2.core.parser.ParseResult;
 import dd.kms.zenodot.v2.core.parser.Parser;
 import dd.kms.zenodot.v2.core.tokens.StandardTokens;
+import dd.kms.zenodot.v2.core.tokens.TokenRules;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -39,7 +40,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class CalculatorDslTest
 {
 	private static final Grammar	GRAMMAR	= Grammar.builder()
-		.trivia(StandardTokens.whitespace())
+		.trivia(TokenRules.whitespace())
 		.tokens(StandardTokens.identifiers(), StandardTokens.decimalNumbers())
 		.prefix(StandardTokens.DECIMAL_NUMBER, Parselets.literal(Double::parseDouble))
 		.prefix(StandardTokens.IDENTIFIER, Parselets.name())

@@ -61,7 +61,7 @@ public class IntroductionTest
 	@Test
 	public void testCalculator() throws dd.kms.zenodot.v2.core.eval.EvaluationException {
 		Grammar grammar = Grammar.builder()
-			.trivia(StandardTokens.whitespace())
+			.trivia(TokenRules.whitespace())
 			.tokens(StandardTokens.decimalNumbers(), StandardTokens.identifiers())
 			.prefix(StandardTokens.DECIMAL_NUMBER, Parselets.literal(Double::parseDouble))
 			.prefix(StandardTokens.IDENTIFIER, Parselets.name())
@@ -98,7 +98,7 @@ public class IntroductionTest
 		builder.symbol("from");
 		builder.symbol("where");
 		Grammar grammar = builder
-			.trivia(StandardTokens.whitespace())
+			.trivia(TokenRules.whitespace())
 			.tokens(StandardTokens.identifiers(), StandardTokens.decimalNumbers())
 			.prefix(StandardTokens.IDENTIFIER, Parselets.name())
 			.prefix(StandardTokens.DECIMAL_NUMBER, Parselets.literal(Double::parseDouble))

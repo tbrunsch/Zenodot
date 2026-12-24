@@ -8,6 +8,7 @@ import dd.kms.zenodot.v2.core.operators.OperatorParselets;
 import dd.kms.zenodot.v2.core.parselets.Parselets;
 import dd.kms.zenodot.v2.core.parser.Parser;
 import dd.kms.zenodot.v2.core.tokens.StandardTokens;
+import dd.kms.zenodot.v2.core.tokens.TokenRules;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -20,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class CaretTest
 {
 	private static final Grammar	GRAMMAR	= Grammar.builder()
-		.trivia(StandardTokens.whitespace())
+		.trivia(TokenRules.whitespace())
 		.tokens(StandardTokens.identifiers())
 		.prefix(StandardTokens.IDENTIFIER, Parselets.name())
 		.prefix("(", Parselets.parentheses(")"))
