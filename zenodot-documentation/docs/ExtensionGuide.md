@@ -358,7 +358,7 @@ code; `CalculatorDslTest` does this for variables, `+ - * /`, `<`, assignments a
 
 ```java
 Grammar grammar = Grammar.builder()
-	.trivia(StandardTokens.whitespace())
+	.trivia(TokenRules.whitespace())
 	.tokens(StandardTokens.identifiers(), StandardTokens.decimalNumbers())
 	.prefix(StandardTokens.DECIMAL_NUMBER, Parselets.literal(Double::parseDouble))
 	.prefix(StandardTokens.IDENTIFIER, Parselets.name())

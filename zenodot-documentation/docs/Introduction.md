@@ -103,7 +103,7 @@ This section builds a calculator for texts such as `1 + 2 * x` with the core alo
 
 ```java
 Grammar grammar = Grammar.builder()
-    .trivia(StandardTokens.whitespace())
+    .trivia(TokenRules.whitespace())
     .tokens(StandardTokens.decimalNumbers(), StandardTokens.identifiers())
     .prefix(StandardTokens.DECIMAL_NUMBER, Parselets.literal(Double::parseDouble))
     .prefix(StandardTokens.IDENTIFIER, Parselets.name())
