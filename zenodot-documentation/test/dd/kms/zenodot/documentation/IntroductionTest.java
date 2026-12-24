@@ -94,33 +94,43 @@ public class IntroductionTest
 	 */
 	@Test
 	public void testOwnStatement() {
-		GrammarBuilder builder = Grammar.builder();
+		GrammarBuilder builder = Grammar.builder()
+			.trivia(TokenRules.whitespace())
+			.tokens(StandardTokens.decimalNumbers(), StandardTokens.identifiers())
+			.prefix(StandardTokens.DECIMAL_NUMBER, Parselets.literal(Double::parseDouble))
+			.prefix(StandardTokens.IDENTIFIER, Parselets.name())
+			.infix(">", 5, OperatorParselets.binary())
+			.statement("select", IntroductionTest::parseSelect);
 		builder.symbol("from");
 		builder.symbol("where");
-		Grammar grammar = builder
-			.trivia(TokenRules.whitespace())
-			.tokens(StandardTokens.identifiers(), StandardTokens.decimalNumbers())
-			.prefix(StandardTokens.IDENTIFIER, Parselets.name())
-			.prefix(StandardTokens.DECIMAL_NUMBER, Parselets.literal(Double::parseDouble))
-			.infix(">", 10, OperatorParselets.binary())
-			.statement("select", parser -> {
-				Token select = parser.next();
-				List<Node> parts = new ArrayList<>();
-				parts.add(parser.parseExpression());
-				parser.expect("from");
-				parts.add(parser.parseExpression());
-				if (parser.accept("where")) {
-					parts.add(parser.parseExpression());
-				}
-				return new SequenceNode(select.getStart(), parser.getPosition(), parts);
-			})
-			.build();
+		Grammar grammar = builder.build();
+
 		String text = "select name from channels where rate > 100";
 		ParseResult parseResult = Parser.parseStatements(grammar, text);
 		assertEquals(Collections.emptyList(), parseResult.getSyntaxErrors());
-		List<? extends Node> parts = parseResult.getRoot().getChildren().get(0).getChildren();
-		assertEquals(Arrays.asList("name", "channels", "rate > 100"),
-			parts.stream().map(part -> text.substring(part.getStart(), part.getEnd())).collect(Collectors.toList()));
+		assertEquals(String.join("\n",
+			"SequenceNode 'select name from channels where rate > 100'",
+			"  SequenceNode 'select name from channels where rate > 100'",
+			"    NameNode 'name'",
+			"    NameNode 'channels'",
+			"    BinaryOperationNode 'rate > 100'",
+			"      NameNode 'rate'",
+			"      LiteralNode '100'"), Nodes.describe(parseResult.getRoot(), text).trim());
+
+		assertFalse(Parser.parseStatements(grammar, "select name from channels").hasSyntaxErrors());
+		assertTrue(Parser.parseStatements(grammar, "select name").hasSyntaxErrors());
+	}
+
+	private static Node parseSelect(Parser parser) {
+		Token select = parser.next();
+		List<Node> parts = new ArrayList<>();
+		parts.add(parser.parseExpression());
+		parser.expect("from");
+		parts.add(parser.parseExpression());
+		if (parser.accept("where")) {
+			parts.add(parser.parseExpression());
+		}
+		return new SequenceNode(select.getStart(), parser.getPosition(), parts);
 	}
 
 	/**

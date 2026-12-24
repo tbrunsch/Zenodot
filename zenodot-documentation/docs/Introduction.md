@@ -190,26 +190,70 @@ parselets.
 **The core only contains parselets that many languages need: literals, names, parentheses, calls, operators, and expressions as
 statements.** It has none for loops, blocks or declarations. Those of Java are in the Java layer, and each other language brings
 its own. This is no disadvantage compared to built-in ones, because a parselet is just a function that uses the public methods of
-`Parser`. For example, this one parses `select name from channels where rate > 100`:
+`Parser`.
 
-```java
-builder.symbol("from");
-builder.symbol("where");
-builder.statement("select", parser -> {
-    Token select = parser.next();
-    List<Node> parts = new ArrayList<>();
-    parts.add(parser.parseExpression());
-    parser.expect("from");
-    parts.add(parser.parseExpression());
-    if (parser.accept("where")) {
-        parts.add(parser.parseExpression());
-    }
-    return new SequenceNode(select.getStart(), parser.getPosition(), parts);
-});
+As an example, we extend the calculator from [above](#a-small-language) by a query:
+
+```
+select name from channels where rate > 100
 ```
 
-The two calls of `symbol` make `from` and `where` keywords. The parselet of a statement reads the first token itself, in contrast
-to the other two kinds. A real language would have its own node class instead of `SequenceNode`.
+The names, the number and the comparison are expressions. The calculator already has parselets for names and numbers, and `>` is
+one more operator. Only `select` needs a parselet of its own. It is a `StatementParselet`, written as a method:
+
+```java
+private static Node parseSelect(Parser parser) {
+    Token select = parser.next();               // "select"
+    List<Node> parts = new ArrayList<>();
+    parts.add(parser.parseExpression());        // "name"
+    parser.expect("from");
+    parts.add(parser.parseExpression());        // "channels"
+    if (parser.accept("where")) {
+        parts.add(parser.parseExpression());    // "rate > 100"
+    }
+    return new SequenceNode(select.getStart(), parser.getPosition(), parts);
+}
+```
+
+`expect` reports an error if `from` is missing, whereas `accept` only checks whether there is a `where`. The method reads `select`
+itself, because the parser leaves the first token of a statement to the parselet. Prefix and infix parselets get their token as a
+parameter instead. A real language would have its own node class, e.g. `SelectNode`, instead of the general `SequenceNode`.
+
+The parselet is registered in the grammar like all others. `Grammar.builder()` returns a `GrammarBuilder`; the calculator
+called its methods in a chain:
+
+```java
+GrammarBuilder builder = Grammar.builder()
+    // as in the calculator
+    .trivia(TokenRules.whitespace())
+    .tokens(StandardTokens.decimalNumbers(), StandardTokens.identifiers())
+    .prefix(StandardTokens.DECIMAL_NUMBER, Parselets.literal(Double::parseDouble))
+    .prefix(StandardTokens.IDENTIFIER, Parselets.name())
+    // new
+    .infix(">", 5, OperatorParselets.binary())
+    .statement("select", IntroductionTest::parseSelect);
+builder.symbol("from");
+builder.symbol("where");
+Grammar grammar = builder.build();
+```
+
+`statement("select", …)` makes `select` a keyword. `from` and `where` have no parselets, because they neither start nor continue
+anything on their own. `symbol` makes them keywords, so that the tokenizer does not take them for names.
+
+`Parser.parseStatements(grammar, "select name from channels where rate > 100")` now creates this tree. The outer `SequenceNode`
+contains all statements of the text:
+
+```
+SequenceNode 'select name from channels where rate > 100'
+  SequenceNode 'select name from channels where rate > 100'
+    NameNode 'name'
+    NameNode 'channels'
+    BinaryOperationNode 'rate > 100'
+      NameNode 'rate'
+      LiteralNode '100'
+```
+
+To execute the query, the `Evaluator` would need a function for the new node class, registered with `on(SelectNode.class, …)`.
 
 A statement is simply a part of the text that is not an operand. A language without statements does not register any and is parsed
 with `Parser.parseExpression`.
@@ -279,8 +323,8 @@ application has other things to protect.
 ### Why the Java layer has its own interpreter
 
 **The `Evaluator` can only execute a tree. Java also needs a check before the execution, and completion.** The `Evaluator` is meant
-for small languages like the calculator: there is only one kind of run, and the result of a node is any object. If the text contains
-an unknown name, this shows up when the evaluation gets there.
+for small languages like the calculator: there is only one kind of run, and the result of a node is any object. If the text
+contains an unknown name, this shows up when the evaluation gets there.
 
 The `Interpreter` of the Java layer needs more for each node: the type of the result even if its value is unknown, the type
 that is expected at this place, whether methods may be called, and whether the node is the one to complete. A small language
@@ -419,8 +463,8 @@ This is what happens with `channel.getName()` in the example:
 ## 5. Extensions
 
 **An extension uses the same builders as Java itself.** It implements `ZenodotExtension` with a single method, which gets the
-`GrammarBuilder` for the syntax and the `ResolverBuilder` for the meaning. The Java layer registers the parselet of the dot like
-this:
+`GrammarBuilder` for the syntax and the `ResolverBuilder` for the meaning. `JavaGrammar` registers the parselet
+of the dot like this, where `builder` is the `GrammarBuilder` for the grammar of Java:
 
 ```java
 builder.infix(".", MEMBER_ACCESS, JavaGrammar::parseDot);
