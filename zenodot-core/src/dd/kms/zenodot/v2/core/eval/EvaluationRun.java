@@ -35,6 +35,7 @@ public final class EvaluationRun<C>
 	 * {@link ExecutionBudget} of the run.
 	 *
 	 * @throws ExecutionAbortedError if a limit has been reached or the thread has been interrupted
+	 * @throws IllegalStateException if no node evaluator is registered for the class of the node
 	 */
 	@SuppressWarnings("unchecked")
 	public Object evaluate(Node node, C context) throws EvaluationException {
@@ -45,7 +46,8 @@ public final class EvaluationRun<C>
 		}
 		Evaluator.NodeEvaluator<Node, C> nodeEvaluator = (Evaluator.NodeEvaluator<Node, C>) evaluator.getNodeEvaluator(node.getClass());
 		if (nodeEvaluator == null) {
-			throw new EvaluationException(node, "Cannot evaluate " + node.getClass().getSimpleName());
+			// a bug of the language, not an error in the text
+			throw new IllegalStateException("No node evaluator is registered for " + node.getClass().getName() + ". The language must call Evaluator.Builder.on() for it.");
 		}
 		return nodeEvaluator.evaluate(node, context, this);
 	}

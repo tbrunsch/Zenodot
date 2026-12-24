@@ -171,6 +171,17 @@ class CalculatorDslTest
 		assertEquals(3.0, evaluateExpression("if(sqrt(4) < 3; 3; 4)"));
 	}
 
+	/**
+	 * A forgotten registration is a bug of the language, not an error in the text
+	 */
+	@Test
+	void testMissingNodeEvaluator() {
+		Evaluator<Scope<Object>> evaluator = Evaluator.<Scope<Object>>builder().build();
+		ParseResult parseResult = Parser.parseExpression(GRAMMAR, "1");
+		IllegalStateException exception = assertThrows(IllegalStateException.class, () -> evaluator.evaluate(parseResult, new Scope<>()));
+		assertTrue(exception.getMessage().contains(LiteralNode.class.getName()), exception.getMessage());
+	}
+
 	@Test
 	void testAccessListener() throws EvaluationException {
 		List<Object> arguments = new ArrayList<>();
