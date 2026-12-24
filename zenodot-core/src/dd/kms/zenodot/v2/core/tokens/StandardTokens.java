@@ -18,10 +18,11 @@ public final class StandardTokens
 	}
 
 	/**
-	 * Decimal numbers with optional fraction, e.g. {@code 42} or {@code 3.14}
+	 * Decimal numbers with optional fraction and exponent, e.g. {@code 42}, {@code 3.14}, {@code .5} or {@code 1.5E-3}.
+	 * {@link Double#parseDouble(String)} can convert all of them.
 	 */
 	public static TokenRule decimalNumbers() {
-		return TokenRules.pattern(DECIMAL_NUMBER, "[0-9]+(\\.[0-9]+)?");
+		return TokenRules.pattern(DECIMAL_NUMBER, "([0-9]+(\\.[0-9]*)?|\\.[0-9]+)([eE][+-]?[0-9]+)?");
 	}
 
 	/**

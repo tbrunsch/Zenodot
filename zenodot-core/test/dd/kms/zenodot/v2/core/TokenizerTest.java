@@ -57,6 +57,21 @@ class TokenizerTest
 	}
 
 	@Test
+	void testDecimalNumbers() {
+		for (String number : Arrays.asList("42", "3.14", ".5", "5.", "1e3", "1.5E-3", ".5e+3", "5.e3")) {
+			Token token = Tokenizer.readToken(number + " + 1", 0, CONTEXT);
+			assertEquals(StandardTokens.DECIMAL_NUMBER, token.getType(), number);
+			assertEquals(number, token.getText());
+			Double.parseDouble(token.getText());
+		}
+		// an exponent needs digits
+		for (String text : Arrays.asList("2e", "2e+", "2em")) {
+			assertEquals("2", Tokenizer.readToken(text, 0, CONTEXT).getText(), text);
+		}
+		assertEquals(Arrays.asList(StandardTokens.IDENTIFIER), types("e3", 0, 1));
+	}
+
+	@Test
 	void testTriviaAreSkipped() {
 		assertEquals(Arrays.asList(StandardTokens.IDENTIFIER, StandardTokens.IDENTIFIER, TokenType.END_OF_TEXT),
 			types("a /* comment */ // line\n b ", 0, 3));
