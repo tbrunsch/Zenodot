@@ -390,7 +390,7 @@ public final class Parser
 		if (node == null) {
 			node = parsePrefix(token, token.getType());
 		}
-		return node != null ? node : missingExpression(token);
+		return node != null ? node : missingNode(token, "an expression");
 	}
 
 	@Nullable
@@ -469,15 +469,15 @@ public final class Parser
 		return isPostfixOperator;
 	}
 
-	private Node missingExpression(Token token) {
-		reportUnexpected(token, "an expression");
+	private Node missingNode(Token token, String description) {
+		reportUnexpected(token, description);
 		if (token.is(TokenType.END_OF_TEXT)) {
 			// the incomplete enclosing nodes extend to the end of the text, which may be the caret position
 			setPosition(token.getStart());
 		} else if (token.is(TokenType.CARET)) {
 			consume(token);
 		}
-		return new ErrorNode(token.getStart(), token.getStart(), "Expected an expression");
+		return new ErrorNode(token.getStart(), token.getStart(), "Expected " + description);
 	}
 
 	/*
@@ -498,11 +498,16 @@ public final class Parser
 			if (node == null) {
 				node = parseStatement(grammar.getStatementParselet(token.getType()));
 			}
-			if (node == null) {
-				node = parseStatement(grammar.getDefaultStatementParselet());
+			if (node != null) {
+				return node;
 			}
+			StatementParselet defaultParselet = grammar.getDefaultStatementParselet();
+			if (defaultParselet == null) {
+				return missingNode(token, "a statement");
+			}
+			node = parseStatement(defaultParselet);
 			if (node == null) {
-				throw new IllegalStateException("The grammar does not define how to parse the statement at " + token);
+				throw new IllegalStateException("The default statement parselet returned null for the statement at " + token);
 			}
 			return node;
 		} finally {

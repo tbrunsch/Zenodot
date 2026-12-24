@@ -119,6 +119,7 @@ public class IntroductionTest
 
 		assertFalse(Parser.parseStatements(grammar, "select name from channels").hasSyntaxErrors());
 		assertTrue(Parser.parseStatements(grammar, "select name").hasSyntaxErrors());
+		assertTrue(Parser.parseStatements(grammar, "name").hasSyntaxErrors());
 	}
 
 	private static Node parseSelect(Parser parser) {

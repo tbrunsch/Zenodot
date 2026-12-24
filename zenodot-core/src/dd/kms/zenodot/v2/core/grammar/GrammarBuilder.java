@@ -168,7 +168,7 @@ public final class GrammarBuilder
 
 	/**
 	 * Sets the parselet for statements that do not start with a token a statement parselet is registered
-	 * for. Usually this parses an expression statement.
+	 * for. Usually this parses an expression statement. Without a default parselet, such a statement is a syntax error.
 	 */
 	public GrammarBuilder defaultStatement(StatementParselet parselet) {
 		registerSymbolsOf(parselet);

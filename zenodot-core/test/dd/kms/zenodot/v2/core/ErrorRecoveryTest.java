@@ -62,6 +62,43 @@ class ErrorRecoveryTest
 		assertTrue(Nodes.getText(lastStatement, result.getText()).contains("a"));
 	}
 
+	/**
+	 * A language may only have statements with a keyword and thus no default statement
+	 */
+	@Test
+	void testUnknownStatementWithoutDefaultStatement() {
+		Grammar grammar = Grammar.builder()
+			.trivia(TokenRules.whitespace())
+			.tokens(StandardTokens.identifiers())
+			.prefix(StandardTokens.IDENTIFIER, Parselets.name())
+			.statement("select", parser -> {
+				parser.next();
+				return parser.parseExpression();
+			})
+			.statement("repeat", parser -> {
+				parser.next();
+				return parser.parseStatement();
+			})
+			.build();
+
+		ParseResult result = Parser.parseStatements(grammar, "select a b select c");
+		assertEquals(1, result.getSyntaxErrors().size());
+		Diagnostic error = result.getSyntaxErrors().get(0);
+		assertEquals("Expected a statement, but found 'b'", error.getMessage());
+		assertEquals(9, error.getStart());
+		List<? extends Node> statements = result.getRoot().getChildren();
+		assertEquals("c", ((NameNode) statements.get(statements.size() - 1)).getName());
+
+		// a nested statement is missing at the end of the text
+		result = Parser.parseStatements(grammar, "repeat ");
+		assertEquals(1, result.getSyntaxErrors().size());
+		assertTrue(result.getSyntaxErrors().get(0).isIncomplete());
+
+		// completion at the start of a statement
+		result = Parser.parseStatements(grammar, "", 0);
+		assertTrue(result.getRoot().getChildren().get(0) instanceof ErrorNode);
+	}
+
 	@Test
 	void testPathAtCaret() {
 		String text = "f(a, b";
