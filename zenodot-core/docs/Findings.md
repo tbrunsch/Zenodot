@@ -515,5 +515,5 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   throws an exception. This showed that the `?.` example of the Extension Guide lacked the check. A missing handler was
   reported as an error in the text, although it is a bug of the extension. The core
   `Evaluator` did the same and now throws an `IllegalStateException`, too.
-- Test counts of the last full run: `zenodot-core` 33, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
+- Test counts of the last full run: `zenodot-core` 34, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
   23,094 (4 skipped as in the old suite), `zenodot-documentation` 11, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.
