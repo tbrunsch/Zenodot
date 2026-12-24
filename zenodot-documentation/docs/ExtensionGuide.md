@@ -378,7 +378,8 @@ ParseResult result = Parser.parseStatements(grammar, "x = 2; y = x * 3; if(x < y
 ```
 
 `Evaluator` maps node classes to evaluation functions, `Scope` holds variables, and `NumericOperations` implements
-arithmetic and comparisons with Java's numeric promotion. The parse result contains the syntax errors and the tree;
+arithmetic and comparisons with Java's numeric promotion. If a node class has no function, evaluating it throws an
+`IllegalStateException`. The parse result contains the syntax errors and the tree;
 `Nodes.getPathAt(root, position)` gives the nodes at a position, e.g. for own completions.
 
 Each `evaluator.evaluate(parseResult, scope)` is one `EvaluationRun`. Node evaluators evaluate child nodes with
