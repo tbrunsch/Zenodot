@@ -203,21 +203,21 @@ one more operator. Only `select` needs a parselet of its own. It is a `Statement
 
 ```java
 private static Node parseSelect(Parser parser) {
-    Token select = parser.next();               // "select"
-    List<Node> parts = new ArrayList<>();
-    parts.add(parser.parseExpression());        // "name"
+    Token select = parser.next();              // "select"
+    Node result = parser.parseExpression();    // "name"
     parser.expect("from");
-    parts.add(parser.parseExpression());        // "channels"
-    if (parser.accept("where")) {
-        parts.add(parser.parseExpression());    // "rate > 100"
-    }
-    return new SequenceNode(select.getStart(), parser.getPosition(), parts);
+    Node source = parser.parseExpression();    // "channels"
+    Node condition = parser.accept("where")
+        ? parser.parseExpression()             // "rate > 100"
+        : null;
+    return new SelectNode(select.getStart(), parser.getPosition(), result, source, condition);
 }
 ```
 
-`expect` reports an error if `from` is missing, whereas `accept` only checks whether there is a `where`. The method reads `select`
-itself, because the parser leaves the first token of a statement to the parselet. Prefix and infix parselets get their token as a
-parameter instead. A real language would have its own node class, e.g. `SelectNode`, instead of the general `SequenceNode`.
+`expect` reads `from` and reports an error if it is missing. `accept` reads `where` if it is there, and returns whether it was.
+The method reads `select` itself, because the parser leaves the first token of a statement to the parselet. Prefix and infix
+parselets get their token as a parameter instead. `SelectNode` is a class of the new language. It only stores its position and its
+three parts, and returns the parts in `getChildren()`.
 
 The parselet is registered in the grammar like all others. `Grammar.builder()` returns a `GrammarBuilder`; the calculator
 called its methods in a chain:
@@ -238,14 +238,15 @@ Grammar grammar = builder.build();
 ```
 
 `statement("select", …)` makes `select` a keyword. `from` and `where` have no parselets, because they neither start nor continue
-anything on their own. `symbol` makes them keywords, so that the tokenizer does not take them for names.
+anything on their own. `symbol` makes them keywords, so that the tokenizer does not take them for names. It is not part of the
+chain because it returns the `TokenType` of the keyword instead of the builder. Here, the type is not needed.
 
-`Parser.parseStatements(grammar, "select name from channels where rate > 100")` now creates this tree. The outer `SequenceNode`
-contains all statements of the text:
+`Parser.parseStatements(grammar, "select name from channels where rate > 100")` now creates this tree. The root is a
+`SequenceNode` with all statements of the text, here only one:
 
 ```
 SequenceNode 'select name from channels where rate > 100'
-  SequenceNode 'select name from channels where rate > 100'
+  SelectNode 'select name from channels where rate > 100'
     NameNode 'name'
     NameNode 'channels'
     BinaryOperationNode 'rate > 100'
@@ -253,7 +254,7 @@ SequenceNode 'select name from channels where rate > 100'
       LiteralNode '100'
 ```
 
-To execute the query, the `Evaluator` would need a function for the new node class, registered with `on(SelectNode.class, …)`.
+To execute the query, the `Evaluator` would need a function for `SelectNode`, registered with `on(SelectNode.class, …)`.
 
 A statement is simply a part of the text that is not an operand. A language without statements does not register any and is parsed
 with `Parser.parseExpression`.

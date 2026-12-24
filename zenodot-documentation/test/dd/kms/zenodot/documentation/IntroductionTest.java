@@ -1,9 +1,11 @@
 package dd.kms.zenodot.documentation;
 
+import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.eval.Evaluator;
 import dd.kms.zenodot.v2.core.eval.Scope;
 import dd.kms.zenodot.v2.core.grammar.Grammar;
 import dd.kms.zenodot.v2.core.grammar.GrammarBuilder;
+import dd.kms.zenodot.v2.core.nodes.AbstractNode;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.nodes.Nodes;
 import dd.kms.zenodot.v2.core.nodes.SequenceNode;
@@ -110,7 +112,7 @@ public class IntroductionTest
 		assertEquals(Collections.emptyList(), parseResult.getSyntaxErrors());
 		assertEquals(String.join("\n",
 			"SequenceNode 'select name from channels where rate > 100'",
-			"  SequenceNode 'select name from channels where rate > 100'",
+			"  SelectNode 'select name from channels where rate > 100'",
 			"    NameNode 'name'",
 			"    NameNode 'channels'",
 			"    BinaryOperationNode 'rate > 100'",
@@ -124,14 +126,33 @@ public class IntroductionTest
 
 	private static Node parseSelect(Parser parser) {
 		Token select = parser.next();
-		List<Node> parts = new ArrayList<>();
-		parts.add(parser.parseExpression());
+		Node result = parser.parseExpression();
 		parser.expect("from");
-		parts.add(parser.parseExpression());
-		if (parser.accept("where")) {
-			parts.add(parser.parseExpression());
+		Node source = parser.parseExpression();
+		Node condition = parser.accept("where")
+			? parser.parseExpression()
+			: null;
+		return new SelectNode(select.getStart(), parser.getPosition(), result, source, condition);
+	}
+
+	private static final class SelectNode extends AbstractNode
+	{
+		private final Node	result;
+		private final Node	source;
+		@Nullable
+		private final Node	condition;
+
+		SelectNode(int start, int end, Node result, Node source, @Nullable Node condition) {
+			super(start, end);
+			this.result = result;
+			this.source = source;
+			this.condition = condition;
 		}
-		return new SequenceNode(select.getStart(), parser.getPosition(), parts);
+
+		@Override
+		public List<Node> getChildren() {
+			return condition == null ? Arrays.asList(result, source) : Arrays.asList(result, source, condition);
+		}
 	}
 
 	/**
