@@ -38,7 +38,8 @@ CodeParser parser = Parsers.createParserBuilder(ParserSettingsBuilder.create().b
 Object count = parser.evaluate(script);
 ```
 
-The test `IntroductionTest` in this module contains the examples and checks what this document says about them.
+The complete example is the test `ChannelScriptTest` in this module, which also checks what this document says about running such
+scripts. The tests of other examples are named where the examples are explained.
 
 ### Three layers
 
@@ -161,6 +162,8 @@ Each function gets three arguments:
 
 `NumericOperations.arithmetic` calculates with numbers of different types as Java does.
 
+The complete example is `CalculatorTest`.
+
 ### Syntax is registered per token
 
 **A `Grammar` is a table: for each token, it contains the parselet that parses what the token starts or continues.** There are
@@ -231,7 +234,7 @@ GrammarBuilder builder = Grammar.builder()
     .prefix(StandardTokens.IDENTIFIER, Parselets.name())
     // new
     .infix(">", 5, OperatorParselets.binary())
-    .statement("select", IntroductionTest::parseSelect);
+    .statement("select", QueryTest::parseSelect);
 builder.symbol("from");
 builder.symbol("where");
 Grammar grammar = builder.build();
@@ -256,6 +259,8 @@ SequenceNode 'select name from channels where rate > 100'
 
 To execute the query, the `Evaluator` would need a function for `SelectNode`, registered with `on(SelectNode.class, …)`.
 
+The complete example is `QueryTest`.
+
 A statement is simply a part of the text that is not an operand. A language without statements does not register any and is parsed
 with `Parser.parseExpression`.
 
@@ -277,6 +282,8 @@ depends on whitespace, there are several ways:
 
 There is no ready-made support for blocks that are defined by their indentation, as in Python. Parselets would have to compare
 the positions of the lines themselves.
+
+The test `WhitespaceTest` contains the examples with `5km` and with line breaks.
 
 ### Several parselets for one token
 
