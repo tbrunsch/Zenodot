@@ -173,6 +173,20 @@ class CalculatorDslTest
 	}
 
 	/**
+	 * Many syntax errors leave no error node in the tree, so the evaluation would not notice them
+	 */
+	@Test
+	void testTextWithSyntaxErrorsIsNotEvaluated() {
+		for (String text : new String[]{ "(1 + 2;", "1 + 2 3;", "x = 2; y = ;" }) {
+			Scope<Object> scope = new Scope<>();
+			ParseResult parseResult = Parser.parseStatements(GRAMMAR, text);
+			IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> evaluate(parseResult, scope), text);
+			assertTrue(exception.getMessage().contains("Expected"), exception.getMessage());
+			assertEquals(Collections.emptySet(), scope.getNames(), text);
+		}
+	}
+
+	/**
 	 * A forgotten registration is a bug of the language, not an error in the text
 	 */
 	@Test

@@ -3,6 +3,7 @@ package dd.kms.zenodot.v2.core.eval;
 import dd.kms.zenodot.v2.core.access.AccessListener;
 import dd.kms.zenodot.v2.core.access.Tags;
 import dd.kms.zenodot.v2.core.nodes.Node;
+import dd.kms.zenodot.v2.core.parser.Diagnostics;
 import dd.kms.zenodot.v2.core.parser.ParseResult;
 
 import java.util.ArrayList;
@@ -39,12 +40,16 @@ public final class Evaluator<C>
 	}
 
 	/**
-	 * Evaluates the syntax tree of {@code parseResult} in one run. A syntax error is reported as
-	 * {@link EvaluationException} when its error node is evaluated.
+	 * Evaluates the syntax tree of {@code parseResult} in one run. Check {@link ParseResult#hasSyntaxErrors()} before: the tree
+	 * of a text with syntax errors is incomplete, so its evaluation could return a wrong result or stop halfway.
 	 *
+	 * @throws IllegalArgumentException if the text has syntax errors
 	 * @throws ExecutionAbortedError if a limit has been reached or the thread has been interrupted
 	 */
 	public Object evaluate(ParseResult parseResult, C context) throws EvaluationException {
+		if (parseResult.hasSyntaxErrors()) {
+			throw new IllegalArgumentException("A text with syntax errors cannot be evaluated: " + Diagnostics.selectReported(parseResult.getSyntaxErrors()));
+		}
 		ExecutionBudget budget = ExecutionBudget.start(limits);
 		try {
 			EvaluationRun<C> run = new EvaluationRun<>(this, parseResult.getText(), budget);

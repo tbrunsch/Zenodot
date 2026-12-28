@@ -5,7 +5,6 @@ import dd.kms.zenodot.v2.core.access.AccessKind;
 import dd.kms.zenodot.v2.core.access.AccessListener;
 import dd.kms.zenodot.v2.core.access.ConstructUse;
 import dd.kms.zenodot.v2.core.common.Nullable;
-import dd.kms.zenodot.v2.core.nodes.ErrorNode;
 import dd.kms.zenodot.v2.core.nodes.Node;
 
 import java.util.Arrays;
@@ -41,9 +40,6 @@ public final class EvaluationRun<C>
 	public Object evaluate(Node node, C context) throws EvaluationException {
 		throwIfStopped();
 		budget.step(text, node);
-		if (node instanceof ErrorNode) {
-			throw new EvaluationException(node, ((ErrorNode) node).getMessage());
-		}
 		Evaluator.NodeEvaluator<Node, C> nodeEvaluator = (Evaluator.NodeEvaluator<Node, C>) evaluator.getNodeEvaluator(node.getClass());
 		if (nodeEvaluator == null) {
 			// a bug of the language, not an error in the text
