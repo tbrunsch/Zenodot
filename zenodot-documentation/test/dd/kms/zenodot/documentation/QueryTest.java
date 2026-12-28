@@ -85,8 +85,7 @@ public class QueryTest
 	private static Node parseSelect(Parser parser) {
 		Token select = parser.next();
 		Node result = parseName(parser, "a column name");
-		parser.skipTo("from");
-		parser.expect("from");
+		parser.expectOrSkipTo("from");
 		Node source = parseName(parser, "a table name");
 		Node condition = parser.accept("where")
 			? parser.parseExpression()

@@ -210,8 +210,7 @@ an error. Hence, only the condition is parsed with `parseExpression()`, and the 
 private static Node parseSelect(Parser parser) {
     Token select = parser.next();                         // "select"
     Node result = parseName(parser, "a column name");     // "name"
-    parser.skipTo("from");                                // only after an error
-    parser.expect("from");
+    parser.expectOrSkipTo("from");
     Node source = parseName(parser, "a table name");      // "channels"
     Node condition = parser.accept("where")
         ? parser.parseExpression()                        // "rate > 100"
@@ -225,10 +224,10 @@ private static Node parseName(Parser parser, String description) {
 }
 ```
 
-`expect` reads `from` and reports an error if it is missing. With a token type instead of a text, it reads any token of this type,
-here any name, and the description is for the error message. `skipTo` does nothing if `from` comes next. Otherwise, it reports the
-error and skips the text before `from`, so that the rest of the query is parsed as usual: for `select name > 200 from channels`,
-the only error is "Expected 'from', but found '>'". `accept` reads `where` if it is there, and returns whether it was.
+`expect` reads a token of the given type, here any name, or reports an error if something else comes next. The description is for
+the error message. `expectOrSkipTo` reads `from`. If something else comes first, it reports an error and skips the text before
+`from`, so that the rest of the query is parsed as usual: for `select name > 200 from channels`, the only error is "Expected
+'from', but found '>'". `accept` reads `where` if it is there, and returns whether it was.
 The method reads `select` itself, because the parser leaves the first token of a statement to the parselet. Prefix and infix
 parselets get their token as a parameter instead. `SelectNode` is a class of the new language. It only stores its position and its
 three parts, and returns the parts in `getChildren()`.
@@ -322,8 +321,9 @@ result is a `ParseResult` with the tree and all errors. There are two reasons:
 - An exception lists all errors that were found. If the script contains the typo `getNam` and ends with `return count +;`, it
   reports both, so nobody has to fix one error to see the next.
 
-A wrong token must not cause errors in the correct text after it. In `f(x y); g();`, the parselet for the call therefore skips
-the `y` with `Parser.skipTo(")")`. If the `)` is missing, as in `f(x; g();`, nothing is skipped, because the `;` comes first.
+A wrong token should not cause errors in the text after it. In `f(x y, z); g();`, the parser therefore only skips the `y`
+(`Parser.continueList`) and continues with the argument `z`. If the `)` is missing, as in `f(x; g();`, it skips nothing, because the
+`;` comes first.
 
 For completion, the parser also gets the position of the caret. If nothing has been typed there yet, as in `f(|)`, it creates an
 empty node at the caret, so that there is something to complete.

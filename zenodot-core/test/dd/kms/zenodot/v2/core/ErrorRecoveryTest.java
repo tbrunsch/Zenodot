@@ -17,6 +17,7 @@ import dd.kms.zenodot.v2.core.tokens.StandardTokens;
 import dd.kms.zenodot.v2.core.tokens.TokenRules;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -71,7 +72,7 @@ class ErrorRecoveryTest
 		for (String text : new String[]{ "f(a b); c;", "f(a b, d); c;", "f(a (b) d); c;", "(a b) + d; c;" }) {
 			ParseResult result = Parser.parseStatements(GRAMMAR, text);
 			assertEquals(1, result.getSyntaxErrors().size(), text);
-			assertTrue(result.getSyntaxErrors().get(0).getMessage().startsWith("Expected ')'"), text);
+			assertTrue(result.getSyntaxErrors().get(0).getMessage().contains("')', but found"), text);
 			assertEquals(2, result.getRoot().getChildren().size(), text);
 		}
 	}
@@ -89,6 +90,44 @@ class ErrorRecoveryTest
 		assertNotSkipped("a ) ;", ";");
 		assertNotSkipped("a ( )", ")");
 		assertSkipped("a ( ; ) )", ")", 8, ";");
+	}
+
+	@Test
+	void testContinueList() {
+		assertList("a, d)", "[a, d]");
+		assertList("a b, d)", "[a, d]", "Expected ',' or ')', but found 'b'");
+		assertList("a b)", "[a]", "Expected ',' or ')', but found 'b'");
+		assertList("a b (c, c), d)", "[a, d]", "Expected ',' or ')', but found 'b'");
+		// the separator may belong to something else if the closing bracket is missing
+		assertList("a b c, d;", "[a]", "Expected ',' or ')', but found 'b'");
+		assertList("a", "[a]", "Expected ',' or ')'");
+	}
+
+	private static void assertList(String text, String expectedElements, String... expectedErrors) {
+		Parser parser = new Parser(GRAMMAR, text);
+		List<String> elements = new ArrayList<>();
+		do {
+			elements.add(parser.expect(StandardTokens.IDENTIFIER, "a name").getText());
+		} while (parser.continueList(",", ")", ";"));
+		assertEquals(expectedElements, elements.toString(), text);
+		assertEquals(Arrays.asList(expectedErrors), parser.getErrors().stream().map(Diagnostic::getMessage).collect(Collectors.toList()), text);
+	}
+
+	/**
+	 * {@code skipTo} does not report a missing symbol, {@code expectOrSkipTo} does
+	 */
+	@Test
+	void testOptionalAndRequiredSymbol() {
+		Parser parser = new Parser(GRAMMAR, "a;");
+		parser.skipTo(")");
+		assertFalse(parser.hasErrors());
+		parser.expectOrSkipTo(")");
+		assertTrue(parser.hasErrors());
+		assertEquals(0, parser.getPosition());
+
+		parser = new Parser(GRAMMAR, "a ) b");
+		assertEquals(")", parser.expectOrSkipTo(")").getText());
+		assertEquals("b", parser.peek().getText());
 	}
 
 	private static void assertSkipped(String text, String symbol, int expectedStart, String... stopSymbols) {

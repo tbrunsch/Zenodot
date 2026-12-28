@@ -203,14 +203,6 @@ public final class JavaGrammar
 		}
 	}
 
-	/**
-	 * Skips what does not belong into the brackets, but not the next statement if the closing bracket is missing
-	 */
-	static void expectClosingBracket(Parser parser, String closingBracket) {
-		parser.skipTo(closingBracket, ";");
-		parser.expect(closingBracket);
-	}
-
 	/*
 	 * Expressions
 	 */
@@ -258,7 +250,7 @@ public final class JavaGrammar
 		}
 		parser.reset(mark);
 		Node expression = parser.parseExpression();
-		expectClosingBracket(parser, ")");
+		parser.expectOrSkipTo(")", ";");
 		return new ParenthesizedNode(token.getStart(), parser.getPosition(), expression);
 	}
 
@@ -307,8 +299,7 @@ public final class JavaGrammar
 				Token nameToken = parser.expect(JavaTokens.IDENTIFIER, "a parameter name");
 				NameNode name = new NameNode(nameToken.getStart(), nameToken.getEnd(), nameToken.getText());
 				parameters.add(new LambdaParameterNode(start, Math.max(start, nameToken.getEnd()), type, name));
-			} while (parser.accept(","));
-			expectClosingBracket(parser, ")");
+			} while (parser.continueList(",", ")", ";"));
 		}
 		return parseLambdaBody(parser, openingParenthesis.getStart(), parameters);
 	}
@@ -339,7 +330,7 @@ public final class JavaGrammar
 					break;
 				}
 				dimensionExpressions.add(parser.parseExpression());
-				expectClosingBracket(parser, "]");
+				parser.expectOrSkipTo("]", ";");
 				dimensions++;
 			}
 			ArrayInitializerNode initializer = null;
@@ -368,13 +359,12 @@ public final class JavaGrammar
 	public static ArrayInitializerNode parseArrayInitializer(Parser parser) {
 		Token openingBrace = parser.expect("{");
 		List<Node> elements = new ArrayList<>();
-		while (!parser.isAt("}")) {
+		while (!parser.accept("}")) {
 			elements.add(parser.isAt("{") ? parseArrayInitializer(parser) : parser.parseExpression());
-			if (!parser.accept(",")) {
+			if (!parser.continueList(",", "}", ";")) {
 				break;
 			}
 		}
-		expectClosingBracket(parser, "}");
 		return new ArrayInitializerNode(openingBrace.getStart(), parser.getPosition(), elements);
 	}
 
@@ -470,7 +460,7 @@ public final class JavaGrammar
 			return parseClassKeyword(parser, arrayType);
 		}
 		Node index = parser.parseExpression();
-		expectClosingBracket(parser, "]");
+		parser.expectOrSkipTo("]", ";");
 		return new ArrayAccessNode(left.getStart(), parser.getPosition(), left, index);
 	}
 
@@ -911,7 +901,7 @@ public final class JavaGrammar
 	private static Node parseParenthesizedCondition(Parser parser) {
 		parser.expect("(");
 		Node condition = parser.parseExpression();
-		expectClosingBracket(parser, ")");
+		parser.expectOrSkipTo(")", ";");
 		return condition;
 	}
 
@@ -946,7 +936,7 @@ public final class JavaGrammar
 				if (parser.accept(":")) {
 					NameNode name = new NameNode(nameToken.getStart(), nameToken.getEnd(), nameToken.getText());
 					Node iterable = parser.parseExpression();
-					expectClosingBracket(parser, ")");
+					parser.expectOrSkipTo(")", ";");
 					Node body = parser.parseStatement();
 					return new ForEachNode(token.getStart(), parser.getPosition(), isFinal, type, name, iterable, body);
 				}
@@ -960,19 +950,16 @@ public final class JavaGrammar
 				} while (parser.accept(","));
 			}
 		}
-		parser.skipTo(";", "{");
-		parser.expect(";");
+		parser.expectOrSkipTo(";", "{");
 		Node condition = parser.isAt(";") ? null : parser.parseExpression();
-		parser.skipTo(";", "{");
-		parser.expect(";");
+		parser.expectOrSkipTo(";", "{");
 		List<Node> updates = new ArrayList<>();
-		if (!parser.isAt(")")) {
+		if (!parser.accept(")")) {
 			do {
 				Node expression = parser.parseExpression();
 				updates.add(new ExpressionStatementNode(expression.getStart(), expression.getEnd(), expression));
-			} while (parser.accept(","));
+			} while (parser.continueList(",", ")", ";"));
 		}
-		expectClosingBracket(parser, ")");
 		Node body = parser.parseStatement();
 		return new ForNode(token.getStart(), parser.getPosition(), initializers, condition, updates, body);
 	}
@@ -991,7 +978,7 @@ public final class JavaGrammar
 			} while (parser.accept("|"));
 			Token nameToken = parser.expect(JavaTokens.IDENTIFIER, "an exception variable name");
 			NameNode name = new NameNode(nameToken.getStart(), nameToken.getEnd(), nameToken.getText());
-			expectClosingBracket(parser, ")");
+			parser.expectOrSkipTo(")", ";");
 			BlockNode catchBody = parseBlock(parser);
 			catchClauses.add(new CatchClauseNode(catchToken.getStart(), parser.getPosition(), types, name, catchBody));
 		}

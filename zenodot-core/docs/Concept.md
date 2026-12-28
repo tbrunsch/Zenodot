@@ -98,6 +98,9 @@ statements; their parselet asks the parser whether it is still in the header and
 - After an error in brackets or in the header of a `for`, the text up to the closing bracket or the `;` is skipped with
   `Parser.skipTo`, but not beyond a stop symbol, an unmatched closing bracket or the caret. If several tokens in a row cannot
   start a statement, then only the first one is reported (decided on 2026-12-28).
+- In a list, only the text up to the next separator is skipped, so `f(x y, z)` has the arguments `x` and `z`. This is a
+  heuristic: a separator only counts if the closing bracket can be reached. Without it, the comma may belong to the next
+  statement, as in `f(x` followed by `int a, b;` in the next line (decided on 2026-12-28).
 
 Example `a.b.c!`, where `a.b` does not exist: syntax error at `!` (position 5), semantic error at `b` (position 2).
 Reported: "`a.b` does not exist".

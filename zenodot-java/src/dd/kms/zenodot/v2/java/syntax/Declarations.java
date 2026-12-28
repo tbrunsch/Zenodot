@@ -164,8 +164,7 @@ final class Declarations
 					parser.reportError(previous.getStart(), previous.getEnd(), "Only the last parameter can have a variable number of arguments");
 				}
 				parameters.add(parseParameter(parser));
-			} while (parser.accept(","));
-			JavaGrammar.expectClosingBracket(parser, ")");
+			} while (parser.continueList(",", ")", ";"));
 		}
 		List<TypeNode> exceptionTypes = new ArrayList<>();
 		if (parser.accept("throws")) {

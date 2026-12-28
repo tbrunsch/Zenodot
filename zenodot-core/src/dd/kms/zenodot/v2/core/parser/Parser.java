@@ -364,27 +364,78 @@ public final class Parser
 
 	/**
 	 * Skips the tokens before the next symbol or keyword {@code symbol} and reports that {@code symbol} was expected instead of
-	 * the first one. Parselets call this before {@link #expect(String)}, so that an error does not affect the text after
-	 * {@code symbol}. Example: in {@code f(x y); g();}, only {@code y} is skipped if the parselet for calls uses
-	 * {@code skipTo(")")}.<br>
+	 * the first one, so that an error does not affect the text after {@code symbol}. Parselets call this before an optional part.
+	 * Example: in {@code select a from b foo where c}, {@code skipTo("where")} skips {@code foo}. For a required symbol, use
+	 * {@link #expectOrSkipTo(String, String...)}, for lists {@link #continueList(String, String, String...)}.<br>
 	 * <br>
 	 * Text in nested parentheses, square brackets and braces is skipped as a whole. Nothing is skipped or reported if
-	 * {@code symbol} is probably missing, so that {@link #expect(String)} reports it: if one of {@code stopSymbols}, a closing
-	 * bracket without an opening one or the end of the text comes first, or if {@code symbol} is too far away. When completing
-	 * a text, the caret is not skipped either.
+	 * {@code symbol} is probably missing: if one of {@code stopSymbols}, a closing bracket without an opening one or the end of
+	 * the text comes first, or if {@code symbol} is too far away. When completing a text, the caret is not skipped either.
 	 */
 	public void skipTo(String symbol, String... stopSymbols) {
-		if (isAt(symbol)) {
-			return;
+		if (!isAt(symbol)) {
+			trySkipTo(symbol, stopSymbols, symbol);
 		}
+	}
+
+	/**
+	 * Consumes the symbol or keyword {@code symbol} like {@link #expect(String)}. If something else comes first, then it is
+	 * skipped under the conditions of {@link #skipTo(String, String...)}. Example: in {@code f(x y); g();}, only {@code y} is
+	 * skipped with {@code expectOrSkipTo(")", ";")}, and nothing in {@code f(x; g();}.
+	 */
+	public Token expectOrSkipTo(String symbol, String... stopSymbols) {
+		skipTo(symbol, stopSymbols);
+		return expect(symbol);
+	}
+
+	/**
+	 * Returns whether another element of a list follows. Parselets call this after each element: it consumes {@code separator}
+	 * and returns true, or consumes {@code close} and returns false.<br>
+	 * <br>
+	 * If something else comes first, then it is skipped under the conditions of {@link #skipTo(String, String...)}, but only up to
+	 * the next separator if there is one: {@code f(x y, z)} has the arguments {@code x} and {@code z}. If {@code close} cannot be
+	 * reached, then nothing is skipped, because the separator may belong to something else, e.g. to a declaration in the next
+	 * line: <code>f(x &#92;n int a, b;</code>. In this case, the missing symbol is reported and the list ends.
+	 */
+	public boolean continueList(String separator, String close, String... stopSymbols) {
+		skipCaret();
+		if (accept(separator)) {
+			return true;
+		}
+		if (!isAt(close)) {
+			Mark mark = mark();
+			boolean closeFound = skipTokensTo(close, stopSymbols);
+			reset(mark);
+			if (closeFound) {
+				if (trySkipTo(separator, new String[]{ close }, separator, close)) {
+					return accept(separator);
+				}
+				trySkipTo(close, stopSymbols, separator, close);
+			}
+			if (!isAt(close)) {
+				reportUnexpected(peek(), "'" + separator + "'");
+			}
+		}
+		expect(close);
+		return false;
+	}
+
+	/**
+	 * Returns false without skipping or reporting anything if {@code symbol} cannot be reached
+	 */
+	private boolean trySkipTo(String symbol, String[] stopSymbols, String... expectedSymbols) {
 		Mark mark = mark();
 		Token firstToken = peek();
-		reportUnexpected(firstToken, "'" + symbol + "'");
+		for (String expectedSymbol : expectedSymbols) {
+			reportUnexpected(firstToken, "'" + expectedSymbol + "'");
+		}
 		boolean found = skipTokensTo(symbol, stopSymbols);
 		boolean caretSkipped = firstToken.getStart() <= caretPosition && caretPosition <= peek().getStart();
 		if (!found || caretSkipped) {
 			reset(mark);
+			return false;
 		}
+		return true;
 	}
 
 	private boolean skipTokensTo(String symbol, String[] stopSymbols) {

@@ -518,8 +518,11 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
 - Statements without a default parselet (2026-12-24): if a grammar had no default statement parselet, a text with an unknown
   statement led to an `IllegalStateException`. Now it is a syntax error, and the parser continues with the next statement.
 - Text after an error (2026-12-28): a wrong token in brackets ended the statement, and the rest of it was parsed as new statements.
-  `switch (x y) { case 1: a(); } b();` gave 6 errors and no cases. With `Parser.skipTo` before the closing brackets, it gives
-  one. In 29 wrong Java texts, the number of errors fell from 59 to 35; texts with a missing bracket give the same result as before.
+  `switch (x y) { case 1: a(); } b();` gave 6 errors and no cases. With `Parser.skipTo`, `expectOrSkipTo` and
+  `continueList`, it gives one. In 29 wrong Java texts, the number of errors fell from 59 to 35; texts with a missing bracket give the same result as before.
+  javac 17 always ends the arguments at the first wrong token: `f(x y, z);` gives 5 syntax errors there and one here.
+  The search is limited to 1,000 tokens. The slowest text found, 2,000 times `f(a b ` without closing brackets, takes about 1.3 s
+  to parse, 0.06 s without the search; 8,000 times `f(a b;` takes 0.1 s.
   Skipping up to a missing `;` was not added: in `a() b();`, it would skip `b()`, which the parser can parse.
-- Test counts of the last full run: `zenodot-core` 38, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
-  23,097 (4 skipped as in the old suite), `zenodot-documentation` 12, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.
+- Test counts of the last full run: `zenodot-core` 40, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
+  23,099 (4 skipped as in the old suite), `zenodot-documentation` 12, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.

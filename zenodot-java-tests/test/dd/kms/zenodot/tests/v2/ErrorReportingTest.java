@@ -133,8 +133,26 @@ public class ErrorReportingTest
 		assertSyntaxErrors("switch (1 2) { case 1: break; } int i = 1;", "Expected ')', but found '2'");
 		assertSyntaxErrors("try { } catch (Exception e f) { } int i = 1;", "Expected ')', but found 'f'");
 		assertSyntaxErrors("for (int i = 0; i < 3 4; i++) { }", "Expected ';', but found '4'");
-		assertSyntaxErrors("String.valueOf(1 2); int i = 1;", "Expected ')', but found '2'");
-		assertSyntaxErrors("int[] a = { 1 2, 3 }; a[0 1] = 2;", "Expected '}', but found '2'", "Expected ']', but found '1'");
+		assertSyntaxErrors("String.valueOf(1 2); int i = 1;", "Expected ',' or ')', but found '2'");
+		assertSyntaxErrors("int[] a = { 1 2, 3 }; a[0 1] = 2;", "Expected ',' or '}', but found '2'", "Expected ']', but found '1'");
+	}
+
+	/**
+	 * The arguments after a wrong token are analyzed, so their errors are reported, too
+	 */
+	@Test
+	public void testArgumentAfterWrongTokenIsAnalyzed() {
+		String code = "Math.max(1 2, unknown); int i = 1;";
+		ParseException e = assertThrows(ParseException.class, () -> parser.evaluate(code, null));
+		assertEquals(Arrays.asList(code.indexOf("2"), code.indexOf("unknown")), getStarts(e.getErrors()), e.getErrors()::toString);
+	}
+
+	/**
+	 * If the closing bracket is missing, a comma in the next statement does not continue the arguments
+	 */
+	@Test
+	public void testDeclarationAfterMissingClosingBracket() {
+		assertSyntaxErrors("String.valueOf(1\nint a = 1, b = 2; a = b;", "Expected ',', ')' or ';', but found 'int'");
 	}
 
 	/**
