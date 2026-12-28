@@ -11,6 +11,12 @@ import java.util.Comparator;
 public final class Diagnostics
 {
 	/**
+	 * Message for texts whose processing exceeds the stack, because the parser and the evaluation are recursive. A long
+	 * chain such as {@code 1 + 1 + ...} is a deep syntax tree as well.
+	 */
+	public static final String	NESTED_TOO_DEEPLY	= "The text is nested too deeply or contains too long a chain of operators or calls";
+
+	/**
 	 * Order of reporting: the error that starts furthest left comes first. At the same position, a semantic or
 	 * evaluation error wins over a syntax error, because it usually explains why the parser failed.
 	 */

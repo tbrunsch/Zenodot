@@ -5,6 +5,7 @@ import com.google.common.primitives.Primitives;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.eval.ExecutionAbortedError;
 import dd.kms.zenodot.v2.core.eval.Scope;
+import dd.kms.zenodot.v2.core.nodes.ErrorNode;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.nodes.Nodes;
 import dd.kms.zenodot.v2.core.parselets.NameNode;
@@ -44,12 +45,6 @@ import java.util.*;
  */
 public final class Interpreter
 {
-	/**
-	 * Parser and handlers are recursive, so the depth of the syntax tree is limited by the stack of the thread. A long
-	 * chain such as {@code 1 + 1 + ...} is a deep tree as well.
-	 */
-	private static final String				NESTED_TOO_DEEPLY	= "The text is nested too deeply or contains too long a chain of operators or calls";
-
 	private final ParserSettings			settings;
 	private final ResolverConfiguration		config;
 	private final Variables					variables;
@@ -96,21 +91,17 @@ public final class Interpreter
 		return Value.indeterminate(thisType);
 	}
 
-	private ParseResult parse(Source source) throws SyntaxException {
+	private ParseResult parse(Source source) {
 		return parse(source, -1);
 	}
 
 	/**
 	 * @param caretPosition	the position at which the text is to be completed, otherwise -1
 	 */
-	private ParseResult parse(Source source, int caretPosition) throws SyntaxException {
-		try {
-			return source.code
-				? Parser.parseStatements(config.getGrammar(), source.text, caretPosition)
-				: Parser.parseExpression(config.getGrammar(), source.text, caretPosition);
-		} catch (StackOverflowError e) {
-			throw new SyntaxException(source.text, 0, NESTED_TOO_DEEPLY, e);
-		}
+	private ParseResult parse(Source source, int caretPosition) {
+		return source.code
+			? Parser.parseStatements(config.getGrammar(), source.text, caretPosition)
+			: Parser.parseExpression(config.getGrammar(), source.text, caretPosition);
 	}
 
 	/**
@@ -158,8 +149,6 @@ public final class Interpreter
 			ParseResult parseResult = parse(source);
 			RunState analysis = analyse(parseResult, source, thisValue, getAnalysisPolicy(settings.getEvaluationMode()), expectation, new ResolutionCache());
 			return createConstructReport(analysis, getSortedErrors(parseResult, analysis));
-		} catch (SyntaxException e) {
-			return new ConstructReport(ImmutableList.of(), e.getErrors(), false);
 		} catch (ExecutionAbortedException e) {
 			throw (ExecutionAbortedError) e.getCause();
 		}
@@ -308,14 +297,16 @@ public final class Interpreter
 	}
 
 	/**
-	 * Returns the innermost node at the caret for which completion providers are registered
+	 * Returns the innermost node at the caret for which completion providers are registered. An error node is only something to
+	 * complete if it is empty; otherwise, the text could not be parsed at all.
 	 */
 	@Nullable
 	private Node findCompletionTarget(Node root, int caretPosition) {
 		List<Node> path = Nodes.getPathAt(root, caretPosition);
 		for (int i = path.size() - 1; i >= 0; i--) {
 			Node node = path.get(i);
-			if (config.hasCompletionProvider(node.getClass())) {
+			boolean isUnparsedText = node instanceof ErrorNode && node.getStart() < node.getEnd();
+			if (config.hasCompletionProvider(node.getClass()) && !isUnparsedText) {
 				return node;
 			}
 		}
@@ -377,7 +368,7 @@ public final class Interpreter
 			abortIfInterrupted(run, e);
 			run.addDiagnostic(Diagnostic.evaluationError(e.node.getStart(), e.node.getEnd(), Signals.EvaluationFailed.describe(e.getThrown()), e.getThrown()));
 		} catch (StackOverflowError e) {
-			run.addDiagnostic(Diagnostic.syntaxError(root.getStart(), root.getEnd(), NESTED_TOO_DEEPLY, false));
+			run.addDiagnostic(Diagnostic.syntaxError(root.getStart(), root.getEnd(), Diagnostics.NESTED_TOO_DEEPLY, false));
 		} catch (ExecutionAbortedError e) {
 			throw new ExecutionAbortedException(e);
 		} finally {
@@ -402,7 +393,7 @@ public final class Interpreter
 			throw toParseException(source.text, e);
 		} catch (StackOverflowError e) {
 			// only possible if the analysis has been skipped (dynamic typing) or had more stack left
-			throw new EvaluationException(source.text, root.getStart(), NESTED_TOO_DEEPLY, e);
+			throw new EvaluationException(source.text, root.getStart(), Diagnostics.NESTED_TOO_DEEPLY, e);
 		} catch (ExecutionAbortedError e) {
 			throw new ExecutionAbortedException(e);
 		} finally {

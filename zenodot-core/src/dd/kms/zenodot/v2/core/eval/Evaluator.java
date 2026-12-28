@@ -44,6 +44,8 @@ public final class Evaluator<C>
 	 * of a text with syntax errors is incomplete, so its evaluation could return a wrong result or stop halfway.
 	 *
 	 * @throws IllegalArgumentException if the text has syntax errors
+	 * @throws EvaluationException if a node evaluator throws it, if an access listener blocks an access, or if the evaluation
+	 * exceeds the stack, e.g. because the text is nested too deeply
 	 * @throws ExecutionAbortedError if a limit has been reached or the thread has been interrupted
 	 */
 	public Object evaluate(ParseResult parseResult, C context) throws EvaluationException {
@@ -55,6 +57,8 @@ public final class Evaluator<C>
 			EvaluationRun<C> run = new EvaluationRun<>(this, parseResult.getText(), budget);
 			try {
 				return run.evaluate(parseResult.getRoot(), context);
+			} catch (StackOverflowError e) {
+				throw new EvaluationException(parseResult.getRoot(), Diagnostics.NESTED_TOO_DEEPLY, e);
 			} finally {
 				// replaces any other result or exception
 				run.throwIfStopped();

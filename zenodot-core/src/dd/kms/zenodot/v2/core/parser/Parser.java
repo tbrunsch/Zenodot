@@ -15,12 +15,14 @@ import dd.kms.zenodot.v2.core.tokens.TokenType;
 import dd.kms.zenodot.v2.core.tokens.Tokenizer;
 
 import java.util.*;
+import java.util.function.Function;
 
 /**
  * Pratt parser for expressions and recursive descent parser for statements, driven by a {@link Grammar}.<br>
  * <br>
  * The parser does not stop at the first syntax error. It records the error, builds as much of the tree as
- * possible and returns the tree together with all syntax errors. Parselets use the methods of this class
+ * possible and returns the tree together with all syntax errors. Only if a text is nested too deeply, the whole tree is one
+ * {@link ErrorNode}. Parselets use the methods of this class
  * to read tokens, to parse subexpressions and statements, and to report errors.
  */
 public final class Parser
@@ -36,14 +38,15 @@ public final class Parser
 	 * Parses {@code text} as one expression to complete it at {@code caretPosition} (see {@link TokenType#CARET})
 	 */
 	public static ParseResult parseExpression(Grammar grammar, String text, int caretPosition) {
-		Parser parser = new Parser(grammar, text, caretPosition);
+		return parse(grammar, text, caretPosition, Parser::parseExpressionText);
+	}
+
+	private static Node parseExpressionText(Parser parser) {
 		// an expression has no header, also not inside the block body of a lambda
 		parser.headerEnded = true;
 		// neither are its statements at the top level of a text
 		parser.statementDepth = 1;
-		Node root = parser.parseExpression();
-		parser.expectEndOfText();
-		return new ParseResult(text, root, parser.getErrors());
+		return parser.parseExpression();
 	}
 
 	/**
@@ -57,11 +60,19 @@ public final class Parser
 	 * Parses {@code text} as a sequence of statements to complete it at {@code caretPosition} (see {@link TokenType#CARET})
 	 */
 	public static ParseResult parseStatements(Grammar grammar, String text, int caretPosition) {
-		Parser parser = new Parser(grammar, text, caretPosition);
-		List<Node> statements = parser.parseStatementsUntil();
-		parser.expectEndOfText();
-		Node root = new SequenceNode(0, text.length(), statements);
-		return new ParseResult(text, root, parser.getErrors());
+		return parse(grammar, text, caretPosition, parser -> new SequenceNode(0, text.length(), parser.parseStatementsUntil()));
+	}
+
+	private static ParseResult parse(Grammar grammar, String text, int caretPosition, Function<Parser, Node> parseFunction) {
+		try {
+			Parser parser = new Parser(grammar, text, caretPosition);
+			Node root = parseFunction.apply(parser);
+			parser.expectEndOfText();
+			return new ParseResult(text, root, parser.getErrors());
+		} catch (StackOverflowError e) {
+			Diagnostic error = Diagnostic.syntaxError(0, text.length(), Diagnostics.NESTED_TOO_DEEPLY, false);
+			return new ParseResult(text, new ErrorNode(0, text.length(), error.getMessage()), Collections.singletonList(error));
+		}
 	}
 
 	private static final int		NO_CARET			= -1;

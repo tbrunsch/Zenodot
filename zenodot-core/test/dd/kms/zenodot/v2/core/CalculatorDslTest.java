@@ -17,6 +17,7 @@ import dd.kms.zenodot.v2.core.operators.NumericOperations;
 import dd.kms.zenodot.v2.core.operators.OperatorParselets;
 import dd.kms.zenodot.v2.core.operators.UnaryOperationNode;
 import dd.kms.zenodot.v2.core.parselets.*;
+import dd.kms.zenodot.v2.core.parser.Diagnostics;
 import dd.kms.zenodot.v2.core.parser.ParseResult;
 import dd.kms.zenodot.v2.core.parser.Parser;
 import dd.kms.zenodot.v2.core.tokens.StandardTokens;
@@ -183,6 +184,24 @@ class CalculatorDslTest
 			assertTrue(exception.getMessage().contains("Expected"), exception.getMessage());
 			assertEquals(Collections.emptySet(), scope.getNames(), text);
 		}
+	}
+
+	/**
+	 * Parser and evaluation are recursive. A text must not be able to throw a {@link StackOverflowError} at the host.
+	 */
+	@Test
+	void testTooDeeplyNestedText() {
+		int depth = 100_000;
+		String parentheses = String.join("", Collections.nCopies(depth, "(")) + "1" + String.join("", Collections.nCopies(depth, ")"));
+		for (ParseResult parseResult : new ParseResult[]{ Parser.parseExpression(GRAMMAR, parentheses), Parser.parseStatements(GRAMMAR, parentheses + ";") }) {
+			assertEquals(1, parseResult.getSyntaxErrors().size());
+			assertEquals(Diagnostics.NESTED_TOO_DEEPLY, parseResult.getSyntaxErrors().get(0).getMessage());
+		}
+		// the parser needs no recursion for left-associative operators
+		ParseResult sum = Parser.parseExpression(GRAMMAR, "1" + String.join("", Collections.nCopies(depth, "+1")));
+		assertFalse(sum.hasSyntaxErrors());
+		EvaluationException exception = assertThrows(EvaluationException.class, () -> evaluate(sum, new Scope<>()));
+		assertInstanceOf(StackOverflowError.class, exception.getCause());
 	}
 
 	/**
