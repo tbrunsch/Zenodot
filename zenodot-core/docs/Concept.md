@@ -564,28 +564,34 @@ after analysis only shows the reflective method itself.
 
 Decided on 2026-12-22. An agent script must not be able to block the host, e.g. with `while(true);`.
 
-- **Limits**: a timeout and a step limit in `ParserSettings` (class `ExecutionLimits`, set with
-  `ParserSettingsBuilder.timeout(Duration)` and `stepLimit(long)`), both off by default. The host cancels a running
-  script by interrupting its thread, e.g. with `Future.cancel(true)`; this is always active.
+- **Timeout**: `ParserSettingsBuilder.timeout(Duration)`, off by default. The host cancels a running script by interrupting
+  its thread, e.g. with `Future.cancel(true)`; this is always active.
+- **No step limit** (removed on 2026-12-29): a host cannot choose a sensible number, because a step can be an addition or a call
+  that takes a minute. It does not limit memory either.
+- **Watchdog** (decided on 2026-12-29): when the timeout is exceeded, a watchdog interrupts the thread of the run, so that a Java
+  method that blocks does not block the host. Rejected: a separate thread for each run. It would free the host
+  even if a method ignores interrupts, but the method would go on in the background, the script would have no access to
+  `ThreadLocal`s and locks of the caller, and UI code would run in the wrong thread. A host that wants this can do it itself.
 - **Step**: the evaluation of one node. The check sits in `Context.evaluate`, so nodes of extensions count as well.
-- **Layer**: `ExecutionLimits`, `ExecutionBudget`, `ExecutionAbortedError` and `AbortReason` are in `zenodot-core`
+- **Layer**: `ExecutionBudget`, `ExecutionAbortedError` and `AbortReason` are in `zenodot-core`
   (package `core.eval`). The minimal `Evaluator` for DSLs uses them too: each `evaluate` call is an `EvaluationRun`
   with its own budget, and `EvaluationRun.evaluate` takes a step before each node.
-- **Scope**: every run gets the full limits: analysis, execution and completion runs, because the completion of
+- **Scope**: every run gets the full time: analysis, execution and completion runs, because the completion of
   expressions under dynamic typing executes them. `evaluate` runs an analysis before the execution (except for
   expressions under dynamic typing), so in theory it can take twice the timeout; in practice the analysis evaluates each
   node about once and takes little time. A common budget for both runs was implemented first and dropped: it needed a budget for the
   whole call, which the interpreter does not model. A script lambda called after the run that created it gets its
   own budget per call; while the run is active, it counts against the run.
-- **Report**: `ExecutionAbortedException` (subclass of `EvaluationException`) with the reason `TIMEOUT`, `STEP_LIMIT`
+- **Report**: `ExecutionAbortedException` (subclass of `EvaluationException`) with the reason `TIMEOUT`
   or `INTERRUPTED` and the position of the node about to be evaluated. A lambda called after its run throws the
   unchecked `ExecutionAbortedError` instead, because its functional method cannot throw a checked exception. This also
   applies to method references. If such a call fails otherwise, e.g. because a listener blocks an access, it throws the
   unchecked `LambdaExecutionException` with the `ParseException` as cause. Exceptions of the script are not wrapped.
 - **Not catchable**: the abort is an `Error`, so a script's `catch` and ordinary `catch (Exception e)` in Java code
-  between the interpreter and the host do not catch it. Once a limit is reached, every further step aborts again.
-- **Not covered**: a Java method that blocks or runs long. Zenodot checks only between steps; interrupting the thread
-  also wakes up blocking calls such as `Thread.sleep`.
+  between the interpreter and the host do not catch it. Once the timeout is exceeded, every further step aborts again.
+- **Not covered**: a Java method that ignores interrupts runs to its end. An interrupt also has side effects, which the Javadoc of
+  `ExecutionBudget` describes: it closes a `FileChannel` that is being read, and it ends the event processing of a modal
+  dialog that a script in the AWT thread has opened.
 
 ## DSL reuse
 
@@ -621,7 +627,7 @@ changed wherever this makes it better; compatibility with the old API is not req
 A call of a void method is a valid expression, e.g. `device.setValue(3)` (decided on 2026-12-23). `evaluate` returns `null`,
 and the result type of the compiled text is `void.class`. A part of an expression still needs a value.
 
-A text that is nested too deeply is a `SyntaxException` if parsing or analysis fails, and an `EvaluationException` if
+A text that is nested too deeply is a `SyntaxException` if parsing (the core reports a syntax error) or analysis fails, and an `EvaluationException` if
 only the execution does. A failed array creation, including an `OutOfMemoryError`, is an exception of the script.
 
 Exceptions (decided on 2026-12-22): the API throws one of three checked exceptions with the common parent
@@ -632,7 +638,7 @@ Exceptions (decided on 2026-12-22): the API throws one of three checked exceptio
 | `SyntaxException` | The text does not follow the grammar. | `a.b(`, `xy[` |
 | `SemanticException` | The text is well-formed, but means nothing valid. | unknown method, type mismatch, ambiguous call, `break` outside of a loop |
 | `EvaluationException` | Execution failed; side effects may have happened. The cause is the thrown exception. | exception thrown by the script or by called code, access blocked by an access listener; under mixed typing also exceptions the current values will cause, before anything is executed |
-| `ExecutionAbortedException` (subclass of `EvaluationException`) | Execution has been aborted, see [Execution limits](#execution-limits). | timeout, step limit, interrupted thread |
+| `ExecutionAbortedException` (subclass of `EvaluationException`) | Execution has been aborted, see [Execution limits](#execution-limits). | timeout, interrupted thread |
 
 - The reported error is still the one that starts furthest left; the class tells its kind.
 - All errors (decided on 2026-12-22): `ParseException.getErrors()` lists all errors of the run that threw, so that an

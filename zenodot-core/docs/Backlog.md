@@ -13,8 +13,8 @@ All items are implemented.
 
 The [Introduction](../../zenodot-documentation/docs/Introduction.md) is written. It explains the main classes of
 both layers. The next parts are `IntroductionCore.md`, `IntroductionJava.md` and `IntroductionSecurity.md`, each after a review of
-its area. They only cover what needs more depth than the introduction. The review for the core includes the error handling of the
-minimal `Evaluator`, which also executes texts with syntax errors.
+its area. They only cover what needs more depth than the introduction. The review for the core is done, see
+[Findings](Findings.md#implementation-2026-12), "Review of the core".
 
 ## P2: documentation and samples
 
@@ -49,8 +49,6 @@ minimal `Evaluator`, which also executes texts with syntax errors.
 | Sorted completions | Extras | `getCompletions` returns the completions unsorted; the host sorts them with `Parsers.COMPLETION_COMPARATOR`. |
 | Loops in extension statements | Extras | `EvaluationContext` offers no targets for `break` and `continue`, no resolution of type nodes and no conversion for assignments, so an extension cannot add a statement like `repeat (3) { … }` with the behaviour of Java's loops. |
 | Helper classes in public packages | Docs | Some public packages contain classes that only the implementation uses. Move them. |
-| Two classes `EvaluationException` | Docs | `zenodot-core` has an unchecked one for DSLs, `zenodot-java` a checked one. Both layers also have their own code for calling the access listeners. Decide with the introduction to the core. |
-| Watchdog for blocking calls | Security | The execution limits are only checked between steps, so the timeout does not stop a Java method that blocks or runs long. A watchdog thread could interrupt the thread at the deadline. Only if a host needs it; until then the host interrupts the thread itself. |
 | `synchronized` | Java 8 | Small: run the body in a Java `synchronized` block. |
 | `assert` | Java 8 | Small, plus a setting (Java's default is off). |
 | Explicit type arguments of calls | Java 8 | `Collections.<String>emptyList()`; parse them and add them as conditions ("exactly") to the type variables. |

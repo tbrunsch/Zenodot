@@ -171,7 +171,8 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
 - The 49 error expectations of the tests were narrowed to `SyntaxException`, `SemanticException` or
   `EvaluationException`; all of them already matched. Judgement calls: an index out of bounds or a `null` receiver
   that mixed typing detects during the analysis is a `SemanticException` (nothing has been executed).
-- Execution limits (2026-12-22), see Concept, [Execution limits](Concept.md#execution-limits):
+- Execution limits (2026-12-22; the step limit was removed and the clock replaced by a watchdog on 2026-12-29, see "Review of
+  the core"), see Concept, [Execution limits](Concept.md#execution-limits):
   - The interrupt flag is checked at every step, independent of the settings: an interrupted thread is always a
     request to stop. Only timeout and step limit are off by default.
   - The clock is read every 1,024 steps (since the review below every 16 steps), the interrupt flag and the step counter at every step.
@@ -524,5 +525,33 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   The search is limited to 1,000 tokens. The slowest text found, 2,000 times `f(a b ` without closing brackets, takes about 1.3 s
   to parse, 0.06 s without the search; 8,000 times `f(a b;` takes 0.1 s.
   Skipping up to a missing `;` was not added: in `a() b();`, it would skip `b()`, which the parser can parse.
-- Test counts of the last full run: `zenodot-core` 40, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
-  23,099 (4 skipped as in the old suite), `zenodot-documentation` 12, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.
+- Review of the core (2026-12-29), before the documentation of the core. Each fix has a test that fails without it.
+  - The `Evaluator` executed texts with syntax errors: `(1 + 2` gave 3.0, and `x = 2; y = ;` assigned `x`. Now it throws an
+    `IllegalArgumentException`.
+  - `Scope.lookup` skipped a variable with the value `null` and returned the outer one of the same name. `isDeclared` tells an unknown
+    variable from one that is `null`.
+  - A symbol that a parselet asks for but nobody has registered never matched, and the text got the error. Requiring that all symbols are
+    registered was too strict: Java asks for words such as `record`, which are read as names. So only symbols that cannot be read
+    as one token are reported, and a forgotten word is not detected.
+  - At equal length, the token rule registered first won, so an extension could not replace a rule. Now the last one wins, as
+    for parselets. All tests passed with both orders.
+  - Smaller errors: `(x inst|)` did not suggest `instanceof`, because operators made of letters were only completed at the end of the
+    text; `Grammar.getSymbols()` could be modified; a string literal with a `\` at the end of a line went on in the next line.
+  - 2,000 nested parentheses threw a `StackOverflowError` in the core; only the Java layer handled it. Now the parser reports a
+    syntax error.
+  - Accepted limits: an extension of Java cannot remove trivia, and there is no ready-made support for indentation.
+- Watchdog (2026-12-29), see Concept, [Execution limits](Concept.md#execution-limits):
+  - `Thread.sleep()` with a timeout of 50 ms ended after 63 ms. Sorting a large list ignores the interrupt and ran to its end
+    (638 ms). Starting and finishing a budget with a timeout costs about 0.3 µs, a separate thread for each run about 9.5 µs.
+  - The first version read `timeoutExceeded` before the interrupt flag. 1 of 1,282 aborted runs reported `INTERRUPTED` instead of
+    `TIMEOUT`, because the alarm came between both reads.
+  - An interrupt during a read access closed a `FileChannel` that the host shared with the script.
+  - In the AWT thread, an endless loop and a sleep were aborted, and the thread went on. The event processing of a modal dialog
+    ended, and AWT replaced its thread. The latter also happened if the interrupt flag was not cleared after the run.
+  - The runs of `ClassParser` and `PackageParser` did not finish their budget. That had no effect before, but with the watchdog it
+    interrupted the host later (`ExecutionAbortTest.testNoInterruptAfterRun`).
+  - The first run that needs the class index scans the class path. An interrupt ended the scan with a `ClassGraphException` at the host,
+    and the next run started again from the beginning, so with a timeout of 300 ms three runs in a row failed. Now the run waits
+    for the index and ends at its next step (after 1.7 s in the experiment). `Parsers.preloadClasses()` avoids this.
+- Test counts of the last full run: `zenodot-core` 57, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
+  23,102 (4 skipped as in the old suite), `zenodot-documentation` 13, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.
