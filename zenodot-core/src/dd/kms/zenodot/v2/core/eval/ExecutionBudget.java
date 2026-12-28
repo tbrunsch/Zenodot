@@ -31,15 +31,32 @@ import java.util.concurrent.Future;
 public final class ExecutionBudget
 {
 	/**
-	 * Must be called in the thread of the run. {@link #finish()} must be called at the end of the run, also if it fails, because
-	 * otherwise the thread is interrupted later.
+	 * What happens in a run
+	 *
+	 * @param <T>	the type of the result
+	 * @param <E>	the type of the checked exceptions, inferred by the compiler
+	 */
+	@FunctionalInterface
+	public interface Body<T, E extends Throwable>
+	{
+		T run(ExecutionBudget budget) throws E;
+	}
+
+	/**
+	 * Executes a run in the current thread and returns its result. The run ends with {@code body}, also if it throws an exception:
+	 * the timeout does not interrupt the thread anymore, and lambdas called afterwards need a run of their own.
 	 *
 	 * @param timeout	the time the run may take, unlimited if it is empty
+	 * @param body		gets the budget of the run
 	 */
-	public static ExecutionBudget start(Optional<Duration> timeout) {
+	public static <T, E extends Throwable> T run(Optional<Duration> timeout, Body<T, E> body) throws E {
 		ExecutionBudget budget = new ExecutionBudget(timeout);
-		budget.startWatchdog();
-		return budget;
+		try {
+			budget.startWatchdog();
+			return body.run(budget);
+		} finally {
+			budget.finish();
+		}
 	}
 
 	/**
@@ -83,22 +100,10 @@ public final class ExecutionBudget
 	}
 
 	/**
-	 * A new budget with the same timeout, e.g. for a call of a lambda after its run
+	 * Clears the interrupt flag if the watchdog has set it. The method is synchronized with {@link #onTimeout()}, so the thread is
+	 * never interrupted after the run.
 	 */
-	public ExecutionBudget restart() {
-		return start(timeout);
-	}
-
-	/**
-	 * Marks the end of the run the budget belongs to. Lambdas called afterwards get their own budget. Must be called in the thread
-	 * of the run, because it clears the interrupt flag if the watchdog has set it.<br>
-	 * <br>
-	 * It is synchronized with {@link #onTimeout()}, so the thread is never interrupted after the run.
-	 */
-	public synchronized void finish() {
-		if (finished) {
-			return;
-		}
+	private synchronized void finish() {
 		finished = true;
 		if (alarm != null) {
 			alarm.cancel(false);
@@ -108,6 +113,9 @@ public final class ExecutionBudget
 		}
 	}
 
+	/**
+	 * Whether the run has ended
+	 */
 	public boolean isFinished() {
 		return finished;
 	}

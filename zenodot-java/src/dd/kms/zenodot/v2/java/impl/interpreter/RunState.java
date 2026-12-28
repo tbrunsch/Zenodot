@@ -24,7 +24,7 @@ final class RunState
 	final ClassDataProvider			classDataProvider;
 
 	/**
-	 * Each run gets the full timeout. It must be finished at the end of the run.
+	 * Each run gets the full timeout
 	 */
 	final ExecutionBudget			budget;
 
@@ -78,9 +78,10 @@ final class RunState
 	 */
 	final Map<Object, Set<String>>	tagsByConstruct		= new ConcurrentHashMap<>();
 
-	RunState(ResolverConfiguration config, ParserSettings settings, String text, ResolutionCache cache, @Nullable Class<?> thisClass, boolean tolerant, boolean collectConstructUses, @Nullable Node root, @Nullable Node completionTarget, int caretPosition) {
+	RunState(ResolverConfiguration config, ParserSettings settings, ExecutionBudget budget, String text, ResolutionCache cache, @Nullable Class<?> thisClass, boolean tolerant, boolean collectConstructUses, @Nullable Node root, @Nullable Node completionTarget, int caretPosition) {
 		this.config = config;
 		this.settings = settings;
+		this.budget = budget;
 		this.text = text;
 		this.cache = cache;
 		this.classDataProvider = new ClassDataProvider(settings.getImports(), thisClass, config::findClass);
@@ -96,8 +97,6 @@ final class RunState
 				}
 			}
 		}
-		// last, because whoever creates a run must finish the budget
-		this.budget = ExecutionBudget.start(settings.getTimeout());
 	}
 
 	boolean isCompletionTarget(Node node) {

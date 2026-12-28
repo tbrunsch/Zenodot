@@ -210,19 +210,20 @@ sequenceDiagram
 
 ### Execution limits
 
-Each `RunState` creates an `ExecutionBudget` (`zenodot-core`) with the timeout of the settings, and the root
-context of the run gets it. `Context.evaluate` calls `budget.step(...)` before it looks up the handler, so every node is a
+Each run gets an `ExecutionBudget` (`zenodot-core`) with the timeout of the settings from `ExecutionBudget.run(timeout, body)`. This
+is the only way to get a budget, and it is finished when the body ends. There are three callers: `Interpreter.run`, through which
+all runs of the interpreter go, `Lambdas.invoke` for calls after the run, and the core `Evaluator`. The `RunState` holds the budget, and
+the root context of the run gets it. `Context.evaluate` calls `budget.step(...)` before it looks up the handler, so every node is a
 step, including nodes of extensions. If the timeout has been exceeded or the thread has been interrupted, the step throws an
-`ExecutionAbortedError`; `Interpreter` turns it into an `ExecutionAbortedException` at the end of the run and marks the budget as
-finished.
+`ExecutionAbortedError`; `Interpreter` turns it into an `ExecutionAbortedException` at the end of the run.
 
 **Watchdog:** if there is a timeout, the budget registers an alarm at the `Watchdog`, a daemon thread that all runs share and
 that ends when it has not been needed for some seconds. The alarm first marks the budget (`timeoutExceeded`) and then interrupts
 the thread of the run. So blocking code wakes up, and the run ends even if that code swallows the interrupt: the budget is
 checked before each step, after each call of Java code (`checkTimeout`), and at the end of the run. Two rules are important:
 
-- The alarm and `finish()` are synchronized, and `finish()` clears the interrupt flag if the alarm has set it. So the thread is
-  never interrupted after the run. Whoever starts a budget must finish it in a `finally` block.
+- The alarm and the end of the run are synchronized, and the end clears the interrupt flag if the alarm has set it. So the thread
+  is never interrupted after the run.
 - A step reads the interrupt flag first and then `timeoutExceeded`. In the other order, the interrupt of the alarm could be
   taken for one of the host (`ExecutionBudgetTest.testEndAtTimeout`).
 

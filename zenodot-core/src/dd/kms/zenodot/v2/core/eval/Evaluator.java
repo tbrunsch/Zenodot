@@ -54,8 +54,7 @@ public final class Evaluator<C>
 		if (parseResult.hasSyntaxErrors()) {
 			throw new IllegalArgumentException("A text with syntax errors cannot be evaluated: " + Diagnostics.selectReported(parseResult.getSyntaxErrors()));
 		}
-		ExecutionBudget budget = ExecutionBudget.start(timeout);
-		try {
+		return ExecutionBudget.run(timeout, budget -> {
 			EvaluationRun<C> run = new EvaluationRun<>(this, parseResult.getText(), budget);
 			try {
 				return run.evaluate(parseResult.getRoot(), context);
@@ -66,9 +65,7 @@ public final class Evaluator<C>
 				run.throwIfStopped();
 				budget.checkTimeout(parseResult.getText(), parseResult.getRoot());
 			}
-		} finally {
-			budget.finish();
-		}
+		});
 	}
 
 	NodeEvaluator<?, C> getNodeEvaluator(Class<? extends Node> nodeClass) {

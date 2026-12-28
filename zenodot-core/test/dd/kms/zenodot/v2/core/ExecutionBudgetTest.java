@@ -1,5 +1,6 @@
 package dd.kms.zenodot.v2.core;
 
+import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.eval.AbortReason;
 import dd.kms.zenodot.v2.core.eval.ExecutionAbortedError;
 import dd.kms.zenodot.v2.core.eval.ExecutionBudget;
@@ -7,6 +8,7 @@ import dd.kms.zenodot.v2.core.nodes.ErrorNode;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,22 +31,17 @@ class ExecutionBudgetTest
 	 */
 	@Test
 	void testBlockingCode() {
-		ExecutionBudget budget = start(Duration.ofMillis(50));
-		try {
+		run(Duration.ofMillis(50), budget -> {
 			assertThrows(InterruptedException.class, () -> Thread.sleep(10_000));
 			assertEquals(AbortReason.TIMEOUT, assertThrows(ExecutionAbortedError.class, () -> budget.step(TEXT, NODE)).getReason());
-			assertThrows(ExecutionAbortedError.class, () -> budget.checkTimeout(TEXT, NODE));
-		} finally {
-			budget.finish();
-		}
+			return assertThrows(ExecutionAbortedError.class, () -> budget.checkTimeout(TEXT, NODE));
+		});
 	}
 
 	@Test
 	void testInterruptFlagIsClearedAtEnd() {
-		ExecutionBudget budget = start(Duration.ofMillis(50));
-		ExecutionAbortedError error = assertThrows(ExecutionAbortedError.class, () -> stepFor(budget, Duration.ofSeconds(10)));
+		ExecutionAbortedError error = assertThrows(ExecutionAbortedError.class, () -> run(Duration.ofMillis(50), budget -> stepFor(budget, Duration.ofSeconds(10))));
 		assertEquals(AbortReason.TIMEOUT, error.getReason());
-		budget.finish();
 		assertFalse(Thread.interrupted());
 	}
 
@@ -53,16 +50,25 @@ class ExecutionBudgetTest
 	 */
 	@Test
 	void testInterruptOfHost() {
-		ExecutionBudget budget = start(Duration.ofSeconds(10));
 		Thread.currentThread().interrupt();
-		assertEquals(AbortReason.INTERRUPTED, assertThrows(ExecutionAbortedError.class, () -> budget.step(TEXT, NODE)).getReason());
-		budget.finish();
+		ExecutionAbortedError error = assertThrows(ExecutionAbortedError.class, () -> run(Duration.ofSeconds(10), budget -> stepFor(budget, Duration.ofSeconds(1))));
 		assertTrue(Thread.interrupted());
+		assertEquals(AbortReason.INTERRUPTED, error.getReason());
 	}
 
+	/**
+	 * The run ends with a result as well as with an exception
+	 */
 	@Test
 	void testNoInterruptAfterEnd() throws InterruptedException {
-		start(Duration.ofMillis(50)).finish();
+		ExecutionBudget finished = run(Duration.ofMillis(50), budget -> {
+			assertFalse(budget.isFinished());
+			return budget;
+		});
+		assertTrue(finished.isFinished());
+		assertThrows(IOException.class, () -> run(Duration.ofMillis(50), budget -> {
+			throw new IOException();
+		}));
 		Thread.sleep(150);
 	}
 
@@ -81,16 +87,13 @@ class ExecutionBudgetTest
 			Thread thread = new Thread(() -> {
 				Random random = new Random();
 				while (System.nanoTime() < end) {
-					ExecutionBudget budget = start(Duration.ofNanos(100_000));
 					try {
-						stepFor(budget, Duration.ofNanos(random.nextInt(3_000_000)));
+						run(Duration.ofNanos(100_000), budget -> stepFor(budget, Duration.ofNanos(random.nextInt(3_000_000))));
 					} catch (ExecutionAbortedError e) {
 						numAborted.incrementAndGet();
 						if (e.getReason() != AbortReason.TIMEOUT) {
 							numWrongReasons.incrementAndGet();
 						}
-					} finally {
-						budget.finish();
 					}
 					if (Thread.interrupted()) {
 						numInterruptsAfterEnd.incrementAndGet();
@@ -108,14 +111,16 @@ class ExecutionBudgetTest
 		assertEquals(0, numInterruptsAfterEnd.get(), numAborted + " aborted");
 	}
 
-	private static ExecutionBudget start(Duration timeout) {
-		return ExecutionBudget.start(Optional.of(timeout));
+	private static <T, E extends Throwable> T run(Duration timeout, ExecutionBudget.Body<T, E> body) throws E {
+		return ExecutionBudget.run(Optional.of(timeout), body);
 	}
 
-	private static void stepFor(ExecutionBudget budget, Duration duration) {
+	@Nullable
+	private static Object stepFor(ExecutionBudget budget, Duration duration) {
 		long end = System.nanoTime() + duration.toNanos();
 		while (System.nanoTime() < end) {
 			budget.step(TEXT, NODE);
 		}
+		return null;
 	}
 }

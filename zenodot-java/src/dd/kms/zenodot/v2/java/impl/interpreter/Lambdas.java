@@ -308,7 +308,7 @@ final class Lambdas
 
 	/**
 	 * Evaluates the body of a lambda or method reference. While the run that created it is active, the body counts against the
-	 * budget of that run. A call after the run gets its own budget with the same limits. Lambdas it calls, directly or through
+	 * budget of that run. A call after the run gets its own budget with the same timeout. Lambdas it calls, directly or through
 	 * Java code, share that budget, so nested lambdas cannot multiply the timeout.
 	 *
 	 * @param node	the lambda or method reference
@@ -322,16 +322,16 @@ final class Lambdas
 		if (callBudget != null) {
 			return body.evaluate(captureCtx.withBudget(callBudget));
 		}
-		callBudget = captureCtx.budget.restart();
-		CALL_BUDGET.set(callBudget);
-		try {
-			return evaluateAfterRun(captureCtx.withBudget(callBudget), node, body);
-		} catch (NodeException e) {
-			throw new LambdaExecutionException(Interpreter.toParseException(captureCtx.run.text, e));
-		} finally {
-			callBudget.finish();
-			CALL_BUDGET.remove();
-		}
+		return ExecutionBudget.run(captureCtx.run.settings.getTimeout(), budget -> {
+			CALL_BUDGET.set(budget);
+			try {
+				return evaluateAfterRun(captureCtx.withBudget(budget), node, body);
+			} catch (NodeException e) {
+				throw new LambdaExecutionException(Interpreter.toParseException(captureCtx.run.text, e));
+			} finally {
+				CALL_BUDGET.remove();
+			}
+		});
 	}
 
 	@Nullable

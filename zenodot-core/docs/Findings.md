@@ -549,7 +549,8 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   - In the AWT thread, an endless loop and a sleep were aborted, and the thread went on. The event processing of a modal dialog
     ended, and AWT replaced its thread. The latter also happened if the interrupt flag was not cleared after the run.
   - The runs of `ClassParser` and `PackageParser` did not finish their budget. That had no effect before, but with the watchdog it
-    interrupted the host later (`ExecutionAbortTest.testNoInterruptAfterRun`).
+    interrupted the host later (`ExecutionAbortTest.testNoInterruptAfterRun`). Since then, `ExecutionBudget.run` is the only way to
+    get a budget, and it finishes the budget itself.
   - The first run that needs the class index scans the class path. An interrupt ended the scan with a `ClassGraphException` at the host,
     and the next run started again from the beginning, so with a timeout of 300 ms three runs in a row failed. Now the run waits
     for the index and ends at its next step (after 1.7 s in the experiment). `Parsers.preloadClasses()` avoids this.
