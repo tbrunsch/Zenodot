@@ -64,15 +64,30 @@ public final class Scope<V>
 		throw new IllegalArgumentException("Unknown variable '" + name + "'");
 	}
 
+	/**
+	 * Returns the variable of the innermost scope that declares {@code name}, or {@code null} if there is none. If variables can be
+	 * {@code null}, use {@link #isDeclared(String)} to tell these cases apart.
+	 */
 	@Nullable
 	public V lookup(String name) {
 		for (Scope<V> scope = this; scope != null; scope = scope.parent) {
-			V variable = scope.variables.get(name);
-			if (variable != null) {
-				return variable;
+			if (scope.variables.containsKey(name)) {
+				return scope.variables.get(name);
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Returns whether this scope or one of its parents declares {@code name}
+	 */
+	public boolean isDeclared(String name) {
+		for (Scope<V> scope = this; scope != null; scope = scope.parent) {
+			if (scope.isDeclaredLocally(name)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public boolean isDeclaredLocally(String name) {

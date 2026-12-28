@@ -63,11 +63,10 @@ class CalculatorDslTest
 		return Evaluator.<Scope<Object>>builder()
 			.on(LiteralNode.class, (node, scope, run) -> node.getValue())
 			.on(NameNode.class, (node, scope, run) -> {
-				Object value = scope.lookup(node.getName());
-				if (value == null) {
+				if (!scope.isDeclared(node.getName())) {
 					throw new EvaluationException(node, "Unknown variable '" + node.getName() + "'");
 				}
-				return value;
+				return scope.lookup(node.getName());
 			})
 			.on(ParenthesizedNode.class, (node, scope, run) -> run.evaluate(node.getExpression(), scope))
 			.on(UnaryOperationNode.class, (node, scope, run) -> NumericOperations.unary(node.getOperator(), run.evaluate(node.getOperand(), scope)))
@@ -91,10 +90,10 @@ class CalculatorDslTest
 			}
 			String name = ((NameNode) node.getLeft()).getName();
 			Object value = run.evaluate(node.getRight(), scope);
-			if (scope.lookup(name) == null) {
-				scope.declare(name, value);
-			} else {
+			if (scope.isDeclared(name)) {
 				scope.update(name, value);
+			} else {
+				scope.declare(name, value);
 			}
 			return value;
 		}
