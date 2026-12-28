@@ -52,7 +52,7 @@ The modules of version 0.5 are still part of the project. The rest of this docum
   - The postfix operators `++` and `--`, the conditional operator `? :`, lambdas with code blocks and method references are supported.
   - Access listeners are called before every access of a script and can deny it; constructs can be tagged.
   - Code always has static typing. The evaluation mode of the settings (`ParserSettingsBuilder.evaluationMode()`) only applies to expressions.
-  - Runs can be limited by a timeout and a step limit. An exception lists all errors of a script (`ParseException.getErrors()`).
+  - Runs can be limited by a timeout, which also interrupts methods that block. An exception lists all errors of a script (`ParseException.getErrors()`).
   - Extensions are registered via `ParserSettingsBuilder.extension(ZenodotExtension)` and can add syntax, code completions and tags.
 
 ```

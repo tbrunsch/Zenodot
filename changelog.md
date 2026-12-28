@@ -20,7 +20,7 @@ Zenodot 1.0 is a rework of the parser. It consists of new modules with the root 
   - Extensions can add syntax, node handlers, code completions and tags via `ZenodotExtension`. See `zenodot-documentation/docs/ExtensionGuide.md`.
   - Code always has static typing. The evaluation mode of the settings (`ParserSettingsBuilder.evaluationMode()`) only applies to expressions.
   - Expressions that have no effect are no statements, as in Java: `x == 5;` is a syntax error.
-  - Execution limits: a timeout and a step limit (`ParserSettingsBuilder.timeout()`, `stepLimit()`) apply to every run, and an interrupted thread aborts the run. An abort is reported as `ExecutionAbortedException`; scripts cannot catch it.
+  - A timeout (`ParserSettingsBuilder.timeout()`) applies to every run, and an interrupted thread aborts the run. When the timeout is exceeded, the thread of the run is interrupted, so methods that block end as well. An abort is reported as `ExecutionAbortedException`; scripts cannot catch it.
   - Naming a class does not initialize it anymore. A class is initialized at the first access to a static member or constructor during execution, after the access listeners.
   - Errors: the reported error is the one that starts furthest left. At the same position a semantic error is preferred over a syntax error. `ParseException.getErrors()` lists all errors found by the analysis. Several expectations at the same token are merged into one syntax error.
   - The custom hierarchy uses the characters `[`, `#` and `]` by default instead of `{`, `#` and `}`.
@@ -30,6 +30,7 @@ Zenodot 1.0 is a rework of the parser. It consists of new modules with the root 
   - Texts that are nested too deeply are reported as a `ParseException` instead of a `StackOverflowError`.
   - Completions show a variadic parameter as in Java, e.g. `format(String, Object...)` instead of `format(String, Object[]...)`.
   - Completion suggests names where nothing has been typed yet, e.g. in `f(|)`, `return |;` and `{ | }`, and members after `x.|` if another line follows.
+  - Completion suggests `instanceof` also within a text, e.g. in `(x inst|)`.
   - Completion after a field that is `null` suggests the members of its declared type instead of failing.
   - Compiling an expression with dynamic typing does not execute it anymore.
   - Method references also match a functional interface if a parameter can be cast, and the cast is checked at runtime. So `map(String::length)` works for a stream with unknown elements.
@@ -49,7 +50,7 @@ API changes:
   - `ParseException` is abstract. The API throws `SyntaxException`, `SemanticException` or `EvaluationException` (with the subclass `ExecutionAbortedException`).
   - `ParseException.getExpression()` has been renamed to `getText()`.
   - New: `CodeParser` with the same methods as `ExpressionParser`, created via `Parsers.createCodeParser()` or `ParserBuilder.createCodeParser()`.
-  - New: `getConstructs()` with the result class `ConstructReport`, `getTags()`, `ParseException.getErrors()`, `ParserSettingsBuilder.timeout()`, `stepLimit()`, `importStaticMembers()`, `accessListener()`, `tag()` and `tagRelation()`.
+  - New: `getConstructs()` with the result class `ConstructReport`, `getTags()`, `ParseException.getErrors()`, `ParserSettingsBuilder.timeout()`, `importStaticMembers()`, `accessListener()`, `tag()` and `tagRelation()`.
   - The methods of the parsers can be called without a value for `this`. `importClasses()`, `importPackages()` and `importStaticMembers()` also accept varargs.
   - The methods that take the class of `this` instead of its value have been renamed: `compileForType()`, `getCompletionsForType()` and `getExecutableArgumentInfoForType()`. **Attention**: existing calls like `compile(text, MyClass.class)` still compile, but `this` is the `Class` object now.
   - The methods `…ForType()` and `Variables.createVariable()` also accept a `JavaType`, e.g. `JavaTypes.parameterized(List.class, Channel.class)`. New: `Variables.getJavaType()`.
