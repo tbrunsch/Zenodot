@@ -280,6 +280,27 @@ class CalculatorDslTest
 		assertThrows(IllegalArgumentException.class, () -> evaluatorBuilder().timeout(Duration.ZERO));
 	}
 
+	/**
+	 * A function that swallows the interrupt of the watchdog has not finished its work, so its result is not returned
+	 */
+	@Test
+	void testTimeoutInBlockingFunction() {
+		Evaluator<Scope<Object>> evaluator = evaluatorBuilder()
+			.timeout(Duration.ofMillis(100))
+			.on(CallNode.class, (node, scope, run) -> {
+				try {
+					Thread.sleep(10_000);
+				} catch (InterruptedException e) {
+					// swallowed
+				}
+				return 0.0;
+			})
+			.build();
+		ExecutionAbortedError e = assertThrows(ExecutionAbortedError.class, () -> evaluator.evaluate(Parser.parseExpression(GRAMMAR, "wait(1)"), new Scope<>()));
+		assertEquals(AbortReason.TIMEOUT, e.getReason());
+		assertFalse(Thread.interrupted());
+	}
+
 	@Test
 	void testEvaluationError() {
 		ParseResult parseResult = Parser.parseExpression(GRAMMAR, "1 + unknown");

@@ -64,6 +64,7 @@ public final class Evaluator<C>
 			} finally {
 				// replaces any other result or exception
 				run.throwIfStopped();
+				budget.checkTimeout(parseResult.getText(), parseResult.getRoot());
 			}
 		} finally {
 			budget.finish();

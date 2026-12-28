@@ -5,7 +5,7 @@ import dd.kms.zenodot.v2.core.nodes.Node;
 
 import java.time.Duration;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.Future;
 
 /**
  * Ends a run when its timeout is exceeded or its thread is interrupted. A run is e.g. a run of the {@link Evaluator} or of the Java
@@ -17,21 +17,29 @@ import java.util.concurrent.atomic.AtomicLong;
  * neither the script nor the code it calls can swallow it. Steps may be taken by several threads, e.g. when a
  * script calls a lambda in a parallel stream.<br>
  * <br>
- * The timeout is only checked between steps, so it does not stop called code that blocks or runs long.
+ * <b>Timeout:</b> when it is exceeded, a watchdog interrupts the thread of the run. This also ends called code that blocks, e.g.
+ * {@code Thread.sleep()}, and it is the same as if the host interrupts the thread itself, e.g. with {@code Future.cancel(true)}.
+ * The interrupt flag is cleared at the end of the run. Limits:
+ * <ul>
+ *     <li>Called code that ignores interrupts runs to its end. The run ends after it.</li>
+ *     <li>If the interrupt hits a read or write access to a {@link java.nio.channels.FileChannel} or another
+ *         {@link java.nio.channels.InterruptibleChannel}, then Java closes the channel, also for the host.</li>
+ *     <li>If a script in the AWT thread opens a modal dialog, then the interrupt ends the event processing of the dialog. Do not
+ *         set a timeout for such scripts. It would also count the time the user needs to answer.</li>
+ * </ul>
  */
 public final class ExecutionBudget
 {
 	/**
-	 * Reading the clock costs more than counting a step, so the timeout is only checked every this many steps and after
-	 * calls (see {@link #checkTimeout})
-	 */
-	private static final int	CLOCK_CHECK_INTERVAL	= 16;
-
-	/**
+	 * Must be called in the thread of the run. {@link #finish()} must be called at the end of the run, also if it fails, because
+	 * otherwise the thread is interrupted later.
+	 *
 	 * @param timeout	the time the run may take, unlimited if it is empty
 	 */
 	public static ExecutionBudget start(Optional<Duration> timeout) {
-		return new ExecutionBudget(timeout);
+		ExecutionBudget budget = new ExecutionBudget(timeout);
+		budget.startWatchdog();
+		return budget;
 	}
 
 	/**
@@ -47,24 +55,30 @@ public final class ExecutionBudget
 	}
 
 	private final Optional<Duration>		timeout;
-	private final long						timeoutNanos;
-	private final long						startNanos;
-	private final AtomicLong				steps			= new AtomicLong();
+	private final Thread					runThread	= Thread.currentThread();
+	@Nullable
+	private Future<?>						alarm;
+	private volatile boolean				timeoutExceeded;
 	@Nullable
 	private volatile Throwable				stopCause;
 	private volatile boolean				finished;
 
 	private ExecutionBudget(Optional<Duration> timeout) {
 		this.timeout = timeout;
-		this.timeoutNanos = timeout.map(ExecutionBudget::toNanos).orElse(Long.MAX_VALUE);
-		this.startNanos = System.nanoTime();
 	}
 
-	private static long toNanos(Duration duration) {
-		try {
-			return duration.toNanos();
-		} catch (ArithmeticException e) {
-			return Long.MAX_VALUE;
+	private void startWatchdog() {
+		timeout.ifPresent(duration -> alarm = Watchdog.schedule(this::onTimeout, duration));
+	}
+
+	/**
+	 * Called in the thread of the {@link Watchdog}. The run is marked before the interrupt, so it also ends if the called code
+	 * swallows the interrupt.
+	 */
+	private synchronized void onTimeout() {
+		if (!finished) {
+			timeoutExceeded = true;
+			runThread.interrupt();
 		}
 	}
 
@@ -76,10 +90,22 @@ public final class ExecutionBudget
 	}
 
 	/**
-	 * Marks the end of the run the budget belongs to. Lambdas called afterwards get their own budget.
+	 * Marks the end of the run the budget belongs to. Lambdas called afterwards get their own budget. Must be called in the thread
+	 * of the run, because it clears the interrupt flag if the watchdog has set it.<br>
+	 * <br>
+	 * It is synchronized with {@link #onTimeout()}, so the thread is never interrupted after the run.
 	 */
-	public void finish() {
+	public synchronized void finish() {
+		if (finished) {
+			return;
+		}
 		finished = true;
+		if (alarm != null) {
+			alarm.cancel(false);
+		}
+		if (timeoutExceeded) {
+			Thread.interrupted();
+		}
 	}
 
 	public boolean isFinished() {
@@ -104,7 +130,7 @@ public final class ExecutionBudget
 	 */
 	public void checkTimeout(String text, Node node) {
 		throwIfStopped();
-		if (isTimeoutExceeded()) {
+		if (timeoutExceeded) {
 			throw abort(AbortReason.TIMEOUT, text, node);
 		}
 	}
@@ -143,14 +169,12 @@ public final class ExecutionBudget
 	@Nullable
 	private AbortReason findAbortReason() {
 		// isInterrupted() keeps the flag set, so the host can still see the interruption
-		if (Thread.currentThread().isInterrupted()) {
-			return AbortReason.INTERRUPTED;
+		boolean interrupted = Thread.currentThread().isInterrupted();
+		// must be read after the interrupt flag: onTimeout() sets it before, so its interrupt is never taken for one of the host
+		if (timeoutExceeded) {
+			return AbortReason.TIMEOUT;
 		}
-		return timeout.isPresent() && steps.incrementAndGet() % CLOCK_CHECK_INTERVAL == 1 && isTimeoutExceeded() ? AbortReason.TIMEOUT : null;
-	}
-
-	private boolean isTimeoutExceeded() {
-		return timeoutNanos != Long.MAX_VALUE && System.nanoTime() - startNanos > timeoutNanos;
+		return interrupted ? AbortReason.INTERRUPTED : null;
 	}
 
 	private String describe(AbortReason reason) {

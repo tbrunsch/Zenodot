@@ -24,7 +24,7 @@ final class RunState
 	final ClassDataProvider			classDataProvider;
 
 	/**
-	 * Each run gets the full timeout
+	 * Each run gets the full timeout. It must be finished at the end of the run.
 	 */
 	final ExecutionBudget			budget;
 
@@ -84,7 +84,6 @@ final class RunState
 		this.text = text;
 		this.cache = cache;
 		this.classDataProvider = new ClassDataProvider(settings.getImports(), thisClass, config::findClass);
-		this.budget = ExecutionBudget.start(settings.getTimeout());
 		this.tolerant = tolerant;
 		this.collectConstructUses = collectConstructUses;
 		this.completionTarget = completionTarget;
@@ -97,6 +96,8 @@ final class RunState
 				}
 			}
 		}
+		// last, because whoever creates a run must finish the budget
+		this.budget = ExecutionBudget.start(settings.getTimeout());
 	}
 
 	boolean isCompletionTarget(Node node) {

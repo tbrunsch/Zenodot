@@ -14,6 +14,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -42,6 +43,48 @@ public class ExecutionAbortTest
 		ExecutionAbortedException e = assertThrows(ExecutionAbortedException.class, () -> parser.evaluate(ENDLESS_LOOP, new TestClass()));
 		assertEquals(AbortReason.TIMEOUT, e.getReason());
 		assertTrue(Duration.ofNanos(System.nanoTime() - start).compareTo(Duration.ofSeconds(5)) < 0, "The timeout fired too late");
+	}
+
+	/**
+	 * The watchdog ends called code that blocks, even if the code swallows the interrupt
+	 */
+	@Test
+	public void testTimeoutInBlockingCode() throws ParseException {
+		CodeParser parser = createParser(ParserSettingsBuilder.create().timeout(TIMEOUT).build());
+		for (String code : new String[]{ "Thread.sleep(60000);", "try { Thread.sleep(60000); } catch (InterruptedException e) { } return 1;", "return block();", "return \"\" + blocking;" }) {
+			ExecutionAbortedException e = assertThrows(ExecutionAbortedException.class, () -> parser.evaluate(code, new TestClass()), code);
+			assertEquals(AbortReason.TIMEOUT, e.getReason(), code);
+			assertFalse(Thread.interrupted(), code);
+		}
+		for (String lambda : new String[]{ "() -> block()", "() -> \"\" + blocking", "this::block" }) {
+			Supplier<?> supplier = (Supplier<?>) parser.evaluate("java.util.function.Supplier<Object> s = " + lambda + "; return s;", new TestClass());
+			assertEquals(AbortReason.TIMEOUT, assertThrows(ExecutionAbortedError.class, supplier::get, lambda).getReason());
+			assertFalse(Thread.interrupted(), lambda);
+		}
+	}
+
+	/**
+	 * No kind of run may leave a timeout behind that interrupts the host later
+	 */
+	@Test
+	public void testNoInterruptAfterRun() throws ParseException, InterruptedException {
+		ParserSettings settings = ParserSettingsBuilder.create().timeout(Duration.ofSeconds(1)).build();
+		CodeParser parser = createParser(settings);
+		TestClass testClass = new TestClass();
+		assertEquals(3, parser.evaluate("return names.size();", testClass));
+		assertEquals(3, parser.compile("return names.size();", testClass).evaluate(testClass));
+		assertFalse(parser.getCompletions("names.", 6, testClass).isEmpty());
+		parser.getExecutableArgumentInfo("names.get(", 10, testClass);
+		parser.getConstructs("names.size();", testClass);
+		assertThrows(SemanticException.class, () -> parser.evaluate("unknown();", testClass));
+		ClassParser classParser = Parsers.createClassParser(settings);
+		PackageParser packageParser = Parsers.createPackageParser(settings);
+		classParser.evaluate("java.lang.String");
+		classParser.getCompletions("java.lang.Strin", 15);
+		packageParser.evaluate("java.lang");
+		packageParser.getCompletions("java.lan", 8);
+		assertThrows(ParseException.class, () -> classParser.evaluate("java.lang.Unknown"));
+		Thread.sleep(1500);
 	}
 
 	@Test
@@ -154,6 +197,21 @@ public class ExecutionAbortTest
 
 	public static class TestClass
 	{
-		public final List<String>	names	= new ArrayList<>(Arrays.asList("a", "b", "c"));
+		public final List<String>	names		= new ArrayList<>(Arrays.asList("a", "b", "c"));
+		public final Object			blocking	= new Object() {
+			@Override
+			public String toString() {
+				return block();
+			}
+		};
+
+		public String block() {
+			try {
+				Thread.sleep(60_000);
+				return "finished";
+			} catch (InterruptedException e) {
+				return "interrupted";
+			}
+		}
 	}
 }

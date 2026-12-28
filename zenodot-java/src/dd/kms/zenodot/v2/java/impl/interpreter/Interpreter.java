@@ -350,10 +350,10 @@ public final class Interpreter
 	 * Runs over the tree and records errors instead of throwing them. Only an abort is thrown.
 	 */
 	private void runTolerant(RunState run, Policy policy, Node root, Source source, Value thisValue, Expectation expectation) throws ExecutionAbortedException {
-		Context ctx = createRootContext(run, policy, thisValue, variables);
 		// code completion does not care whether the whole expression is void, e.g. for "method()"
 		boolean completionRun = run.caretPosition >= 0;
 		try {
+			Context ctx = createRootContext(run, policy, thisValue, variables);
 			Value result = source.code || completionRun ? ctx.evaluate(root, expectation) : evaluateExpression(ctx, root, expectation);
 			if (!source.code && result.getKind() == Value.Kind.OBJECT) {
 				run.resultType = ctx.getEffectiveType(result).toClass();
@@ -379,9 +379,9 @@ public final class Interpreter
 	@Nullable
 	private Object execute(ParseResult parseResult, Source source, Value thisValue, Variables variables, Expectation expectation, ResolutionCache cache) throws ParseException {
 		RunState run = new RunState(config, settings, source.text, cache, thisValue.getDeclaredClass(), false, false, parseResult.getRoot(), null, -1);
-		Context ctx = createRootContext(run, Policy.execution(settings.getEvaluationMode()), thisValue, variables);
 		Node root = parseResult.getRoot();
 		try {
+			Context ctx = createRootContext(run, Policy.execution(settings.getEvaluationMode()), thisValue, variables);
 			Value result = evaluateRoot(ctx, root, source, expectation);
 			return result.getKind() == Value.Kind.OBJECT ? result.getObject() : null;
 		} catch (Signals.ScriptException e) {
@@ -416,7 +416,7 @@ public final class Interpreter
 			return returnSignal.value;
 		} finally {
 			// an abort or a denied access replaces any result or exception, in case the called code has swallowed it
-			ctx.budget.throwIfStopped();
+			ctx.budget.checkTimeout(ctx.run.text, root);
 		}
 	}
 
@@ -528,11 +528,13 @@ public final class Interpreter
 		throwIfErrors(parseResult.getText(), parseResult.getSyntaxErrors());
 		TypeNode typeNode = toQualifiedName(parseResult, text, packagesOnly);
 		RunState run = new RunState(config, settings, text, new ResolutionCache(), null, false, false, parseResult.getRoot(), null, -1);
-		Context ctx = createRootContext(run, Policy.TYPES_ONLY, thisType(JavaTypes.OBJECT), variables);
 		try {
+			Context ctx = createRootContext(run, Policy.TYPES_ONLY, thisType(JavaTypes.OBJECT), variables);
 			return resolveQualifiedName(ctx, typeNode, packagesOnly);
 		} catch (NodeException e) {
 			throw toParseException(text, e);
+		} finally {
+			run.budget.finish();
 		}
 	}
 
@@ -547,8 +549,8 @@ public final class Interpreter
 			}
 		}
 		RunState run = new RunState(config, settings, text, new ResolutionCache(), null, true, false, parseResult.getRoot(), target, caretPosition);
-		Context ctx = createRootContext(run, Policy.TYPES_ONLY, thisType(JavaTypes.OBJECT), variables);
 		try {
+			Context ctx = createRootContext(run, Policy.TYPES_ONLY, thisType(JavaTypes.OBJECT), variables);
 			resolveQualifiedName(ctx, typeNode, packagesOnly);
 		} catch (Signals.CompletionFound found) {
 			return found.completions;
@@ -556,6 +558,8 @@ public final class Interpreter
 			throwCompletionError(text, failed);
 		} catch (NodeException e) {
 			record(run, e);
+		} finally {
+			run.budget.finish();
 		}
 		List<Diagnostic> diagnostics = new ArrayList<>(parseResult.getSyntaxErrors());
 		diagnostics.addAll(run.diagnostics);
