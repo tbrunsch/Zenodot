@@ -7,7 +7,6 @@ import dd.kms.zenodot.v2.core.eval.EvaluationException;
 import dd.kms.zenodot.v2.core.eval.EvaluationRun;
 import dd.kms.zenodot.v2.core.eval.Evaluator;
 import dd.kms.zenodot.v2.core.eval.ExecutionAbortedError;
-import dd.kms.zenodot.v2.core.eval.ExecutionLimits;
 import dd.kms.zenodot.v2.core.eval.Scope;
 import dd.kms.zenodot.v2.core.grammar.Grammar;
 import dd.kms.zenodot.v2.core.nodes.Node;
@@ -24,19 +23,18 @@ import dd.kms.zenodot.v2.core.tokens.StandardTokens;
 import dd.kms.zenodot.v2.core.tokens.TokenRules;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.Optional;
-import java.util.OptionalLong;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * A small DSL built from the generic parts of the core: variables, {@code + - * /}, {@code <}, assignments,
  * {@code if(c;e1;e2)} and the function {@code sqrt(x)}. It shows that a DSL needs no Java-specific code, and how it
- * uses execution limits and access listeners.
+ * uses a timeout and access listeners.
  */
 class CalculatorDslTest
 {
@@ -265,18 +263,21 @@ class CalculatorDslTest
 	}
 
 	@Test
-	void testStepLimit() throws EvaluationException {
+	void testTimeout() throws EvaluationException {
 		Evaluator<Scope<Object>> evaluator = evaluatorBuilder()
-			.limits(new ExecutionLimits(Optional.empty(), OptionalLong.of(100)))
+			.timeout(Duration.ofMillis(200))
+			// evaluates its argument again and again if it is not 0
+			.on(CallNode.class, (node, scope, run) -> {
+				while (!run.evaluate(node.getArguments().get(0), scope).equals(0.0)) {}
+				return 0.0;
+			})
 			.build();
-		// each "+ 1" takes two steps: the operation and the literal
-		String shortSum = "1" + String.join("", Collections.nCopies(40, " + 1"));
-		assertEquals(41.0, evaluator.evaluate(Parser.parseExpression(GRAMMAR, shortSum), new Scope<>()));
-		String longSum = "1" + String.join("", Collections.nCopies(60, " + 1"));
-		ExecutionAbortedError e = assertThrows(ExecutionAbortedError.class, () -> evaluator.evaluate(Parser.parseExpression(GRAMMAR, longSum), new Scope<>()));
-		assertEquals(AbortReason.STEP_LIMIT, e.getReason());
-		// each run gets the full limits
-		assertEquals(41.0, evaluator.evaluate(Parser.parseExpression(GRAMMAR, shortSum), new Scope<>()));
+		ParseResult endless = Parser.parseExpression(GRAMMAR, "1 + repeat(1)");
+		ExecutionAbortedError e = assertThrows(ExecutionAbortedError.class, () -> evaluator.evaluate(endless, new Scope<>()));
+		assertEquals(AbortReason.TIMEOUT, e.getReason());
+		// each run gets the full time
+		assertEquals(1.0, evaluator.evaluate(Parser.parseExpression(GRAMMAR, "1 + repeat(0)"), new Scope<>()));
+		assertThrows(IllegalArgumentException.class, () -> evaluatorBuilder().timeout(Duration.ZERO));
 	}
 
 	@Test

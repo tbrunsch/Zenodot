@@ -33,7 +33,7 @@ public final class EvaluationRun<C>
 	 * Evaluates a node with the node evaluator registered for its class. Each call is a step of the
 	 * {@link ExecutionBudget} of the run.
 	 *
-	 * @throws ExecutionAbortedError if a limit has been reached or the thread has been interrupted
+	 * @throws ExecutionAbortedError if the timeout has been exceeded or the thread has been interrupted
 	 * @throws IllegalStateException if no node evaluator is registered for the class of the node
 	 */
 	@SuppressWarnings("unchecked")

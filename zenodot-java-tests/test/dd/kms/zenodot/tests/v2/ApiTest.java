@@ -143,12 +143,12 @@ public class ApiTest
 	}
 
 	/**
-	 * All lambdas that a method reference calls share its limits, so 1000 calls with at least one step each exceed it
+	 * All lambdas that a method reference calls share its limits, so 1000 calls of at least 1 ms each exceed them
 	 */
 	@Test
 	public void testMethodReferenceAfterRunIsLimited() throws ParseException {
-		ParserSettings settings = ParserSettingsBuilder.create().stepLimit(500).build();
-		Runnable runnable = (Runnable) Parsers.createCodeParser(settings).evaluate("setTask(() -> getValue()); Runnable r = this::runOften; return r;", new Device());
+		ParserSettings settings = ParserSettingsBuilder.create().timeout(Duration.ofMillis(200)).build();
+		Runnable runnable = (Runnable) Parsers.createCodeParser(settings).evaluate("setTask(() -> Thread.sleep(1)); Runnable r = this::runOften; return r;", new Device());
 		assertThrows(ExecutionAbortedError.class, runnable::run);
 	}
 
@@ -159,7 +159,7 @@ public class ApiTest
 	public void testInvalidSettings() {
 		ParserSettingsBuilder builder = ParserSettingsBuilder.create();
 		assertThrows(IllegalArgumentException.class, () -> builder.timeout(Duration.ofSeconds(-1)));
-		assertThrows(IllegalArgumentException.class, () -> builder.stepLimit(-1));
+		assertThrows(IllegalArgumentException.class, () -> builder.timeout(Duration.ZERO));
 		assertThrows(IllegalArgumentException.class, () -> builder.importPackages("java.util.*"));
 		assertThrows(IllegalArgumentException.class, () -> builder.importPackages(""));
 		assertThrows(IllegalArgumentException.class, () -> builder.importClasses(int.class));

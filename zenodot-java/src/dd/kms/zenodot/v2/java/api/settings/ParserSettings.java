@@ -2,12 +2,13 @@ package dd.kms.zenodot.v2.java.api.settings;
 
 import com.google.common.collect.ImmutableList;
 import dd.kms.zenodot.v2.core.common.Nullable;
-import dd.kms.zenodot.v2.core.eval.ExecutionLimits;
 import dd.kms.zenodot.v2.java.api.ZenodotExtension;
 import dd.kms.zenodot.v2.java.common.AccessModifier;
 import dd.kms.zenodot.v2.java.impl.interpreter.ResolverConfiguration;
 
+import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Immutable settings of a parser, which several parsers and threads can share. Create them with {@link ParserSettingsBuilder}.
@@ -17,7 +18,7 @@ public final class ParserSettings
 	private final EvaluationMode			evaluationMode;
 	private final CompletionMode			completionMode;
 	private final Imports					imports;
-	private final ExecutionLimits			executionLimits;
+	private final Optional<Duration>		timeout;
 	private final AccessModifier			minimumFieldAccessModifier;
 	private final AccessModifier			minimumMethodAccessModifier;
 	private final boolean					considerAllClassesForClassCompletions;
@@ -25,11 +26,11 @@ public final class ParserSettings
 	@Nullable
 	private ResolverConfiguration			configuration;
 
-	ParserSettings(EvaluationMode evaluationMode, CompletionMode completionMode, Imports imports, ExecutionLimits executionLimits, AccessModifier minimumFieldAccessModifier, AccessModifier minimumMethodAccessModifier, boolean considerAllClassesForClassCompletions, List<ZenodotExtension> extensions) {
+	ParserSettings(EvaluationMode evaluationMode, CompletionMode completionMode, Imports imports, Optional<Duration> timeout, AccessModifier minimumFieldAccessModifier, AccessModifier minimumMethodAccessModifier, boolean considerAllClassesForClassCompletions, List<ZenodotExtension> extensions) {
 		this.evaluationMode = evaluationMode;
 		this.completionMode = completionMode;
 		this.imports = imports;
-		this.executionLimits = executionLimits;
+		this.timeout = timeout;
 		this.minimumFieldAccessModifier = minimumFieldAccessModifier;
 		this.minimumMethodAccessModifier = minimumMethodAccessModifier;
 		this.considerAllClassesForClassCompletions = considerAllClassesForClassCompletions;
@@ -48,8 +49,11 @@ public final class ParserSettings
 		return imports;
 	}
 
-	public ExecutionLimits getExecutionLimits() {
-		return executionLimits;
+	/**
+	 * See {@link ParserSettingsBuilder#timeout(Duration)}
+	 */
+	public Optional<Duration> getTimeout() {
+		return timeout;
 	}
 
 	public AccessModifier getMinimumFieldAccessModifier() {

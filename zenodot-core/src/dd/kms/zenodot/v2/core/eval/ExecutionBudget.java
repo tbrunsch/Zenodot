@@ -4,17 +4,20 @@ import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.nodes.Node;
 
 import java.time.Duration;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Enforces the {@link ExecutionLimits} of one run, e.g. of a run of the {@link Evaluator} or of the Java
- * interpreter, or of one call of a script lambda after its run. The evaluation calls {@link #step(String, Node)}
- * before every node.<br>
+ * Ends a run when its timeout is exceeded or its thread is interrupted. A run is e.g. a run of the {@link Evaluator} or of the Java
+ * interpreter, or one call of a script lambda after its run. The evaluation calls {@link #step(String, Node)}
+ * before every node of the syntax tree.<br>
  * <br>
- * The budget remembers what has stopped the run: a limit, or a failure the evaluation passes to {@link #stop}, e.g. a
+ * The budget remembers what has stopped the run: an abort, or a failure the evaluation passes to {@link #stop}, e.g. a
  * denied access. Every further step throws it again, and {@link #throwIfStopped()} does so at the end of the run. So
  * neither the script nor the code it calls can swallow it. Steps may be taken by several threads, e.g. when a
- * script calls a lambda in a parallel stream.
+ * script calls a lambda in a parallel stream.<br>
+ * <br>
+ * The timeout is only checked between steps, so it does not stop called code that blocks or runs long.
  */
 public final class ExecutionBudget
 {
@@ -24,26 +27,37 @@ public final class ExecutionBudget
 	 */
 	private static final int	CLOCK_CHECK_INTERVAL	= 16;
 
-	public static ExecutionBudget start(ExecutionLimits limits) {
-		return new ExecutionBudget(limits);
+	/**
+	 * @param timeout	the time the run may take, unlimited if it is empty
+	 */
+	public static ExecutionBudget start(Optional<Duration> timeout) {
+		return new ExecutionBudget(timeout);
 	}
 
-	private final ExecutionLimits			limits;
-	private final long						stepLimit;
+	/**
+	 * Returns {@code timeout} if it is valid
+	 *
+	 * @throws IllegalArgumentException if it is not positive
+	 */
+	public static Duration checkIsValid(Duration timeout) {
+		if (timeout.isNegative() || timeout.isZero()) {
+			throw new IllegalArgumentException("The timeout must be positive, but is " + timeout);
+		}
+		return timeout;
+	}
+
+	private final Optional<Duration>		timeout;
 	private final long						timeoutNanos;
 	private final long						startNanos;
-	private final boolean					counting;
 	private final AtomicLong				steps			= new AtomicLong();
 	@Nullable
 	private volatile Throwable				stopCause;
 	private volatile boolean				finished;
 
-	private ExecutionBudget(ExecutionLimits limits) {
-		this.limits = limits;
-		this.stepLimit = limits.getStepLimit().orElse(Long.MAX_VALUE);
-		this.timeoutNanos = limits.getTimeout().map(ExecutionBudget::toNanos).orElse(Long.MAX_VALUE);
+	private ExecutionBudget(Optional<Duration> timeout) {
+		this.timeout = timeout;
+		this.timeoutNanos = timeout.map(ExecutionBudget::toNanos).orElse(Long.MAX_VALUE);
 		this.startNanos = System.nanoTime();
-		this.counting = limits.getStepLimit().isPresent() || limits.getTimeout().isPresent();
 	}
 
 	private static long toNanos(Duration duration) {
@@ -55,10 +69,10 @@ public final class ExecutionBudget
 	}
 
 	/**
-	 * A new budget with the same limits, e.g. for a call of a lambda after its run
+	 * A new budget with the same timeout, e.g. for a call of a lambda after its run
 	 */
 	public ExecutionBudget restart() {
-		return start(limits);
+		return start(timeout);
 	}
 
 	/**
@@ -73,12 +87,12 @@ public final class ExecutionBudget
 	}
 
 	/**
-	 * Called before a node is evaluated. Throws an {@link ExecutionAbortedError} if a limit has been reached or the
-	 * thread has been interrupted.
+	 * Called before a node is evaluated. Throws an {@link ExecutionAbortedError} if the timeout has been exceeded or
+	 * the thread has been interrupted.
 	 */
 	public void step(String text, Node node) {
 		throwIfStopped();
-		AbortReason reason = checkLimits();
+		AbortReason reason = findAbortReason();
 		if (reason != null) {
 			throw abort(reason, text, node);
 		}
@@ -127,19 +141,12 @@ public final class ExecutionBudget
 	}
 
 	@Nullable
-	private AbortReason checkLimits() {
+	private AbortReason findAbortReason() {
 		// isInterrupted() keeps the flag set, so the host can still see the interruption
 		if (Thread.currentThread().isInterrupted()) {
 			return AbortReason.INTERRUPTED;
 		}
-		if (!counting) {
-			return null;
-		}
-		long step = steps.incrementAndGet();
-		if (step > stepLimit) {
-			return AbortReason.STEP_LIMIT;
-		}
-		return step % CLOCK_CHECK_INTERVAL == 1 && isTimeoutExceeded() ? AbortReason.TIMEOUT : null;
+		return timeout.isPresent() && steps.incrementAndGet() % CLOCK_CHECK_INTERVAL == 1 && isTimeoutExceeded() ? AbortReason.TIMEOUT : null;
 	}
 
 	private boolean isTimeoutExceeded() {
@@ -148,8 +155,7 @@ public final class ExecutionBudget
 
 	private String describe(AbortReason reason) {
 		switch (reason) {
-			case TIMEOUT:		return "Execution aborted: the timeout of " + limits.getTimeout().map(Duration::toMillis).orElse(0L) + " ms has been exceeded";
-			case STEP_LIMIT:	return "Execution aborted: the step limit of " + stepLimit + " has been exceeded";
+			case TIMEOUT:		return "Execution aborted: the timeout of " + timeout.map(Duration::toMillis).orElse(0L) + " ms has been exceeded";
 			case INTERRUPTED:	return "Execution aborted: the thread has been interrupted";
 			default:			throw new IllegalStateException("Unsupported abort reason: " + reason);
 		}

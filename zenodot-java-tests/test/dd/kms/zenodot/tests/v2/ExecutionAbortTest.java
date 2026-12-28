@@ -18,26 +18,26 @@ import java.util.function.Predicate;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Timeout, step limit and cancellation by interruption (see {@link dd.kms.zenodot.v2.core.eval.ExecutionLimits})
+ * Timeout and cancellation by interruption (see {@link dd.kms.zenodot.v2.core.eval.ExecutionBudget})
  */
-public class ExecutionLimitsTest
+public class ExecutionAbortTest
 {
-	private static final String	ENDLESS_LOOP	= "while (true) { }";
+	private static final String		ENDLESS_LOOP	= "while (true) { }";
+	private static final Duration	TIMEOUT			= Duration.ofMillis(100);
 
 	@Test
-	public void testStepLimit() throws ParseException {
-		CodeParser parser = createParser(ParserSettingsBuilder.create().stepLimit(10_000).build());
-		assertEquals(45, parser.evaluate("int sum = 0; for (int i = 0; i < 10; i++) { sum += i; } return sum;", new TestClass()));
+	public void testPosition() {
+		CodeParser parser = createParser(ParserSettingsBuilder.create().timeout(TIMEOUT).build());
 		String code = "int i = 0; " + ENDLESS_LOOP;
 		ExecutionAbortedException e = assertThrows(ExecutionAbortedException.class, () -> parser.evaluate(code, new TestClass()));
-		assertEquals(AbortReason.STEP_LIMIT, e.getReason());
+		assertEquals(AbortReason.TIMEOUT, e.getReason());
 		assertTrue(e.getPosition() >= code.indexOf("while"), "The abort must be reported inside the loop, but was reported at " + e.getPosition());
 		assertInstanceOf(ExecutionAbortedError.class, e.getCause());
 	}
 
 	@Test
 	public void testTimeout() {
-		CodeParser parser = createParser(ParserSettingsBuilder.create().timeout(Duration.ofMillis(50)).build());
+		CodeParser parser = createParser(ParserSettingsBuilder.create().timeout(TIMEOUT).build());
 		long start = System.nanoTime();
 		ExecutionAbortedException e = assertThrows(ExecutionAbortedException.class, () -> parser.evaluate(ENDLESS_LOOP, new TestClass()));
 		assertEquals(AbortReason.TIMEOUT, e.getReason());
@@ -84,10 +84,10 @@ public class ExecutionLimitsTest
 
 	@Test
 	public void testScriptCannotCatchAbort() {
-		CodeParser parser = createParser(ParserSettingsBuilder.create().stepLimit(10_000).build());
+		CodeParser parser = createParser(ParserSettingsBuilder.create().timeout(TIMEOUT).build());
 		String code = "int caught = 0; while (true) { try { " + ENDLESS_LOOP + " } catch (Throwable t) { caught++; } }";
 		ExecutionAbortedException e = assertThrows(ExecutionAbortedException.class, () -> parser.evaluate(code, new TestClass()));
-		assertEquals(AbortReason.STEP_LIMIT, e.getReason());
+		assertEquals(AbortReason.TIMEOUT, e.getReason());
 	}
 
 	/**
@@ -96,10 +96,10 @@ public class ExecutionLimitsTest
 	 */
 	@Test
 	public void testAbortInLambdaCalledByJavaCode() {
-		CodeParser parser = createParser(ParserSettingsBuilder.create().stepLimit(10_000).build());
+		CodeParser parser = createParser(ParserSettingsBuilder.create().timeout(TIMEOUT).build());
 		String code = "try { names.forEach((Object o) -> { " + ENDLESS_LOOP + " }); } catch (Throwable t) { } return 1;";
 		ExecutionAbortedException e = assertThrows(ExecutionAbortedException.class, () -> parser.evaluate(code, new TestClass()));
-		assertEquals(AbortReason.STEP_LIMIT, e.getReason());
+		assertEquals(AbortReason.TIMEOUT, e.getReason());
 		int loopStart = code.indexOf(ENDLESS_LOOP);
 		assertTrue(loopStart <= e.getPosition() && e.getPosition() < loopStart + ENDLESS_LOOP.length(), "The abort must be reported inside the lambda, but was reported at " + e.getPosition());
 	}
@@ -109,41 +109,41 @@ public class ExecutionLimitsTest
 	 */
 	@Test
 	public void testCompletionUnderDynamicTyping() {
-		ExpressionParser parser = Parsers.createExpressionParser(ParserSettingsBuilder.create().evaluationMode(EvaluationMode.DYNAMIC_TYPING).stepLimit(10_000).build());
+		ExpressionParser parser = Parsers.createExpressionParser(ParserSettingsBuilder.create().evaluationMode(EvaluationMode.DYNAMIC_TYPING).timeout(TIMEOUT).build());
 		String expression = "switch (1) { default -> { " + ENDLESS_LOOP + " names.isEm";
 		ExecutionAbortedException e = assertThrows(ExecutionAbortedException.class, () -> parser.getCompletions(expression, expression.length(), new TestClass()));
-		assertEquals(AbortReason.STEP_LIMIT, e.getReason());
+		assertEquals(AbortReason.TIMEOUT, e.getReason());
 	}
 
 	/**
-	 * Each call of a lambda after its run gets its own budget: 100 calls together take more steps than the limit,
+	 * Each call of a lambda after its run gets its own budget: 100 calls together take longer than the timeout,
 	 * but each call stays below it.
 	 */
 	@Test
 	@SuppressWarnings("unchecked")
 	public void testLambdaParserLambdaGetsBudgetPerCall() throws ParseException {
-		ParserSettings settings = ParserSettingsBuilder.create().stepLimit(1_000).build();
+		ParserSettings settings = ParserSettingsBuilder.create().timeout(Duration.ofMillis(400)).build();
 		Predicate<String> finite = Parsers.createParserBuilder(settings).createLambdaParser(Predicate.class)
-			.evaluate("s -> { int i = 0; while (i < 10) { i++; } return true; }", null);
+			.evaluate("s -> { Thread.sleep(5); return true; }", null);
 		for (int i = 0; i < 100; i++) {
 			assertTrue(finite.test("x"));
 		}
 		Predicate<String> endless = Parsers.createParserBuilder(settings).createLambdaParser(Predicate.class)
 			.evaluate("s -> { " + ENDLESS_LOOP + " }", null);
 		ExecutionAbortedError e = assertThrows(ExecutionAbortedError.class, () -> endless.test("x"));
-		assertEquals(AbortReason.STEP_LIMIT, e.getReason());
+		assertEquals(AbortReason.TIMEOUT, e.getReason());
 	}
 
 	@Test
 	public void testScriptLambdaCalledAfterRun() throws ParseException {
-		CodeParser parser = createParser(ParserSettingsBuilder.create().stepLimit(10_000).build());
+		CodeParser parser = createParser(ParserSettingsBuilder.create().timeout(TIMEOUT).build());
 		Runnable runnable = (Runnable) parser.evaluate("Runnable r = () -> { " + ENDLESS_LOOP + " }; return r;", new TestClass());
 		ExecutionAbortedError e = assertThrows(ExecutionAbortedError.class, runnable::run);
-		assertEquals(AbortReason.STEP_LIMIT, e.getReason());
+		assertEquals(AbortReason.TIMEOUT, e.getReason());
 	}
 
 	@Test
-	public void testNoLimitsByDefault() throws ParseException {
+	public void testNoTimeoutByDefault() throws ParseException {
 		CodeParser parser = createParser(ParserSettingsBuilder.create().build());
 		assertEquals(100_000, parser.evaluate("int i = 0; while (i < 100000) { i++; } return i;", new TestClass()));
 	}

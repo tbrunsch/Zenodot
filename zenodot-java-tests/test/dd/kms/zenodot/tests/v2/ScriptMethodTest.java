@@ -14,6 +14,7 @@ import dd.kms.zenodot.v2.java.common.GeneralizedExecutable;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -242,9 +243,9 @@ public class ScriptMethodTest
 		EvaluationException e = assertThrows(EvaluationException.class, () -> createParser().evaluate("int f(int n) { return f(n + 1); } return f(0);", new TestClass()));
 		assertInstanceOf(StackOverflowError.class, e.getCause());
 		assertResult("caught",	"int f(int n) { return f(n + 1); } try { f(0); } catch (StackOverflowError e) { return \"caught\"; } return null;");
-		CodeParser limitedParser = Parsers.createCodeParser(ParserSettingsBuilder.create().stepLimit(500).build());
-		ExecutionAbortedException aborted = assertThrows(ExecutionAbortedException.class, () -> limitedParser.evaluate("int f(int n) { return f(n + 1); } return f(0);", null));
-		assertEquals(AbortReason.STEP_LIMIT, aborted.getReason());
+		CodeParser limitedParser = Parsers.createCodeParser(ParserSettingsBuilder.create().timeout(Duration.ofMillis(100)).build());
+		ExecutionAbortedException aborted = assertThrows(ExecutionAbortedException.class, () -> limitedParser.evaluate("int f(int n) { return n == 0 ? 0 : f(n - 1) + f(n - 1); } return f(50);", null));
+		assertEquals(AbortReason.TIMEOUT, aborted.getReason());
 	}
 
 	@Test

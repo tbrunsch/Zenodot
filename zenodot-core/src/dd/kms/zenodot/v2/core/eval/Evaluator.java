@@ -6,11 +6,13 @@ import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.parser.Diagnostics;
 import dd.kms.zenodot.v2.core.parser.ParseResult;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * A simple tree-walking evaluator for DSLs. It dispatches each node to the {@link NodeEvaluator} registered
@@ -28,13 +30,13 @@ public final class Evaluator<C>
 	}
 
 	private final Map<Class<? extends Node>, NodeEvaluator<?, C>>	nodeEvaluators;
-	private final ExecutionLimits									limits;
+	private final Optional<Duration>								timeout;
 	private final List<AccessListener>								accessListeners;
 	private final Tags												tags;
 
 	private Evaluator(Builder<C> builder) {
 		this.nodeEvaluators = new HashMap<>(builder.nodeEvaluators);
-		this.limits = builder.limits;
+		this.timeout = builder.timeout;
 		this.accessListeners = Collections.unmodifiableList(new ArrayList<>(builder.accessListeners));
 		this.tags = builder.tags;
 	}
@@ -46,13 +48,13 @@ public final class Evaluator<C>
 	 * @throws IllegalArgumentException if the text has syntax errors
 	 * @throws EvaluationException if a node evaluator throws it, if an access listener blocks an access, or if the evaluation
 	 * exceeds the stack, e.g. because the text is nested too deeply
-	 * @throws ExecutionAbortedError if a limit has been reached or the thread has been interrupted
+	 * @throws ExecutionAbortedError if the timeout has been exceeded or the thread has been interrupted
 	 */
 	public Object evaluate(ParseResult parseResult, C context) throws EvaluationException {
 		if (parseResult.hasSyntaxErrors()) {
 			throw new IllegalArgumentException("A text with syntax errors cannot be evaluated: " + Diagnostics.selectReported(parseResult.getSyntaxErrors()));
 		}
-		ExecutionBudget budget = ExecutionBudget.start(limits);
+		ExecutionBudget budget = ExecutionBudget.start(timeout);
 		try {
 			EvaluationRun<C> run = new EvaluationRun<>(this, parseResult.getText(), budget);
 			try {
@@ -89,7 +91,7 @@ public final class Evaluator<C>
 	public static final class Builder<C>
 	{
 		private final Map<Class<? extends Node>, NodeEvaluator<?, C>>	nodeEvaluators	= new HashMap<>();
-		private ExecutionLimits											limits			= ExecutionLimits.NONE;
+		private Optional<Duration>										timeout			= Optional.empty();
 		private final List<AccessListener>								accessListeners	= new ArrayList<>();
 		private Tags													tags			= Tags.NONE;
 
@@ -99,11 +101,13 @@ public final class Evaluator<C>
 		}
 
 		/**
-		 * Sets the limits of every run. By default, runs are not limited (but aborted when their thread is
-		 * interrupted).
+		 * Sets the time every run may take. By default, it is not limited. See {@link ExecutionBudget} for what a timeout can stop
+		 * and what not.
+		 *
+		 * @throws IllegalArgumentException if {@code timeout} is not positive
 		 */
-		public Builder<C> limits(ExecutionLimits limits) {
-			this.limits = limits;
+		public Builder<C> timeout(Duration timeout) {
+			this.timeout = Optional.of(ExecutionBudget.checkIsValid(timeout));
 			return this;
 		}
 

@@ -132,7 +132,7 @@ public abstract class JavaParser
 	 * text before evaluating it must also check {@link ConstructReport#isComplete()}, or compile the text, which
 	 * throws the errors, and use {@link CompiledExpression#getConstructs()}.
 	 *
-	 * @throws dd.kms.zenodot.v2.core.eval.ExecutionAbortedError if a limit has been reached or the thread has been interrupted
+	 * @throws dd.kms.zenodot.v2.core.eval.ExecutionAbortedError if the timeout has been exceeded or the thread has been interrupted
 	 */
 	public ConstructReport getConstructs(String text) {
 		return getConstructs(text, null);

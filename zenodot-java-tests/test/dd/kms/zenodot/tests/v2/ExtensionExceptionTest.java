@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -252,7 +253,7 @@ public class ExtensionExceptionTest
 			.createVariable("box", JavaTypes.parameterized(Box.class, Integer.class), box, true);
 		return Parsers.createParserBuilder(ParserSettingsBuilder.create()
 				.evaluationMode(mode)
-				.stepLimit(1000)
+				.timeout(Duration.ofSeconds(1))
 				.accessListener(access -> {
 					if (access.getConstruct().toString().contains("System.gc")) {
 						throw new SecurityException("denied");

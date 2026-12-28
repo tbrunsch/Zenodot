@@ -24,7 +24,7 @@ final class RunState
 	final ClassDataProvider			classDataProvider;
 
 	/**
-	 * Each run gets the full {@link dd.kms.zenodot.v2.core.eval.ExecutionLimits}
+	 * Each run gets the full timeout
 	 */
 	final ExecutionBudget			budget;
 
@@ -84,7 +84,7 @@ final class RunState
 		this.text = text;
 		this.cache = cache;
 		this.classDataProvider = new ClassDataProvider(settings.getImports(), thisClass, config::findClass);
-		this.budget = ExecutionBudget.start(settings.getExecutionLimits());
+		this.budget = ExecutionBudget.start(settings.getTimeout());
 		this.tolerant = tolerant;
 		this.collectConstructUses = collectConstructUses;
 		this.completionTarget = completionTarget;

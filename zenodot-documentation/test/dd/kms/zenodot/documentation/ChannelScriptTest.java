@@ -16,6 +16,7 @@ import dd.kms.zenodot.v2.java.syntax.nodes.MethodCallNode;
 import dd.kms.zenodot.v2.java.types.JavaTypes;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -102,9 +103,9 @@ public class ChannelScriptTest
 	}
 
 	@Test
-	public void testLimit() {
-		CodeParser parser = createParser(ParserSettingsBuilder.create().stepLimit(1000));
-		for (String text : new String[]{ "while (true) { }", "while (true) { try { while (true) { } } catch (Throwable t) { } }", "int f(int i) { return i == 0 ? 0 : f(i - 1) + f(i - 1); } return f(30);" }) {
+	public void testTimeout() {
+		CodeParser parser = createParser(ParserSettingsBuilder.create().timeout(Duration.ofMillis(100)));
+		for (String text : new String[]{ "while (true) { }", "while (true) { try { while (true) { } } catch (Throwable t) { } }", "int f(int i) { return i == 0 ? 0 : f(i - 1) + f(i - 1); } return f(50);" }) {
 			assertThrows(ExecutionAbortedException.class, () -> parser.evaluate(text), text);
 		}
 	}

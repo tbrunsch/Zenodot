@@ -1,7 +1,7 @@
 package dd.kms.zenodot.v2.java.api.settings;
 
 import dd.kms.zenodot.v2.core.access.AccessListener;
-import dd.kms.zenodot.v2.core.eval.ExecutionLimits;
+import dd.kms.zenodot.v2.core.eval.ExecutionBudget;
 import dd.kms.zenodot.v2.java.api.ZenodotExtension;
 import dd.kms.zenodot.v2.java.api.tags.PackageRef;
 import dd.kms.zenodot.v2.java.common.AccessModifier;
@@ -16,13 +16,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalLong;
 import java.util.Set;
 
 /**
  * Builder for {@link ParserSettings}. Defaults: {@link EvaluationMode#MIXED},
  * {@link CompletionMode#COMPLETE_AND_REPLACE_WHOLE_WORDS}, only public fields and methods, no imports, no
- * execution limits.
+ * timeout.
  */
 public final class ParserSettingsBuilder
 {
@@ -37,8 +36,7 @@ public final class ParserSettingsBuilder
 		builder.importedClasses.addAll(settings.getImports().getImportedClasses());
 		builder.importedPackages.addAll(settings.getImports().getImportedPackages());
 		builder.staticMemberClasses.addAll(settings.getImports().getStaticMemberClasses());
-		builder.timeout = settings.getExecutionLimits().getTimeout();
-		builder.stepLimit = settings.getExecutionLimits().getStepLimit();
+		builder.timeout = settings.getTimeout();
 		builder.minimumFieldAccessModifier = settings.getMinimumFieldAccessModifier();
 		builder.minimumMethodAccessModifier = settings.getMinimumMethodAccessModifier();
 		builder.considerAllClassesForClassCompletions = settings.isConsiderAllClassesForClassCompletions();
@@ -52,7 +50,6 @@ public final class ParserSettingsBuilder
 	private final Set<String>			importedPackages						= new LinkedHashSet<>();
 	private final Set<Class<?>>			staticMemberClasses						= new LinkedHashSet<>();
 	private Optional<Duration>			timeout									= Optional.empty();
-	private OptionalLong				stepLimit								= OptionalLong.empty();
 	private AccessModifier				minimumFieldAccessModifier				= AccessModifier.PUBLIC;
 	private AccessModifier				minimumMethodAccessModifier				= AccessModifier.PUBLIC;
 	private boolean						considerAllClassesForClassCompletions	= false;
@@ -132,29 +129,20 @@ public final class ParserSettingsBuilder
 	}
 
 	/**
-	 * Sets the time a run may take. See {@link ExecutionLimits} for what is limited and what is not.<br>
+	 * Sets the time a run may take. See {@link ExecutionBudget} for what a timeout can stop and what not.<br>
 	 * <br>
-	 * The limits apply to every run of the interpreter and to every call of a script lambda after the run that
+	 * The timeout applies to every run of the interpreter and to every call of a script lambda after the run that
 	 * created it. A call of a parser method (e.g. {@code getCompletions}) usually consists of one
 	 * run; {@code evaluate} runs an analysis before the execution, except for expressions
-	 * under {@link EvaluationMode#DYNAMIC_TYPING}. Each run gets the full limits. The analysis evaluates each node about
-	 * once, so it takes few steps compared to the execution. When a limit is reached, the run is aborted with an
+	 * under {@link EvaluationMode#DYNAMIC_TYPING}. Each run gets the full time. The analysis evaluates each node about
+	 * once, so it is usually short compared to the execution. When the timeout is exceeded, the run is aborted with an
 	 * {@link dd.kms.zenodot.v2.java.api.ExecutionAbortedException} (or an
 	 * {@link dd.kms.zenodot.v2.core.eval.ExecutionAbortedError} from a lambda called later).
+	 *
+	 * @throws IllegalArgumentException if {@code timeout} is not positive
 	 */
 	public ParserSettingsBuilder timeout(Duration timeout) {
-		new ExecutionLimits(Optional.of(timeout), OptionalLong.empty());	// checks the value
-		this.timeout = Optional.of(timeout);
-		return this;
-	}
-
-	/**
-	 * Sets the number of steps (evaluated nodes) a run may take. See {@link ExecutionLimits} and
-	 * {@link #timeout(Duration)}.
-	 */
-	public ParserSettingsBuilder stepLimit(long stepLimit) {
-		new ExecutionLimits(Optional.empty(), OptionalLong.of(stepLimit));	// checks the value
-		this.stepLimit = OptionalLong.of(stepLimit);
+		this.timeout = Optional.of(ExecutionBudget.checkIsValid(timeout));
 		return this;
 	}
 
@@ -215,7 +203,6 @@ public final class ParserSettingsBuilder
 
 	public ParserSettings build() {
 		Imports imports = new Imports(importedClasses, importedPackages, staticMemberClasses);
-		ExecutionLimits executionLimits = new ExecutionLimits(timeout, stepLimit);
-		return new ParserSettings(evaluationMode, completionMode, imports, executionLimits, minimumFieldAccessModifier, minimumMethodAccessModifier, considerAllClassesForClassCompletions, extensions);
+		return new ParserSettings(evaluationMode, completionMode, imports, timeout, minimumFieldAccessModifier, minimumMethodAccessModifier, considerAllClassesForClassCompletions, extensions);
 	}
 }
