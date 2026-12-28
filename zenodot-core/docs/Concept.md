@@ -605,7 +605,7 @@ Grammar g = Grammar.builder()
     .tokens(StandardTokens.identifiers(), StandardTokens.decimalNumbers())
     .prefix(Parselets.literal()).prefix(Parselets.name())
     .infix("+", 10, Parselets.binary()).infix("*", 20, Parselets.binary())
-    .prefix("if", Parselets.call("(", ";", ")"))   // if(c;e1;e2)
+    .prefix("if", Parselets.keywordCall("(", ";", ")"))   // if(c;e1;e2)
     .build();
 ```
 

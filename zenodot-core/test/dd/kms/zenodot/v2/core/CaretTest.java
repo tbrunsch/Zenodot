@@ -25,7 +25,7 @@ class CaretTest
 		.tokens(StandardTokens.identifiers())
 		.prefix(StandardTokens.IDENTIFIER, Parselets.name())
 		.prefix("(", Parselets.parentheses(")"))
-		.infix("(", 50, Parselets.callInfix(",", ")"))
+		.infix("(", 50, Parselets.call(",", ")"))
 		.infix("+", 10, OperatorParselets.binary())
 		.defaultStatement(Parselets.expressionStatement(";"))
 		.build();

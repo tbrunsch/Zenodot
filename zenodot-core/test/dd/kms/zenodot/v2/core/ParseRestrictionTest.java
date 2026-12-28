@@ -41,7 +41,7 @@ class ParseRestrictionTest
 			.prefix(StandardTokens.DECIMAL_NUMBER, Parselets.literal(Double::parseDouble))
 			.prefix("(", Parselets.parentheses(")"))
 			.infix("+", 10, OperatorParselets.binary())
-			.infix("(", 50, Parselets.callInfix(",", ")"))
+			.infix("(", 50, Parselets.call(",", ")"))
 			.statement("when", ParseRestrictionTest::parseWhen)
 			.defaultStatement(Parselets.expressionStatement(";"))
 			.build();

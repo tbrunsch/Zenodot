@@ -66,15 +66,15 @@ public final class Parselets
 	 * Parses a call introduced by a keyword, e.g. {@code if(c;e1;e2)} with {@code open = "("},
 	 * {@code separator = ";"} and {@code close = ")"}. Register it for the keyword.
 	 */
-	public static PrefixParselet call(String open, String separator, String close) {
+	public static PrefixParselet keywordCall(String open, String separator, String close) {
 		return new KeywordCallParselet(open, separator, close);
 	}
 
 	/**
 	 * Parses the arguments of a call {@code f(a, b)} after the callee. Register it for the opening bracket.
 	 */
-	public static InfixParselet callInfix(String separator, String close) {
-		return new CallInfixParselet(separator, close);
+	public static InfixParselet call(String separator, String close) {
+		return new CallParselet(separator, close);
 	}
 
 	/**
@@ -147,12 +147,12 @@ public final class Parselets
 		}
 	}
 
-	private static class CallInfixParselet implements InfixParselet, SymbolProvider
+	private static class CallParselet implements InfixParselet, SymbolProvider
 	{
 		private final String	separator;
 		private final String	close;
 
-		CallInfixParselet(String separator, String close) {
+		CallParselet(String separator, String close) {
 			this.separator = separator;
 			this.close = close;
 		}

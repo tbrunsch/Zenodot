@@ -33,7 +33,7 @@ class ErrorRecoveryTest
 		.prefix(StandardTokens.DECIMAL_NUMBER, Parselets.literal(Double::parseDouble))
 		.prefix("(", Parselets.parentheses(")"))
 		.infix("+", 10, OperatorParselets.binary())
-		.infix("(", 50, Parselets.callInfix(",", ")"))
+		.infix("(", 50, Parselets.call(",", ")"))
 		.defaultStatement(Parselets.expressionStatement(";"))
 		.build();
 
