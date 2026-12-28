@@ -201,23 +201,34 @@ As an example, we extend the calculator from [above](#a-small-language) by a que
 select name from channels where rate > 100
 ```
 
-The names, the number and the comparison are expressions. The calculator already has parselets for names and numbers, and `>` is
-one more operator. Only `select` needs a parselet of its own. It is a `StatementParselet`, written as a method:
+The condition `rate > 100` is an expression. The calculator already has parselets for names and numbers, and `>` is one more
+operator. `name` and `channels` are different: a column or a table is always a name, so `select name > 200 from channels` must be
+an error. Hence, only the condition is parsed with `parseExpression()`, and the two names with a method of the language itself.
+`select` needs a parselet of its own. It is a `StatementParselet`, written as a method, too:
 
 ```java
 private static Node parseSelect(Parser parser) {
-    Token select = parser.next();              // "select"
-    Node result = parser.parseExpression();    // "name"
+    Token select = parser.next();                         // "select"
+    Node result = parseName(parser, "a column name");     // "name"
+    parser.skipTo("from");                                // only after an error
     parser.expect("from");
-    Node source = parser.parseExpression();    // "channels"
+    Node source = parseName(parser, "a table name");      // "channels"
     Node condition = parser.accept("where")
-        ? parser.parseExpression()             // "rate > 100"
+        ? parser.parseExpression()                        // "rate > 100"
         : null;
     return new SelectNode(select.getStart(), parser.getPosition(), result, source, condition);
 }
+
+private static Node parseName(Parser parser, String description) {
+    Token name = parser.expect(StandardTokens.IDENTIFIER, description);
+    return new NameNode(name.getStart(), name.getEnd(), name.getText());
+}
 ```
 
-`expect` reads `from` and reports an error if it is missing. `accept` reads `where` if it is there, and returns whether it was.
+`expect` reads `from` and reports an error if it is missing. With a token type instead of a text, it reads any token of this type,
+here any name, and the description is for the error message. `skipTo` does nothing if `from` comes next. Otherwise, it reports the
+error and skips the text before `from`, so that the rest of the query is parsed as usual: for `select name > 200 from channels`,
+the only error is "Expected 'from', but found '>'". `accept` reads `where` if it is there, and returns whether it was.
 The method reads `select` itself, because the parser leaves the first token of a statement to the parselet. Prefix and infix
 parselets get their token as a parameter instead. `SelectNode` is a class of the new language. It only stores its position and its
 three parts, and returns the parts in `getChildren()`.
@@ -310,6 +321,9 @@ result is a `ParseResult` with the tree and all errors. There are two reasons:
   `channel`, although the rest of the script has errors.
 - An exception lists all errors that were found. If the script contains the typo `getNam` and ends with `return count +;`, it
   reports both, so nobody has to fix one error to see the next.
+
+A wrong token must not cause errors in the correct text after it. In `f(x y); g();`, the parselet for the call therefore skips
+the `y` with `Parser.skipTo(")")`. If the `)` is missing, as in `f(x; g();`, nothing is skipped, because the `;` comes first.
 
 For completion, the parser also gets the position of the caret. If nothing has been typed there yet, as in `f(|)`, it creates an
 empty node at the caret, so that there is something to complete.
