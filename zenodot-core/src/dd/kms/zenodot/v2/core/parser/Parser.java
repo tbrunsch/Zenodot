@@ -66,6 +66,19 @@ public final class Parser
 
 	private static final int		NO_CARET			= -1;
 
+	/**
+	 * Limits the effort of {@link #skipTo(String, String...)} for texts with many errors
+	 */
+	private static final int		MAX_SKIPPED_TOKENS	= 1000;
+
+	private static final Map<String, String>	BRACKETS	= new HashMap<>();
+
+	static {
+		BRACKETS.put("(", ")");
+		BRACKETS.put("[", "]");
+		BRACKETS.put("{", "}");
+	}
+
 	private final Grammar			grammar;
 	private final String			text;
 	private final List<Diagnostic>	errors				= new ArrayList<>();
@@ -349,6 +362,53 @@ public final class Parser
 		return new Token(type, "", token.getStart(), token.getStart(), null, false);
 	}
 
+	/**
+	 * Skips the tokens before the next symbol or keyword {@code symbol} and reports that {@code symbol} was expected instead of
+	 * the first one. Parselets call this before {@link #expect(String)}, so that an error does not affect the text after
+	 * {@code symbol}. Example: in {@code f(x y); g();}, only {@code y} is skipped if the parselet for calls uses
+	 * {@code skipTo(")")}.<br>
+	 * <br>
+	 * Text in nested parentheses, square brackets and braces is skipped as a whole. Nothing is skipped or reported if
+	 * {@code symbol} is probably missing, so that {@link #expect(String)} reports it: if one of {@code stopSymbols}, a closing
+	 * bracket without an opening one or the end of the text comes first, or if {@code symbol} is too far away. When completing
+	 * a text, the caret is not skipped either.
+	 */
+	public void skipTo(String symbol, String... stopSymbols) {
+		if (isAt(symbol)) {
+			return;
+		}
+		Mark mark = mark();
+		Token firstToken = peek();
+		reportUnexpected(firstToken, "'" + symbol + "'");
+		boolean found = skipTokensTo(symbol, stopSymbols);
+		boolean caretSkipped = firstToken.getStart() <= caretPosition && caretPosition <= peek().getStart();
+		if (!found || caretSkipped) {
+			reset(mark);
+		}
+	}
+
+	private boolean skipTokensTo(String symbol, String[] stopSymbols) {
+		Deque<String> closingBrackets = new ArrayDeque<>();
+		for (int i = 0; i < MAX_SKIPPED_TOKENS && !isAtEnd(); i++) {
+			if (closingBrackets.isEmpty()) {
+				if (isAt(symbol)) {
+					return true;
+				}
+				if (Arrays.stream(stopSymbols).anyMatch(this::isAt)) {
+					return false;
+				}
+			}
+			String tokenText = next().getText();
+			String closingBracket = BRACKETS.get(tokenText);
+			if (closingBracket != null) {
+				closingBrackets.push(closingBracket);
+			} else if (BRACKETS.containsValue(tokenText) && !tokenText.equals(closingBrackets.poll())) {
+				return false;
+			}
+		}
+		return false;
+	}
+
 	/*
 	 * Expressions
 	 */
@@ -573,18 +633,26 @@ public final class Parser
 
 	/**
 	 * Parses statements until the end of the text or until one of the symbols {@code closingSymbols}, which is
-	 * not consumed. If a statement cannot be parsed at all, then its first token is skipped.
+	 * not consumed. If a statement cannot be parsed at all, then its first token is skipped. If several tokens in a row are
+	 * skipped, then only the first one is reported.
 	 */
 	public List<Node> parseStatementsUntil(String... closingSymbols) {
 		List<Node> statements = new ArrayList<>();
+		boolean tokenSkipped = false;
 		while (!isAtEnd() && Arrays.stream(closingSymbols).noneMatch(this::isAt)) {
 			int positionBefore = position;
+			int numberOfErrorsBefore = errors.size();
 			boolean caretPassedBefore = caretPassed;
 			Node statement = parseStatement();
 			statements.add(statement);
-			if (position == positionBefore && caretPassed == caretPassedBefore) {
+			boolean skipToken = position == positionBefore && caretPassed == caretPassedBefore;
+			if (skipToken && tokenSkipped) {
+				discardErrors(numberOfErrorsBefore);
+				next();
+			} else if (skipToken) {
 				reportSkippedToken(next());
 			}
+			tokenSkipped = skipToken;
 		}
 		return statements;
 	}
@@ -727,13 +795,20 @@ public final class Parser
 	 * Goes back to the position of {@code mark} and discards all errors reported since then
 	 */
 	public void reset(Mark mark) {
-		while (errors.size() > mark.numberOfErrors) {
-			errorSet.remove(errors.remove(errors.size() - 1));
-		}
+		discardErrors(mark.numberOfErrors);
 		headerEnded = mark.headerEnded;
 		caretPassed = mark.caretPassed;
 		lastToken = mark.lastToken;
 		setPosition(mark.position);
+	}
+
+	/**
+	 * Keeps the first {@code numberOfErrors} errors
+	 */
+	private void discardErrors(int numberOfErrors) {
+		while (errors.size() > numberOfErrors) {
+			errorSet.remove(errors.remove(errors.size() - 1));
+		}
 	}
 
 	private void invalidateCache() {

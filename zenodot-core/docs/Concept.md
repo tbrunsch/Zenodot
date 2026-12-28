@@ -95,6 +95,9 @@ statements; their parselet asks the parser whether it is still in the header and
   error wins over a syntax error.
 - Several expectations at the same token are merged into one syntax error ("Expected '.' or 'class', but found
   '='"), and a token skipped after such an error gets no error of its own (decided on 2026-12-22).
+- After an error in brackets or in the header of a `for`, the text up to the closing bracket or the `;` is skipped with
+  `Parser.skipTo`, but not beyond a stop symbol, an unmatched closing bracket or the caret. If several tokens in a row cannot
+  start a statement, then only the first one is reported (decided on 2026-12-28).
 
 Example `a.b.c!`, where `a.b` does not exist: syntax error at `!` (position 5), semantic error at `b` (position 2).
 Reported: "`a.b` does not exist".

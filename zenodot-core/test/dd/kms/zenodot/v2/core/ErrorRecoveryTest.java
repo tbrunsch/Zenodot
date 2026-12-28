@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -60,6 +61,54 @@ class ErrorRecoveryTest
 		assertTrue(result.hasSyntaxErrors());
 		Node lastStatement = root.getStatements().get(root.getStatements().size() - 1);
 		assertTrue(Nodes.getText(lastStatement, result.getText()).contains("a"));
+	}
+
+	/**
+	 * A wrong token in brackets does not affect the text after them. Nested brackets are skipped as a whole.
+	 */
+	@Test
+	void testSkipToClosingBracket() {
+		for (String text : new String[]{ "f(a b); c;", "f(a b, d); c;", "f(a (b) d); c;", "(a b) + d; c;" }) {
+			ParseResult result = Parser.parseStatements(GRAMMAR, text);
+			assertEquals(1, result.getSyntaxErrors().size(), text);
+			assertTrue(result.getSyntaxErrors().get(0).getMessage().startsWith("Expected ')'"), text);
+			assertEquals(2, result.getRoot().getChildren().size(), text);
+		}
+	}
+
+	/**
+	 * {@code skipTo} does nothing if the symbol is missing
+	 */
+	@Test
+	void testSkipToStops() {
+		assertSkipped("a b )", ")", 4);
+		assertSkipped("a ( ) )", ")", 6);
+		assertSkipped("a", "a", 0);
+		assertNotSkipped("a b", ")");
+		assertNotSkipped("a ; )", ")", ";");
+		assertNotSkipped("a ) ;", ";");
+		assertNotSkipped("a ( )", ")");
+		assertSkipped("a ( ; ) )", ")", 8, ";");
+	}
+
+	private static void assertSkipped(String text, String symbol, int expectedStart, String... stopSymbols) {
+		Parser parser = new Parser(GRAMMAR, text);
+		parser.skipTo(symbol, stopSymbols);
+		assertEquals(expectedStart, parser.peek().getStart(), text);
+		assertEquals(expectedStart > 0, parser.hasErrors(), text);
+	}
+
+	private static void assertNotSkipped(String text, String symbol, String... stopSymbols) {
+		Parser parser = new Parser(GRAMMAR, text);
+		parser.skipTo(symbol, stopSymbols);
+		assertEquals(0, parser.getPosition(), text);
+		assertFalse(parser.hasErrors(), text);
+	}
+
+	@Test
+	void testOnlyFirstOfSeveralSkippedTokensIsReported() {
+		ParseResult result = Parser.parseStatements(GRAMMAR, ") ) , a; ) b;");
+		assertEquals(Arrays.asList(0, 9), result.getSyntaxErrors().stream().map(Diagnostic::getStart).collect(Collectors.toList()));
 	}
 
 	/**

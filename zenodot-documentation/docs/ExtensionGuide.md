@@ -199,6 +199,9 @@ private static Node parse(Parser parser, Node left, Token operator, int bindingP
   `parser.parseExpression()` returns an `ErrorNode` for a missing expression. Never throw. The parser picks the
   leftmost error later. `parser.expect` and `parser.reportUnexpected(token, description)` record what was expected;
   several expectations at the same token are merged into one error.
+- Before the `parser.expect` of a closing bracket or of a keyword in the middle of a statement, call `parser.skipTo` with the
+  same symbol. After an error, it skips the text up to there, so that the correct text after it causes no further errors.
+  `Parselets.parseList` does this itself. Pass the symbols that end the search as further arguments, in Java usually `;`.
 
 ### Node
 

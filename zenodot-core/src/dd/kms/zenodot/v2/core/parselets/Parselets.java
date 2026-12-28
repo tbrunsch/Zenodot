@@ -86,9 +86,10 @@ public final class Parselets
 
 	/**
 	 * Parses a list of expressions separated by {@code separator} up to and including {@code close}. The
-	 * opening bracket must already have been consumed.
+	 * opening bracket must already have been consumed. After an error, the text up to {@code close} is skipped, unless one of
+	 * {@code stopSymbols} comes first (see {@link Parser#skipTo(String, String...)}).
 	 */
-	public static List<Node> parseList(Parser parser, String separator, String close) {
+	public static List<Node> parseList(Parser parser, String separator, String close, String... stopSymbols) {
 		List<Node> elements = new ArrayList<>();
 		if (parser.accept(close)) {
 			return elements;
@@ -98,6 +99,7 @@ public final class Parselets
 			if (parser.accept(separator)) {
 				continue;
 			}
+			parser.skipTo(close, stopSymbols);
 			parser.expect(close);
 			return elements;
 		}
@@ -114,6 +116,7 @@ public final class Parselets
 		@Override
 		public Node parse(Parser parser, Token token) {
 			Node expression = parser.parseExpression();
+			parser.skipTo(close);
 			parser.expect(close);
 			return new ParenthesizedNode(token.getStart(), parser.getPosition(), expression);
 		}

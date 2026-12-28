@@ -165,7 +165,7 @@ final class Declarations
 				}
 				parameters.add(parseParameter(parser));
 			} while (parser.accept(","));
-			parser.expect(")");
+			JavaGrammar.expectClosingBracket(parser, ")");
 		}
 		List<TypeNode> exceptionTypes = new ArrayList<>();
 		if (parser.accept("throws")) {

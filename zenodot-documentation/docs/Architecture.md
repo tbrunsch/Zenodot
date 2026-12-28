@@ -52,7 +52,7 @@ the nodes. It finds all its node handlers and completion providers in a `Resolve
 |---|---|
 | `tokens` | `Tokenizer`, `TokenRule`s (fixed text, identifiers, numbers, ...), `TokenContext`. The longest match wins; at equal length, fixed text (keywords, operators) wins over identifiers. Trivia (whitespace, comments) is skipped. |
 | `grammar` | `Grammar` and `GrammarBuilder`: token rules plus parselets registered by their leading token, and which statements belong to the header of a text (imports). |
-| `parser` | `Parser` (Pratt loop, statements, error reporting, backtracking with `mark`/`reset`), `ParseResult`, `Diagnostic`, `Diagnostics`. |
+| `parser` | `Parser` (Pratt loop, statements, error reporting, skipping wrong text with `skipTo`, backtracking with `mark`/`reset`), `ParseResult`, `Diagnostic`, `Diagnostics`. |
 | `nodes` | `Node`, `AbstractNode`, `ErrorNode`, `IncompleteOperatorNode`, `SequenceNode`, `Nodes` (path to a position). |
 | `parselets` | Reusable parselets and nodes: literals, names, parentheses, calls, expression statements. |
 | `operators` | Unary and binary operator parselets and nodes, numeric operations for DSLs. |

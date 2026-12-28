@@ -126,6 +126,34 @@ public class ErrorReportingTest
 	}
 
 	/**
+	 * A wrong token in brackets causes no errors in the text after it
+	 */
+	@Test
+	public void testNoFollowUpErrorsAfterWrongTokenInBrackets() {
+		assertSyntaxErrors("switch (1 2) { case 1: break; } int i = 1;", "Expected ')', but found '2'");
+		assertSyntaxErrors("try { } catch (Exception e f) { } int i = 1;", "Expected ')', but found 'f'");
+		assertSyntaxErrors("for (int i = 0; i < 3 4; i++) { }", "Expected ';', but found '4'");
+		assertSyntaxErrors("String.valueOf(1 2); int i = 1;", "Expected ')', but found '2'");
+		assertSyntaxErrors("int[] a = { 1 2, 3 }; a[0 1] = 2;", "Expected '}', but found '2'", "Expected ']', but found '1'");
+	}
+
+	/**
+	 * If the closing bracket is missing, the following statements are not skipped
+	 */
+	@Test
+	public void testNothingIsSkippedIfClosingBracketIsMissing() {
+		String code = "String.valueOf(1; unknown(2);";
+		ParseException e = assertThrows(ParseException.class, () -> parser.evaluate(code, null));
+		assertEquals(Arrays.asList(code.indexOf(";"), code.indexOf("unknown")), getStarts(e.getErrors()), e.getErrors()::toString);
+	}
+
+	@Test
+	public void testCompletionInTextAfterWrongToken() throws ParseException {
+		String code = "String.valueOf(1 \"abc\".len);";
+		assertEquals("length()", getFirstCompletion(code, code.indexOf(")")));
+	}
+
+	/**
 	 * A name that the parser found missing gives no semantic error of its own
 	 */
 	@Test
