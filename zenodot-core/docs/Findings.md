@@ -542,7 +542,7 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   - Accepted limits: an extension of Java cannot remove trivia, and there is no ready-made support for indentation.
 - Watchdog (2026-12-29), see Concept, [Execution limits](Concept.md#execution-limits):
   - `Thread.sleep()` with a timeout of 50 ms ended after 63 ms. Sorting a large list ignores the interrupt and ran to its end
-    (638 ms). Starting and finishing a budget with a timeout costs about 0.3 µs, a separate thread for each run about 9.5 µs.
+    (638 ms). Starting and finishing a budget with a timeout costs about 0.3 Âµs, a separate thread for each run about 9.5 Âµs.
   - The first version read `timeoutExceeded` before the interrupt flag. 1 of 1,282 aborted runs reported `INTERRUPTED` instead of
     `TIMEOUT`, because the alarm came between both reads.
   - An interrupt during a read access closed a `FileChannel` that the host shared with the script.
