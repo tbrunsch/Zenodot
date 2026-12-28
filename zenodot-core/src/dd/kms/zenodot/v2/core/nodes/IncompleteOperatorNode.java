@@ -5,7 +5,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * A word at the end of the text that follows an operand and is the beginning of an infix operator that
+ * A word at the caret or at the end of the text that follows an operand and is the beginning of an infix operator that
  * consists of letters, e.g. {@code inst} in {@code s inst}. The parser has already reported the syntax
  * error. Code completion suggests the matching operators.
  */

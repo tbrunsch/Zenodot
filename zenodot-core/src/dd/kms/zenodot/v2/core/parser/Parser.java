@@ -574,13 +574,15 @@ public final class Parser
 	}
 
 	/**
-	 * A word directly at the end of the text after an operand may be an infix operator consisting of letters
+	 * A word directly before the caret or the end of the text after an operand may be an infix operator consisting of letters
 	 * (e.g. {@code instanceof}) that is still being typed, even if it is already complete. Returns an
-	 * {@link IncompleteOperatorNode} in that case, otherwise {@code null}. A complete postfix operator is not incomplete.
+	 * {@link IncompleteOperatorNode} in that case, otherwise {@code null}. An operator
+	 * is complete if nothing is missing after it, e.g. a postfix operator.
 	 */
 	private Node parseIncompleteOperator(Node left, Token token, int minBindingPower) {
 		String word = token.getText();
-		if (token.getEnd() != text.length() || word.isEmpty() || !word.chars().allMatch(Character::isLetter)) {
+		boolean mayBeIncomplete = token.getEnd() == text.length() || token.getEnd() == caretPosition;
+		if (!mayBeIncomplete || word.isEmpty() || !word.chars().allMatch(Character::isLetter)) {
 			return null;
 		}
 		List<String> candidates = new ArrayList<>();
@@ -591,7 +593,7 @@ public final class Parser
 				candidates.add(operator);
 			}
 		}
-		if (candidates.isEmpty() || candidates.contains(word) && isPostfixOperator(left, token, minBindingPower)) {
+		if (candidates.isEmpty() || candidates.contains(word) && isCompleteOperation(left, token, minBindingPower)) {
 			return null;
 		}
 		next();
@@ -599,11 +601,11 @@ public final class Parser
 		return new IncompleteOperatorNode(left.getStart(), token.getEnd(), left, word, candidates);
 	}
 
-	private boolean isPostfixOperator(Node left, Token token, int minBindingPower) {
+	private boolean isCompleteOperation(Node left, Token token, int minBindingPower) {
 		Mark mark = mark();
-		boolean isPostfixOperator = parseInfix(left, token, minBindingPower) != null && errors.size() == mark.numberOfErrors;
+		boolean isCompleteOperation = parseInfix(left, token, minBindingPower) != null && errors.size() == mark.numberOfErrors;
 		reset(mark);
-		return isPostfixOperator;
+		return isCompleteOperation;
 	}
 
 	private Node missingNode(Token token, String description) {

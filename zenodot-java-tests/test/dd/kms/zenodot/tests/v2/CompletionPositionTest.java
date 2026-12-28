@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -49,6 +50,19 @@ public class CompletionPositionTest
 	@ValueSource(strings = { "/* | */ next();", "next(); // |\n next();", "String s = \"|\";", "char c = '|';", "int i = 1 | + 2;", "String | s;", "int i |= 1;", "next |();", "next.next |();", "java.util.List |<String> l = null;", "int |[] x = null;", "int f(int i |, int j) { return i; }", "java.util.function.BinaryOperator<Integer> f = (a |, b) -> a;", "int[] i = new int |[1];" })
 	public void testNoSuggestions(String text) throws ParseException {
 		assertEquals(0, getCompletions(Parsers.createCodeParser(SETTINGS), text).size());
+	}
+
+	/**
+	 * {@code instanceof} is also suggested if the text continues after the caret
+	 */
+	@Test
+	public void testIncompleteOperator() throws ParseException {
+		for (String text : new String[]{ "next inst|", "(next inst|)", "next inst| && true", "next inst| Item", "child(next inst|, 1)" }) {
+			assertEquals(Collections.singletonList("instanceof "), getCompletions(Parsers.createExpressionParser(SETTINGS), text), text);
+		}
+		for (String text : new String[]{ "return (next inst|);", "boolean b = next inst|;", "if (next inst|) { }" }) {
+			assertEquals(Collections.singletonList("instanceof "), getCompletions(Parsers.createCodeParser(SETTINGS), text), text);
+		}
 	}
 
 	/**

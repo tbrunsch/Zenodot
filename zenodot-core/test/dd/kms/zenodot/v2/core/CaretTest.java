@@ -2,6 +2,7 @@ package dd.kms.zenodot.v2.core;
 
 import dd.kms.zenodot.v2.core.grammar.Grammar;
 import dd.kms.zenodot.v2.core.nodes.ErrorNode;
+import dd.kms.zenodot.v2.core.nodes.IncompleteOperatorNode;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.nodes.Nodes;
 import dd.kms.zenodot.v2.core.operators.OperatorParselets;
@@ -47,6 +48,21 @@ class CaretTest
 			String textWithoutCaret = text.replace("|", "");
 			assertFalse(Parser.parseExpression(GRAMMAR, textWithoutCaret, text.indexOf('|')).hasSyntaxErrors(), text);
 		}
+	}
+
+	/**
+	 * An operator that is still being typed, also if the text continues after the caret
+	 */
+	@Test
+	void testIncompleteOperator() {
+		Grammar grammar = GRAMMAR.toBuilder().infix("and", 5, OperatorParselets.binary()).build();
+		for (String text : new String[]{ "a an|", "(a an|)", "f(a an|, b)", "a an| b", "a and|", "(a and|)" }) {
+			int caretPosition = text.indexOf('|');
+			List<Node> path = Nodes.getPathAt(Parser.parseExpression(grammar, text.replace("|", ""), caretPosition).getRoot(), caretPosition);
+			assertTrue(path.stream().anyMatch(IncompleteOperatorNode.class::isInstance), text);
+		}
+		// an operator with both operands is complete
+		assertFalse(Parser.parseExpression(grammar, "a and b", 5).hasSyntaxErrors());
 	}
 
 	private static Node getNodeAtCaret(String text, boolean statements) {
