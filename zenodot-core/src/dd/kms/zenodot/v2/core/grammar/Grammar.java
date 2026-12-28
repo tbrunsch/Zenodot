@@ -5,6 +5,7 @@ import dd.kms.zenodot.v2.core.tokens.TokenContext;
 import dd.kms.zenodot.v2.core.tokens.TokenType;
 import dd.kms.zenodot.v2.core.tokens.Tokenizer;
 
+import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -107,8 +108,11 @@ public final class Grammar
 		otherTokenTexts.add(text);
 	}
 
+	/**
+	 * Returns the token types of all symbols and keywords by their text
+	 */
 	public Map<String, TokenType> getSymbols() {
-		return state.symbols;
+		return Collections.unmodifiableMap(state.symbols);
 	}
 
 	/**

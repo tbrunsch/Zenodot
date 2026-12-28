@@ -58,6 +58,12 @@ class GrammarTest
 	}
 
 	@Test
+	void testGrammarIsImmutable() {
+		Grammar grammar = grammarBuilder("->").build();
+		assertThrows(UnsupportedOperationException.class, () -> grammar.getSymbols().clear());
+	}
+
+	@Test
 	void testForgottenTokenRule() {
 		GrammarBuilder builder = Grammar.builder().prefix(StandardTokens.IDENTIFIER, Parselets.name());
 		IllegalStateException exception = assertThrows(IllegalStateException.class, builder::build);
