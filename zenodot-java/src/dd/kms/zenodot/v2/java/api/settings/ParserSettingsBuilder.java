@@ -135,7 +135,8 @@ public final class ParserSettingsBuilder
 	 * created it. A call of a parser method (e.g. {@code getCompletions}) usually consists of one
 	 * run; {@code evaluate} runs an analysis before the execution, except for expressions
 	 * under {@link EvaluationMode#DYNAMIC_TYPING}. Each run gets the full time. The analysis evaluates each node about
-	 * once, so it is usually short compared to the execution. When the timeout is exceeded, the run is aborted with an
+	 * once, so it is usually short compared to the execution. The first run that needs the class index also builds it, unless
+	 * {@link dd.kms.zenodot.v2.java.api.Parsers#preloadClasses()} has been called before. When the timeout is exceeded, the run is aborted with an
 	 * {@link dd.kms.zenodot.v2.java.api.ExecutionAbortedException} (or an
 	 * {@link dd.kms.zenodot.v2.core.eval.ExecutionAbortedError} from a lambda called later).
 	 *

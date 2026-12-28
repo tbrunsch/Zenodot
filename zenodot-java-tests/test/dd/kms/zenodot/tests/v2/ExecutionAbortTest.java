@@ -6,6 +6,7 @@ import dd.kms.zenodot.v2.java.api.*;
 import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -24,7 +25,15 @@ import static org.junit.jupiter.api.Assertions.*;
 public class ExecutionAbortTest
 {
 	private static final String		ENDLESS_LOOP	= "while (true) { }";
-	private static final Duration	TIMEOUT			= Duration.ofMillis(100);
+	private static final Duration	TIMEOUT			= Duration.ofMillis(500);
+
+	/**
+	 * Otherwise, the first run would need its time for the class index
+	 */
+	@BeforeAll
+	public static void preloadClasses() {
+		Parsers.preloadClasses();
+	}
 
 	@Test
 	public void testPosition() {
@@ -68,7 +77,7 @@ public class ExecutionAbortTest
 	 */
 	@Test
 	public void testNoInterruptAfterRun() throws ParseException, InterruptedException {
-		ParserSettings settings = ParserSettingsBuilder.create().timeout(Duration.ofSeconds(1)).build();
+		ParserSettings settings = ParserSettingsBuilder.create().timeout(Duration.ofSeconds(2)).build();
 		CodeParser parser = createParser(settings);
 		TestClass testClass = new TestClass();
 		assertEquals(3, parser.evaluate("return names.size();", testClass));
@@ -84,7 +93,7 @@ public class ExecutionAbortTest
 		packageParser.evaluate("java.lang");
 		packageParser.getCompletions("java.lan", 8);
 		assertThrows(ParseException.class, () -> classParser.evaluate("java.lang.Unknown"));
-		Thread.sleep(1500);
+		Thread.sleep(2500);
 	}
 
 	@Test
@@ -165,9 +174,9 @@ public class ExecutionAbortTest
 	@Test
 	@SuppressWarnings("unchecked")
 	public void testLambdaParserLambdaGetsBudgetPerCall() throws ParseException {
-		ParserSettings settings = ParserSettingsBuilder.create().timeout(Duration.ofMillis(400)).build();
+		ParserSettings settings = ParserSettingsBuilder.create().timeout(TIMEOUT).build();
 		Predicate<String> finite = Parsers.createParserBuilder(settings).createLambdaParser(Predicate.class)
-			.evaluate("s -> { Thread.sleep(5); return true; }", null);
+			.evaluate("s -> { Thread.sleep(10); return true; }", null);
 		for (int i = 0; i < 100; i++) {
 			assertTrue(finite.test("x"));
 		}

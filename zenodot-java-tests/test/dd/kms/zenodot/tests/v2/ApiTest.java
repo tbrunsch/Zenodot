@@ -147,7 +147,8 @@ public class ApiTest
 	 */
 	@Test
 	public void testMethodReferenceAfterRunIsLimited() throws ParseException {
-		ParserSettings settings = ParserSettingsBuilder.create().timeout(Duration.ofMillis(200)).build();
+		ParserSettings settings = ParserSettingsBuilder.create().timeout(Duration.ofMillis(500)).build();
+		Parsers.preloadClasses();
 		Runnable runnable = (Runnable) Parsers.createCodeParser(settings).evaluate("setTask(() -> Thread.sleep(1)); Runnable r = this::runOften; return r;", new Device());
 		assertThrows(ExecutionAbortedError.class, runnable::run);
 	}

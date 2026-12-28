@@ -2,6 +2,7 @@ package dd.kms.zenodot.v2.java.impl.classes;
 
 import com.google.common.collect.*;
 import com.google.common.primitives.Primitives;
+import com.google.common.util.concurrent.Uninterruptibles;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.java.api.matching.MatchRating;
 import dd.kms.zenodot.v2.java.api.matching.StringMatch;
@@ -19,8 +20,10 @@ import io.github.classgraph.ScanResult;
 
 import java.lang.reflect.Modifier;
 import java.util.*;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -482,12 +485,14 @@ public class ClassDataProvider
 		ClassIndex() {
 			int parallelism = Math.max(1, Runtime.getRuntime().availableProcessors() / 2);
 			ExecutorService executorService = Executors.newFixedThreadPool(parallelism);
-			try (ScanResult scanResult = new ClassGraph()
+			Future<ScanResult> scan = new ClassGraph()
 				.enableSystemJarsAndModules()
 				.enableClassInfo()
 				.ignoreClassVisibility()
 				.removeTemporaryFilesAfterScan()
-				.scan(executorService, parallelism)) {
+				.scanAsync(executorService, parallelism);
+			// all later runs need the index, so a run that is aborted by an interrupt still completes it and ends at its next step
+			try (ScanResult scanResult = Uninterruptibles.getUninterruptibly(scan)) {
 				ClassInfoList allClasses = scanResult.getAllClasses();
 				for (io.github.classgraph.ClassInfo clazz : allClasses) {
 					String qualifiedClassName = clazz.getName();
@@ -499,6 +504,8 @@ public class ClassDataProvider
 					String unqualifiedName = ClassUtils.getLeafOfPath(qualifiedClassName);
 					classesByUnqualifiedNames.put(unqualifiedName, classInfo);
 				}
+			} catch (ExecutionException e) {
+				throw new IllegalStateException("Cannot scan the class path: " + e.getCause(), e.getCause());
 			} finally {
 				executorService.shutdown();
 			}

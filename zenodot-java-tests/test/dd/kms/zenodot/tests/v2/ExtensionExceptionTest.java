@@ -13,6 +13,7 @@ import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
 import dd.kms.zenodot.v2.java.syntax.JavaGrammar;
 import dd.kms.zenodot.v2.java.types.JavaTypes;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -231,6 +232,14 @@ public class ExtensionExceptionTest
 		String expression = "#box.value + numb";
 		ParseException exception = assertThrows(ParseException.class, () -> parser.getCompletions(expression, expression.length(), null));
 		assertEquals(0, exception.getPosition());
+	}
+
+	/**
+	 * Otherwise, the first test would need its time for the class index
+	 */
+	@BeforeAll
+	public static void preloadClasses() {
+		Parsers.preloadClasses();
 	}
 
 	/**
