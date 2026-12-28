@@ -47,6 +47,17 @@ class TokenizerTest
 		assertEquals(Arrays.asList(StandardTokens.IDENTIFIER), types("iffy", 0, 1));
 	}
 
+	/**
+	 * As for parselets, what has been registered last comes first
+	 */
+	@Test
+	void testLastRuleWins() {
+		TokenType unit = new TokenType("unit");
+		TokenContext context = new TokenContext(Arrays.asList(), Arrays.asList(StandardTokens.identifiers(), TokenRules.pattern(unit, "km|m")));
+		assertEquals(unit, Tokenizer.readToken("km", 0, context).getType());
+		assertEquals(StandardTokens.IDENTIFIER, Tokenizer.readToken("kmh", 0, context).getType());
+	}
+
 	@Test
 	void testLookahead() {
 		// "b?.c" uses the safe navigation operator

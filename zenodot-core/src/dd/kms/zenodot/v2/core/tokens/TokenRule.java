@@ -8,7 +8,7 @@ import dd.kms.zenodot.v2.core.common.Nullable;
  * <br>
  * If several token rules match at the same position, then the longest match wins. If matches are equally
  * long, then rules with fixed text (keywords, operators) win over other rules, and otherwise the rule
- * registered first wins.
+ * registered last wins. So an extension can add a rule for a special case of an existing token.
  */
 public interface TokenRule
 {

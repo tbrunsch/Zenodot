@@ -54,7 +54,8 @@ public final class GrammarBuilder
 
 	/**
 	 * Adds token rules, e.g. for identifiers, numbers or string literals. Symbols and keywords need not be
-	 * added: they are registered automatically when parselets are registered for them.
+	 * added: they are registered automatically when parselets are registered for them. See {@link TokenRule} for the rule that is
+	 * used if several match.
 	 */
 	public GrammarBuilder tokens(TokenRule... rules) {
 		tokenRules.addAll(Arrays.asList(rules));

@@ -50,7 +50,7 @@ public final class Tokenizer
 			}
 			if (bestMatch == null
 				|| match.getEnd() > bestMatch.getEnd()
-				|| match.getEnd() == bestMatch.getEnd() && rule.isFixedText() && !bestRule.isFixedText()) {
+				|| match.getEnd() == bestMatch.getEnd() && (rule.isFixedText() || !bestRule.isFixedText())) {
 				bestRule = rule;
 				bestMatch = match;
 			}
