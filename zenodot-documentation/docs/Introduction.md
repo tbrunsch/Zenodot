@@ -47,7 +47,7 @@ scripts. The tests of other examples are named where the examples are explained.
 
 ```mermaid
 flowchart BT
-    core["<b>Core</b><br/>zenodot-core<br/><i>parser, syntax tree, errors, limits, access listeners</i>"]
+    core["<b>Core</b><br/>zenodot-core<br/><i>parser, syntax tree, errors, timeout, access listeners</i>"]
     java["<b>Java</b><br/>zenodot-java, zenodot-java-types<br/><i>Java syntax, types, execution, completion, API</i>"]
     extensions["<b>Extensions</b><br/>e.g. custom-hierarchy-v2<br/><i>additional syntax and completions</i>"]
     java --> core
@@ -95,7 +95,7 @@ once, but executed many times or never.
 | `Diagnostic` | an error with its position |
 | `Evaluator` | evaluates the tree of a small language ([not used by the Java layer](#why-the-java-layer-has-its-own-interpreter)) |
 | `Scope` | the variables of a script |
-| `ExecutionLimits`, `ExecutionBudget` | the limits for a run, and what is left of them |
+| `ExecutionBudget` | ends a run after a timeout or if it is cancelled |
 | `AccessListener`, `Tags` | let the application see and deny what a script accesses |
 
 ### A small language
@@ -142,7 +142,12 @@ The tree has no meaning yet. The `Evaluator` adds it, with one function per node
 ```java
 Evaluator<Scope<Object>> evaluator = Evaluator.<Scope<Object>>builder()
     .on(LiteralNode.class, (node, scope, run) -> node.getValue())
-    .on(NameNode.class, (node, scope, run) -> scope.lookup(node.getName()))
+    .on(NameNode.class, (node, scope, run) -> {
+        if (!scope.isDeclared(node.getName())) {
+            throw new EvaluationException(node, "Unknown variable '" + node.getName() + "'");
+        }
+        return scope.lookup(node.getName());
+    })
     .on(BinaryOperationNode.class, (node, scope, run) -> NumericOperations.arithmetic(node.getOperator(),
         run.evaluate(node.getLeft(), scope), run.evaluate(node.getRight(), scope)))
     .build();
@@ -158,7 +163,11 @@ Each function gets three arguments:
 - `scope`: the variables. A `Scope` maps names to values and can have a parent scope, e.g. for the variables outside of a block.
   The `Evaluator` only passes this object on, so a language can use a class of its own instead.
 - `run`: the current evaluation. A function evaluates child nodes with `run.evaluate`, which also checks the
-  [limits](#limits-and-access-listeners).
+  [timeout](#timeout-and-access-listeners).
+
+If something is wrong, a function throws an `EvaluationException` with the node, so that the application knows the position. For
+`1 + y`, it is "Unknown variable 'y'" at position 4. Errors in the syntax are found before: `ParseResult.hasSyntaxErrors()` tells
+whether there are any, and the `Evaluator` refuses to evaluate such a text.
 
 `NumericOperations.arithmetic` calculates with numbers of different types as Java does.
 
@@ -328,12 +337,15 @@ A wrong token should not cause errors in the text after it. In `f(x y, z); g();`
 For completion, the parser also gets the position of the caret. If nothing has been typed there yet, as in `f(|)`, it creates an
 empty node at the caret, so that there is something to complete.
 
-### Limits and access listeners
+### Timeout and access listeners
 
 Both are part of the core, because every language that runs foreign scripts needs them.
 
-- **`ExecutionBudget`**: before a node is evaluated, the run takes a step from its budget. If the steps or the time are used up,
-  it ends with an `ExecutionAbortedError`.
+- **`ExecutionBudget`**: when the timeout of a run is exceeded, a watchdog thread marks the run as stopped and interrupts its
+  thread. The run ends with an `ExecutionAbortedError` before it evaluates the next node. The interrupt is needed for functions that
+  block, e.g. because they wait for a device. Running each script in a thread of its own would also free the application if a
+  function ignores interrupts. But the function would go on in the background, and scripts could not call code that must run in a
+  certain thread, e.g. that of the user interface.
 - **`AccessListener`**: before a script accesses something, e.g. calls a function, the run calls the listeners of the
   application. A listener denies the access by throwing an exception, which ends the run. The core does not know what can be
   accessed; in the Java layer, it is methods, constructors and fields.
@@ -360,7 +372,7 @@ The parts that are worth sharing are separate classes, and both use them: `Execu
 | Class | Responsibility |
 |---|---|
 | `Parsers`, `CodeParser`, `ExpressionParser` | the API: evaluate, compile and complete a text |
-| `ParserSettings` | what the application has configured: imports, limits, listeners, extensions |
+| `ParserSettings` | what the application has configured: imports, timeout, listeners, extensions |
 | `JavaGrammar` | the grammar of Java: registers the parselets for all operators and statements |
 | `Interpreter` | parses a text and starts the runs that a request needs |
 | `NodeHandler` | the meaning of one kind of node, e.g. of a method call |
@@ -391,10 +403,10 @@ private static Value instanceOf(InstanceOfNode node, Context ctx) {
 ```
 
 The handler never calls the handler of its operand. It asks the context, and `Context.evaluate` finds the handler in the
-`ResolverConfiguration`. So there is a single place that every node passes. There, a step is taken from the `ExecutionBudget`,
-and therefore the limits apply to loops, recursive methods, lambdas and extensions, without any of them doing something for it.
-The script `while (true) { }` ends with an `ExecutionAbortedException`, which it cannot catch. A Java method that blocks is not
-interrupted, because the budget is only checked between the steps.
+`ResolverConfiguration`. So there is a single place that every node passes. There, the `ExecutionBudget` is checked,
+and therefore a timeout applies to loops, recursive methods, lambdas and extensions, without any of them doing something for it.
+The script `while (true) { }` ends with an `ExecutionAbortedException`, which it cannot catch. A Java method that blocks is
+interrupted.
 
 Handlers belong to node classes, not to parselets, because one parselet can create different nodes: after `(`, it is a cast, a
 lambda or an expression in parentheses. Conversely, all binary operators create a `BinaryOperationNode`. There is only one
@@ -473,7 +485,7 @@ This is what happens with `channel.getName()` in the example:
      name:       NameNode 'getName'
      arguments:  (none)
    ```
-3. **Analysis**: the `Interpreter` starts a run. `Context.evaluate` takes a step from the budget and calls the handler for
+3. **Analysis**: the `Interpreter` starts a run. `Context.evaluate` checks the budget and calls the handler for
    `MethodCallNode`, which lets the context evaluate the target. The handler for names finds the variable `channel` and returns an
    unknown `Value` of type `Channel`.
 4. **Resolution**: `Members` looks for the methods `getName` of `Channel` and selects the one that matches the arguments. If

@@ -11,7 +11,7 @@ The diagrams are Mermaid diagrams; GitHub renders them, IntelliJ needs the Merma
 
 ```mermaid
 flowchart BT
-    core["zenodot-core<br/><i>tokenizer, Pratt parser, statements,<br/>syntax tree, errors, evaluator,<br/>access listeners, tags, execution limits</i>"]
+    core["zenodot-core<br/><i>tokenizer, Pratt parser, statements,<br/>syntax tree, errors, evaluator,<br/>access listeners, tags, timeout</i>"]
     types["zenodot-java-types<br/><i>types with type arguments</i>"]
     java["zenodot-java<br/><i>Java grammar, resolution and evaluation,<br/>completion, public API</i>"]
     hierarchy["custom-hierarchy-v2<br/><i>[parent#child]</i>"]
@@ -50,13 +50,13 @@ the nodes. It finds all its node handlers and completion providers in a `Resolve
 
 | Package | Content |
 |---|---|
-| `tokens` | `Tokenizer`, `TokenRule`s (fixed text, identifiers, numbers, ...), `TokenContext`. The longest match wins; at equal length, fixed text (keywords, operators) wins over identifiers. Trivia (whitespace, comments) is skipped. |
+| `tokens` | `Tokenizer`, `TokenRule`s (fixed text, identifiers, numbers, ...), `TokenContext`. The longest match wins; at equal length, fixed text (keywords, operators) wins over identifiers, and otherwise the rule registered last. Trivia (whitespace, comments) is skipped. |
 | `grammar` | `Grammar` and `GrammarBuilder`: token rules plus parselets registered by their leading token, and which statements belong to the header of a text (imports). |
 | `parser` | `Parser` (Pratt loop, statements, error reporting, skipping wrong text with `skipTo`, `expectOrSkipTo` and `continueList`, backtracking with `mark`/`reset`), `ParseResult`, `Diagnostic`, `Diagnostics`. |
 | `nodes` | `Node`, `AbstractNode`, `ErrorNode`, `IncompleteOperatorNode`, `SequenceNode`, `Nodes` (path to a position). |
 | `parselets` | Reusable parselets and nodes: literals, names, parentheses, calls, expression statements. |
 | `operators` | Unary and binary operator parselets and nodes, numeric operations for DSLs. |
-| `eval` | `Scope`, a minimal `Evaluator` with `EvaluationRun` for DSLs that do not need the Java layer, and the execution limits (`ExecutionLimits`, `ExecutionBudget`, `ExecutionAbortedError`, `AbortReason`), which the Java layer uses too. |
+| `eval` | `Scope`, a minimal `Evaluator` with `EvaluationRun` for DSLs that do not need the Java layer, and the timeout and the cancellation of runs (`ExecutionBudget`, `Watchdog`, `ExecutionAbortedError`, `AbortReason`), which the Java layer uses too. |
 | `access` | `Tags` (with a pluggable inheritance rule), `ConstructUse`, `AccessKind`, `Access` and `AccessListener`: uses of constructs, their tags, and the listeners called before an access. Used by the Java layer and by DSLs. |
 
 ### Pratt parsing
@@ -72,6 +72,10 @@ A grammar registers three kinds of parselets:
 A parselet can return `null` to decline the text. The parser then goes back to the token and tries the next candidate:
 first the parselets for a contextual keyword, then those for the type of the token, each with the last registered one
 first, and for statements finally the default parselet.
+
+Mistakes of a language are not reported as errors of the text: `GrammarBuilder.build()` throws an exception if a parselet belongs
+to a token type without a rule, and the parser does so if a parselet asks for a symbol that is not registered and cannot be read as
+one token, e.g. `->`. A word such as `from` is not detected, because it can be read as a name. Java relies on this for `record`.
 
 The parser reads a prefix expression and then applies infix parselets as long as their binding power is higher than
 the one the current expression is parsed with. Example `a.b(1) + 2 * c` with the Java binding powers (`.` 150,
@@ -99,8 +103,8 @@ the label of a `case` with `NO_LAMBDA`, so that in `case 1 + B -> 10;` the `->` 
 - A missing expression becomes an empty `ErrorNode`; a missing token is reported and not consumed.
 - An error at the end of the text is marked as *incomplete*: the user may still be typing. Code completion ignores
   incomplete errors.
-- If the text ends right after an operand with a word that starts an operator made of letters (`"abc" inst`), the
-  parser creates an `IncompleteOperatorNode`, for which completion suggests `instanceof `.
+- If the caret or the end of the text comes right after an operand and the start of an operator made of letters
+  (`"abc" inst`), the parser creates an `IncompleteOperatorNode`, for which completion suggests `instanceof `.
 - Errors are `Diagnostic`s (syntax, semantic or evaluation). Of all errors, the one that starts furthest left is
   reported. At the same position a semantic or evaluation error wins, because it explains more (in `a.b.c!` with an
   unknown `b`, the user learns about `b`). `ParseException.getErrors()` lists all of them in this order.
@@ -176,8 +180,9 @@ initialize its class (see [Constructs, tags and access listeners](#constructs-ta
 error at the end of the text prevents the side effects at its beginning. Under dynamic typing, an expression
 without syntax errors is executed directly.
 
-Parser and handlers are recursive. `Interpreter` turns a `StackOverflowError` of a deeply nested text into an error of
-that text.
+Parser and handlers are recursive. If a text is nested too deeply, the parser reports a syntax error, and the tree is a single
+`ErrorNode` that covers the whole text. `Interpreter` (or the `Evaluator` of the core) turns a `StackOverflowError` of a run into an
+error of the text.
 
 The `ResolutionCache` keeps results per node and key, e.g. the overloads that match the classes of the arguments. The
 key contains everything the result depends on, so that the analysis and the execution of an evaluated text share one
@@ -205,13 +210,26 @@ sequenceDiagram
 
 ### Execution limits
 
-Each `RunState` creates an `ExecutionBudget` (`zenodot-core`) from the `ExecutionLimits` of the settings, and the root
-context of the run gets it. `Context.evaluate` calls `budget.step(...)` before it looks up the handler, so every node counts,
-including nodes of extensions. The clock is read every 16 steps and after each call of Java code (`checkTimeout`). When a
-limit is reached, the budget throws an `ExecutionAbortedError`; `Interpreter` turns it into an `ExecutionAbortedException` at
-the end of the run and marks the budget as finished.
+Each `RunState` creates an `ExecutionBudget` (`zenodot-core`) with the timeout of the settings, and the root
+context of the run gets it. `Context.evaluate` calls `budget.step(...)` before it looks up the handler, so every node is a
+step, including nodes of extensions. If the timeout has been exceeded or the thread has been interrupted, the step throws an
+`ExecutionAbortedError`; `Interpreter` turns it into an `ExecutionAbortedException` at the end of the run and marks the budget as
+finished.
 
-The budget remembers what has stopped the run: a limit, or an access that a listener has denied (`ExecutionBudget.stop`).
+**Watchdog:** if there is a timeout, the budget registers an alarm at the `Watchdog`, a daemon thread that all runs share and
+that ends when it has not been needed for some seconds. The alarm first marks the budget (`timeoutExceeded`) and then interrupts
+the thread of the run. So blocking code wakes up, and the run ends even if that code swallows the interrupt: the budget is
+checked before each step, after each call of Java code (`checkTimeout`), and at the end of the run. Two rules are important:
+
+- The alarm and `finish()` are synchronized, and `finish()` clears the interrupt flag if the alarm has set it. So the thread is
+  never interrupted after the run. Whoever starts a budget must finish it in a `finally` block.
+- A step reads the interrupt flag first and then `timeoutExceeded`. In the other order, the interrupt of the alarm could be
+  taken for one of the host (`ExecutionBudgetTest.testEndAtTimeout`).
+
+What a timeout cannot stop, and what an interrupt can damage, is described in the Javadoc of `ExecutionBudget`. The scan of
+the class path is not interrupted, because all later runs need its result. The run ends after it.
+
+The budget remembers what has stopped the run: an abort, or an access that a listener has denied (`ExecutionBudget.stop`).
 Each further step and the end of the run throw it again. So it does not matter if a `finally` block, a `CompletableFuture` or
 an iterator swallows the exception.
 

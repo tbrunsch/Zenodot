@@ -179,8 +179,8 @@ private static Node parse(Parser parser, Node left, Token operator, int bindingP
 ```
 
 - `grammar.symbol(text)` adds a fixed-text token. Fixed text wins over identifiers of the same length, and the
-  longest token wins. The optional predicate forbids certain next characters, e.g. digits after `?.` or letters after
-  a keyword.
+  longest token wins. If several rules added with `grammar.tokens(...)` match the same length, the last one wins. The optional
+  predicate of a symbol forbids certain next characters, e.g. digits after `?.` or letters after a keyword.
 - Binding powers decide precedence. `JavaGrammar` defines them, from `ASSIGNMENT` (10) to `MEMBER_ACCESS` (150). An
   infix parselet parses its right operand with `parser.parseExpression(bindingPower)` for left associativity and
   `bindingPower - 1` for right associativity; `OperatorParselets.binary()` and `binaryRightAssociative()` do that. The levels
@@ -390,16 +390,17 @@ ParseResult result = Parser.parseStatements(grammar, "x = 2; y = x * 3; if(x < y
 
 `Evaluator` maps node classes to evaluation functions, `Scope` holds variables, and `NumericOperations` implements
 arithmetic and comparisons with Java's numeric promotion. If a node class has no function, evaluating it throws an
-`IllegalStateException`. The parse result contains the syntax errors and the tree;
+`IllegalStateException`. The parse result contains the syntax errors and the tree. Check `result.hasSyntaxErrors()` before the
+evaluation; the `Evaluator` rejects a text with errors.
 `Nodes.getPathAt(root, position)` gives the nodes at a position, e.g. for own completions.
 
 Each `evaluator.evaluate(parseResult, scope)` is one `EvaluationRun`. Node evaluators evaluate child nodes with
-`run.evaluate(node, scope)`, which takes a step of the execution limits, so a DSL is limited without further code.
+`run.evaluate(node, scope)`, which checks the timeout, so a DSL is limited without further code.
 They report accesses the host should decide on, e.g. calls of functions, with `run.beforeAccess(...)`:
 
 ```java
 Evaluator<Scope<Object>> evaluator = evaluatorBuilder()
-	.limits(new ExecutionLimits(Optional.empty(), OptionalLong.of(100)))
+	.timeout(Duration.ofSeconds(1))
 	.tags(Tags.builder().tag("sqrt", "math").build())
 	.accessListener(access -> ...)
 	.build();
@@ -410,7 +411,7 @@ run.beforeAccess(callee, name, AccessKind.CALL, null, new Object[]{ argument });
 return Math.sqrt(((Number) argument).doubleValue());
 ```
 
-A reached limit throws an `ExecutionAbortedError`; a blocked access an `EvaluationException` whose cause is the
+An exceeded timeout throws an `ExecutionAbortedError`; a blocked access an `EvaluationException` whose cause is the
 listener's exception. Both end the run, even if a node evaluator catches them.
 
 ## Script result and output
@@ -432,9 +433,10 @@ No extension is needed for this:
   run, `Value.indeterminate(type)` for unknown values.
 - Handlers do not fail if values are not computed. Under static typing, this is the case in every analysis.
 - Handlers call `completeIfTarget` for nodes that can be completed before they throw an error for them.
-- Handlers evaluate child nodes with `ctx.evaluate(...)`. Every call counts as a step for the execution limits (see
+- Handlers evaluate child nodes with `ctx.evaluate(...)`. Every call checks the timeout (see
   [Concept](../../zenodot-core/docs/Concept.md#execution-limits)), so a handler that loops, e.g. over the elements of a collection, is
   limited as long as each iteration evaluates a node.
+- Handlers that wait for something end when their thread is interrupted, because this is how a timeout or the host stops them.
 - Zenodot reports the node class of every node an extension handles to the access listeners and in `getConstructs()`.
   What the handler does in Java code is not reported: an extension is trusted code. To let the host decide on details,
   e.g. which hierarchy node is referenced, call `ctx.beforeAccess(...)` with them. Member accesses through
