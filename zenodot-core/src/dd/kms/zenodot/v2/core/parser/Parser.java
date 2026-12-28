@@ -314,8 +314,12 @@ public final class Parser
 
 	/**
 	 * Returns true if the next token is the symbol or keyword {@code symbol}
+	 *
+	 * @throws IllegalStateException if {@code symbol} is not registered and can therefore never be found, see
+	 * {@link Grammar#checkIsToken(String)}. This also holds for the other methods that look for a symbol.
 	 */
 	public boolean isAt(String symbol) {
+		grammar.checkIsToken(symbol);
 		Token token = peek();
 		return !token.is(TokenType.END_OF_TEXT) && token.getText().equals(symbol);
 	}

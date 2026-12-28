@@ -248,10 +248,28 @@ public final class GrammarBuilder
 		return defaultStatementParselet;
 	}
 
+	private void checkTokenRules() {
+		Set<TokenType> tokenTypes = new LinkedHashSet<>(prefixParselets.keySet());
+		tokenTypes.addAll(infixEntries.keySet());
+		tokenTypes.addAll(statementParselets.keySet());
+		tokenRules.forEach(rule -> tokenTypes.remove(rule.getType()));
+		// they are read with the rule for names
+		contextualKeywords.forEach(keyword -> tokenTypes.remove(symbols.get(keyword)));
+		// the tokenizer and the parser create them without a rule
+		tokenTypes.removeAll(Arrays.asList(TokenType.UNKNOWN, TokenType.CARET, TokenType.END_OF_TEXT));
+		if (!tokenTypes.isEmpty()) {
+			throw new IllegalStateException("There are parselets, but no token rules for these token types: " + tokenTypes + ". The language must call GrammarBuilder.tokens() for them.");
+		}
+	}
+
 	/**
 	 * Returns a grammar with everything registered so far. Later changes of this builder do not affect it.
+	 *
+	 * @throws IllegalStateException if a parselet is registered for a token type without a token rule, e.g. because the call of
+	 * {@link #tokens(TokenRule...)} for identifiers is missing
 	 */
 	public Grammar build() {
+		checkTokenRules();
 		return new Grammar(new GrammarBuilder(this));
 	}
 }

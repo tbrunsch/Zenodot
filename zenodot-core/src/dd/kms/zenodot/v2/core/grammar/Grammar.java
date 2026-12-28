@@ -3,8 +3,11 @@ package dd.kms.zenodot.v2.core.grammar;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.tokens.TokenContext;
 import dd.kms.zenodot.v2.core.tokens.TokenType;
+import dd.kms.zenodot.v2.core.tokens.Tokenizer;
 
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Immutable grammar: token rules and parselets. Create it with {@link #builder()}. A grammar can be
@@ -18,6 +21,11 @@ public final class Grammar
 
 	private final GrammarBuilder	state;
 	private final TokenContext		tokenContext;
+
+	/**
+	 * Texts that are no symbols, but can be read as one token, see {@link #checkIsToken(String)}
+	 */
+	private final Set<String>		otherTokenTexts	= ConcurrentHashMap.newKeySet();
 
 	Grammar(GrammarBuilder state) {
 		this.state = state;
@@ -81,6 +89,22 @@ public final class Grammar
 	@Nullable
 	public TokenType findContextualKeyword(String text) {
 		return state.contextualKeywords.contains(text) ? state.symbols.get(text) : null;
+	}
+
+	/**
+	 * Checks that the tokenizer can read {@code text} as one token, because otherwise a parselet that asks for it never finds it. A word
+	 * need not be registered as symbol if it can be read as a name.
+	 *
+	 * @throws IllegalStateException if the language has forgotten to register the symbol {@code text}
+	 */
+	public void checkIsToken(String text) {
+		if (state.symbols.containsKey(text) || otherTokenTexts.contains(text)) {
+			return;
+		}
+		if (Tokenizer.readToken(text, 0, tokenContext).getEnd() != text.length()) {
+			throw new IllegalStateException("The symbol '" + text + "' is not registered. The language must call GrammarBuilder.symbol() for it, or the parselet must implement SymbolProvider.");
+		}
+		otherTokenTexts.add(text);
 	}
 
 	public Map<String, TokenType> getSymbols() {
