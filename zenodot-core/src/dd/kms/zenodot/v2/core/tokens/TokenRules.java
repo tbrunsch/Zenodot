@@ -150,12 +150,14 @@ public final class TokenRules
 					if (c == quote) {
 						return TokenMatch.of(pos + 1);
 					}
-					if (c == '\n' || c == '\r') {
+					if (isLineEnd(c)) {
 						break;
 					}
-					pos += c == escape ? 2 : 1;
+					pos++;
+					if (c == escape && pos < text.length() && !isLineEnd(text.charAt(pos))) {
+						pos++;
+					}
 				}
-				pos = Math.min(pos, text.length());
 				return TokenMatch.withError(pos, "Missing '" + quote + "'", pos == text.length());
 			}
 		};
@@ -200,7 +202,7 @@ public final class TokenRules
 					return null;
 				}
 				int end = position + prefix.length();
-				while (end < text.length() && text.charAt(end) != '\n' && text.charAt(end) != '\r') {
+				while (end < text.length() && !isLineEnd(text.charAt(end))) {
 					end++;
 				}
 				return TokenMatch.of(end);
@@ -232,6 +234,10 @@ public final class TokenRules
 				return TokenMatch.withError(text.length(), "Missing '" + close + "'", true);
 			}
 		};
+	}
+
+	private static boolean isLineEnd(char c) {
+		return c == '\n' || c == '\r';
 	}
 
 	static boolean startsWith(CharSequence text, int position, String prefix) {

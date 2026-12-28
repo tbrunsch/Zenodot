@@ -97,6 +97,21 @@ class TokenizerTest
 		assertEquals(4, token.getEnd());
 	}
 
+	/**
+	 * The escape character does not continue a literal in the next line
+	 */
+	@Test
+	void testEscapeCharacterAtLineEnd() {
+		for (String lineEnd : Arrays.asList("\n", "\r\n")) {
+			Token token = Tokenizer.readToken("\"abc\\" + lineEnd + "x\"", 0, CONTEXT);
+			assertEquals("\"abc\\", token.getText());
+			assertNotNull(token.getError());
+			assertFalse(token.isIncomplete());
+		}
+		assertEquals("\"a\\\"b\"", Tokenizer.readToken("\"a\\\"b\" c", 0, CONTEXT).getText());
+		assertTrue(Tokenizer.readToken("\"abc\\", 0, CONTEXT).isIncomplete());
+	}
+
 	@Test
 	void testUnknownCharacter() {
 		Token token = Tokenizer.readToken("#", 0, CONTEXT);
