@@ -172,6 +172,9 @@ public final class Parser
 		return newPosition;
 	}
 
+	/**
+	 * Returns true if only whitespace and comments follow
+	 */
 	public boolean isAtEnd() {
 		return peek().is(TokenType.END_OF_TEXT);
 	}
@@ -179,10 +182,18 @@ public final class Parser
 	/*
 	 * Tokens
 	 */
+	/**
+	 * Returns the next token without consuming it. Whitespace and comments before it are skipped. At the end of the text, this is a
+	 * token of type {@link TokenType#END_OF_TEXT}. When completing a text, it can also be a {@link TokenType#CARET} token.
+	 */
 	public Token peek() {
 		return peek(grammar.getTokenContext());
 	}
 
+	/**
+	 * Like {@link #peek()}, but reads the token with the rules of {@code context} instead of those of the grammar. Java's type
+	 * arguments need this: in {@code List<List<String>>}, the {@code >>} at the end must be read as two tokens.
+	 */
 	public Token peek(TokenContext context) {
 		if (cachedPosition == position && cachedContext == context) {
 			return cachedToken;
@@ -253,10 +264,17 @@ public final class Parser
 		}
 	}
 
+	/**
+	 * Consumes the next token, whatever it is, and returns it. If the token itself is faulty, e.g. an unterminated string
+	 * literal, then a syntax error is reported. Use {@link #accept(String)} or {@link #expect(String)} for a certain token.
+	 */
 	public Token next() {
 		return next(grammar.getTokenContext());
 	}
 
+	/**
+	 * Like {@link #next()}, but reads the token with the rules of {@code context}, see {@link #peek(TokenContext)}
+	 */
 	public Token next(TokenContext context) {
 		Token token = peek(context);
 		consume(token);
@@ -273,6 +291,10 @@ public final class Parser
 		invalidateCache();
 	}
 
+	/**
+	 * Returns true if the next token has the type {@code type}. A contextual keyword has the type of a name, so use
+	 * {@link #isAt(String)} for it.
+	 */
 	public boolean isAt(TokenType type) {
 		return peek().is(type);
 	}
@@ -483,6 +505,12 @@ public final class Parser
 	/*
 	 * Statements
 	 */
+	/**
+	 * Parses a statement with the statement parselet for the next token or, if there is none or it declines, with the default
+	 * one. If the grammar has no default statement, then a syntax error is reported and an {@link ErrorNode} is returned.<br>
+	 * <br>
+	 * Parselets call this method for nested statements, e.g. for the body of a loop.
+	 */
 	public Node parseStatement() {
 		Token token = peek();
 		if (!grammar.isHeaderStatement(token.getType())) {
@@ -570,6 +598,10 @@ public final class Parser
 
 	/*
 	 * Errors
+	 */
+	/**
+	 * Reports a syntax error in the text from {@code start} (inclusive) to {@code end} (exclusive). Parsing continues, so the
+	 * parselet still has to return a node. Use {@link #reportUnexpected(Token, String)} if a certain token is missing.
 	 */
 	public void reportError(int start, int end, String message) {
 		reportError(start, end, message, false);
@@ -682,10 +714,18 @@ public final class Parser
 	/*
 	 * Backtracking
 	 */
+	/**
+	 * Returns the current state of the parser. With {@link #reset(Mark)}, a parselet can go back to it after it has tried to parse
+	 * the text in one way, and then try another one. A parselet that declines by returning {@code null} need not do this: the
+	 * parser resets its state itself.
+	 */
 	public Mark mark() {
 		return new Mark(position, errors.size(), headerEnded, caretPassed, lastToken);
 	}
 
+	/**
+	 * Goes back to the position of {@code mark} and discards all errors reported since then
+	 */
 	public void reset(Mark mark) {
 		while (errors.size() > mark.numberOfErrors) {
 			errorSet.remove(errors.remove(errors.size() - 1));

@@ -111,10 +111,20 @@ public final class GrammarBuilder
 		});
 	}
 
+	/**
+	 * Like {@link #prefix(TokenType, PrefixParselet)} for the symbol or keyword {@code symbol}, which is registered if necessary
+	 */
 	public GrammarBuilder prefix(String symbol, PrefixParselet parselet) {
 		return prefix(symbol(symbol), parselet);
 	}
 
+	/**
+	 * Registers how to parse an expression that starts with a token of type {@code tokenType}: where the parser expects an
+	 * expression and finds such a token, it calls {@code parselet}.<br>
+	 * <br>
+	 * The same token can also have an infix parselet: {@code -} is a sign where an expression is expected, and a subtraction
+	 * after an expression.
+	 */
 	public GrammarBuilder prefix(TokenType tokenType, PrefixParselet parselet) {
 		registerSymbolsOf(parselet);
 		PrefixParselet oldParselet = prefixParselets.get(tokenType);
@@ -124,10 +134,23 @@ public final class GrammarBuilder
 		return this;
 	}
 
+	/**
+	 * Like {@link #infix(TokenType, int, InfixParselet)} for the symbol or keyword {@code symbol}, which is registered if necessary
+	 */
 	public GrammarBuilder infix(String symbol, int bindingPower, InfixParselet parselet) {
 		return infix(symbol(symbol), bindingPower, parselet);
 	}
 
+	/**
+	 * Registers how a token of type {@code tokenType} continues an expression: where the parser has parsed an expression and finds
+	 * such a token, it calls {@code parselet} with that expression. The result is an expression again, which the next token can
+	 * continue. The expression ends at the first token that cannot continue it.<br>
+	 * <br>
+	 * Example: {@code *} has a higher binding power than {@code +}. In {@code 2 * x + 1}, the right operand of {@code *} therefore
+	 * ends before {@code +}, and in {@code 1 + 2 * x}, the right operand of {@code +} is {@code 2 * x}.
+	 *
+	 * @param bindingPower	How strongly the token binds its operands, must be positive. See {@link InfixParselet}.
+	 */
 	public GrammarBuilder infix(TokenType tokenType, int bindingPower, InfixParselet parselet) {
 		registerSymbolsOf(parselet);
 		InfixEntry oldEntry = infixEntries.get(tokenType);
@@ -138,10 +161,17 @@ public final class GrammarBuilder
 		return this;
 	}
 
+	/**
+	 * Like {@link #statement(TokenType, StatementParselet)} for the symbol or keyword {@code keyword}, which is registered if necessary
+	 */
 	public GrammarBuilder statement(String keyword, StatementParselet parselet) {
 		return statement(symbol(keyword), parselet);
 	}
 
+	/**
+	 * Registers how to parse a statement that starts with a token of type {@code tokenType}. In contrast to the other parselets,
+	 * {@code parselet} has to consume this token itself.
+	 */
 	public GrammarBuilder statement(TokenType tokenType, StatementParselet parselet) {
 		registerSymbolsOf(parselet);
 		StatementParselet oldParselet = statementParselets.get(tokenType);
@@ -218,6 +248,9 @@ public final class GrammarBuilder
 		return defaultStatementParselet;
 	}
 
+	/**
+	 * Returns a grammar with everything registered so far. Later changes of this builder do not affect it.
+	 */
 	public Grammar build() {
 		return new Grammar(new GrammarBuilder(this));
 	}
