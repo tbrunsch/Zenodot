@@ -78,19 +78,19 @@ final class RunState
 	 */
 	final Map<Object, Set<String>>	tagsByConstruct		= new ConcurrentHashMap<>();
 
-	RunState(ResolverConfiguration config, ParserSettings settings, RunGuard guard, String text, ResolutionCache cache, @Nullable Class<?> thisClass, boolean tolerant, boolean collectConstructUses, @Nullable Node root, @Nullable Node completionTarget, int caretPosition) {
+	RunState(ResolverConfiguration config, ParserSettings settings, RunGuard guard, ParsedText text, boolean tolerant, boolean collectConstructUses, @Nullable Node completionTarget, int caretPosition) {
 		this.config = config;
 		this.settings = settings;
 		this.guard = guard;
-		this.text = text;
-		this.cache = cache;
-		this.classDataProvider = new ClassDataProvider(settings.getImports(), thisClass, config::findClass);
+		this.text = text.getText();
+		this.cache = text.cache;
+		this.classDataProvider = new ClassDataProvider(settings.getImports(), text.thisValue.getDeclaredClass(), config::findClass);
 		this.tolerant = tolerant;
 		this.collectConstructUses = collectConstructUses;
 		this.completionTarget = completionTarget;
 		this.caretPosition = caretPosition;
-		if (root != null && completionTarget != null) {
-			for (Node node : Nodes.getPathAt(root, caretPosition)) {
+		if (completionTarget != null) {
+			for (Node node : Nodes.getPathAt(text.getRoot(), caretPosition)) {
 				completionTargetPath.add(node);
 				if (node == completionTarget) {
 					break;

@@ -92,17 +92,18 @@ public final class Interpreter
 		return Value.indeterminate(thisType);
 	}
 
-	private ParseResult parse(Source source) {
-		return parse(source, -1);
+	private ParsedText parse(Source source, Value thisValue, Expectation expectation) {
+		return parse(source, -1, thisValue, expectation);
 	}
 
 	/**
 	 * @param caretPosition	the position at which the text is to be completed, otherwise -1
 	 */
-	private ParseResult parse(Source source, int caretPosition) {
-		return source.code
+	private ParsedText parse(Source source, int caretPosition, Value thisValue, Expectation expectation) {
+		ParseResult parseResult = source.code
 			? Parser.parseStatements(config.getGrammar(), source.text, caretPosition)
 			: Parser.parseExpression(config.getGrammar(), source.text, caretPosition);
+		return new ParsedText(parseResult, source.code, thisValue, variables, expectation);
 	}
 
 	/**
@@ -117,28 +118,23 @@ public final class Interpreter
 	 */
 	@Nullable
 	public Object evaluate(Source source, Value thisValue, Expectation expectation) throws ParseException {
-		ParseResult parseResult = parse(source);
+		ParsedText text = parse(source, thisValue, expectation);
 		EvaluationMode mode = settings.getEvaluationMode();
-		// the execution uses what the analysis has resolved, like the executions of a compiled text
-		ResolutionCache cache = new ResolutionCache();
-		if (mode != EvaluationMode.DYNAMIC_TYPING || parseResult.hasSyntaxErrors()) {
-			RunState analysis = analyse(parseResult, source, thisValue, Policy.analysis(mode), expectation, cache);
-			throwIfErrors(parseResult, analysis);
+		if (mode != EvaluationMode.DYNAMIC_TYPING || text.parseResult.hasSyntaxErrors()) {
+			RunState analysis = analyse(text, Policy.analysis(mode));
+			throwIfErrors(text, analysis);
 		}
-		return execute(parseResult, source, thisValue, variables, expectation, cache);
+		return execute(text);
 	}
 
 	/**
 	 * Analyses the text and returns a compiled form that can be executed several times
 	 */
 	public Compiled compile(Source source, Value thisValue, Expectation expectation) throws ParseException {
-		ParseResult parseResult = parse(source);
-		ResolutionCache cache = new ResolutionCache();
-		RunState analysis = analyse(parseResult, source, thisValue, getAnalysisPolicy(settings.getEvaluationMode()), expectation, cache);
-		throwIfErrors(parseResult, analysis);
-		Class<?> resultType = analysis.resultType;
-		Class<?> lambdaResultType = analysis.lambdaResultTypes.get(parseResult.getRoot());
-		return new Compiled(parseResult, source, thisValue.getDeclaredType(), expectation, cache, resultType, lambdaResultType, createConstructReport(analysis, ImmutableList.of()));
+		ParsedText text = parse(source, thisValue, expectation);
+		RunState analysis = analyse(text, getAnalysisPolicy(settings.getEvaluationMode()));
+		throwIfErrors(text, analysis);
+		return new Compiled(text, analysis);
 	}
 
 	/**
@@ -147,9 +143,9 @@ public final class Interpreter
 	 */
 	public ConstructReport getConstructs(Source source, Value thisValue, Expectation expectation) {
 		try {
-			ParseResult parseResult = parse(source);
-			RunState analysis = analyse(parseResult, source, thisValue, getAnalysisPolicy(settings.getEvaluationMode()), expectation, new ResolutionCache());
-			return createConstructReport(analysis, getSortedErrors(parseResult, analysis));
+			ParsedText text = parse(source, thisValue, expectation);
+			RunState analysis = analyse(text, getAnalysisPolicy(settings.getEvaluationMode()));
+			return createConstructReport(analysis, getSortedErrors(text, analysis));
 		} catch (ExecutionAbortedException e) {
 			throw (ExecutionAbortedError) e.getCause();
 		}
@@ -172,27 +168,21 @@ public final class Interpreter
 
 	public final class Compiled
 	{
-		private final ParseResult				parseResult;
-		private final Source					source;
-		private final JavaType					thisType;
-		private final Expectation				expectation;
-		private final ResolutionCache			cache;
+		private final ParsedText				text;
 		@Nullable
 		private final Class<?>					resultType;
 		@Nullable
 		private final Class<?>					lambdaResultType;
 		private final ConstructReport			constructs;
-		private final Map<String, List<Object>>	variableDeclarations	= describe(variables);
+		private final Map<String, List<Object>>	variableDeclarations;
 
-		Compiled(ParseResult parseResult, Source source, JavaType thisType, Expectation expectation, ResolutionCache cache, @Nullable Class<?> resultType, @Nullable Class<?> lambdaResultType, ConstructReport constructs) {
-			this.parseResult = parseResult;
-			this.source = source;
-			this.thisType = thisType;
-			this.expectation = expectation;
-			this.cache = cache;
-			this.resultType = resultType;
-			this.lambdaResultType = lambdaResultType;
-			this.constructs = constructs;
+		private Compiled(ParsedText text, RunState analysis) {
+			// a compiled text must not keep the object it has been compiled for
+			this.text = text.withValues(thisType(text.thisValue.getDeclaredType()), text.variables);
+			this.resultType = analysis.resultType;
+			this.lambdaResultType = analysis.lambdaResultTypes.get(text.getRoot());
+			this.constructs = createConstructReport(analysis, ImmutableList.of());
+			this.variableDeclarations = describe(text.variables);
 		}
 
 		/**
@@ -205,6 +195,7 @@ public final class Interpreter
 		 */
 		@Nullable
 		public Object execute(@Nullable Object thisObject, @Nullable Variables otherVariables) throws ParseException {
+			JavaType thisType = text.thisValue.getDeclaredType();
 			Class<?> thisClass = thisType.toClass();
 			if (thisObject != null && thisClass != null && !Primitives.wrap(thisClass).isInstance(thisObject)) {
 				throw new IllegalArgumentException("The text has been compiled for '" + thisType.getName() + "', but 'this' is a '" + thisObject.getClass().getName() + "'");
@@ -212,8 +203,7 @@ public final class Interpreter
 			if (otherVariables != null && !describe(otherVariables).equals(variableDeclarations)) {
 				throw new IllegalArgumentException("The text has been compiled for other variables: expected " + variableDeclarations + ", but got " + describe(otherVariables));
 			}
-			Variables variables = otherVariables != null ? otherVariables : Interpreter.this.variables;
-			return Interpreter.this.execute(parseResult, source, Value.of(thisObject, thisType), variables, expectation, cache);
+			return Interpreter.this.execute(text.withValues(Value.of(thisObject, thisType), otherVariables != null ? otherVariables : text.variables));
 		}
 
 		@Nullable
@@ -236,18 +226,18 @@ public final class Interpreter
 	 */
 	public List<CodeCompletion> complete(Source source, int caretPosition, Value thisValue, Expectation expectation) throws ParseException {
 		checkCaretPosition(source.text, caretPosition);
-		ParseResult parseResult = parse(source, caretPosition);
-		Node target = findCompletionTarget(parseResult.getRoot(), caretPosition);
-		Signals.CompletionFound result = runForCompletion(parseResult, source, thisValue, expectation, target, caretPosition, null, -1);
+		ParsedText text = parse(source, caretPosition, thisValue, expectation);
+		Node target = findCompletionTarget(text.getRoot(), caretPosition);
+		Signals.CompletionFound result = runForCompletion(text, target, caretPosition, null, -1);
 		return result == null ? ImmutableList.of() : result.completions;
 	}
 
 	public Optional<ExecutableArgumentInfo> getExecutableArgumentInfo(Source source, int caretPosition, Value thisValue, Expectation expectation) throws ParseException {
 		checkCaretPosition(source.text, caretPosition);
-		ParseResult parseResult = parse(source);
+		ParsedText text = parse(source, thisValue, expectation);
 		Node call = null;
 		int argumentIndex = -1;
-		for (Node node : Nodes.getPathAt(parseResult.getRoot(), caretPosition)) {
+		for (Node node : Nodes.getPathAt(text.getRoot(), caretPosition)) {
 			List<Node> arguments = getArguments(node);
 			if (arguments == null) {
 				// no call
@@ -260,13 +250,14 @@ public final class Interpreter
 			}
 		}
 		if (call == null) {
-			if (parseResult.getSyntaxErrors().stream().anyMatch(error -> error.getMessage().equals(Diagnostics.NESTED_TOO_DEEPLY))) {
+			List<Diagnostic> syntaxErrors = text.parseResult.getSyntaxErrors();
+			if (syntaxErrors.stream().anyMatch(error -> error.getMessage().equals(Diagnostics.NESTED_TOO_DEEPLY))) {
 				// there is no tree in which a call could be found
-				throwIfErrors(source.text, parseResult.getSyntaxErrors());
+				throwIfErrors(source.text, syntaxErrors);
 			}
 			return Optional.empty();
 		}
-		Signals.CompletionFound result = runForCompletion(parseResult, source, thisValue, expectation, null, caretPosition, call, argumentIndex);
+		Signals.CompletionFound result = runForCompletion(text, null, caretPosition, call, argumentIndex);
 		return result == null ? Optional.empty() : Optional.ofNullable(result.executableArgumentInfo);
 	}
 
@@ -323,24 +314,28 @@ public final class Interpreter
 	 * reached, then errors before the caret are reported.
 	 */
 	@Nullable
-	private Signals.CompletionFound runForCompletion(ParseResult parseResult, Source source, Value thisValue, Expectation expectation, @Nullable Node target, int caretPosition, @Nullable Node argumentInfoCall, int argumentInfoIndex) throws ParseException {
+	private Signals.CompletionFound runForCompletion(ParsedText text, @Nullable Node target, int caretPosition, @Nullable Node argumentInfoCall, int argumentInfoIndex) throws ParseException {
 		Policy policy = Policy.completion(settings.getEvaluationMode());
-		return run(source.text, new ResolutionCache(), thisValue.getDeclaredClass(), true, false, parseResult.getRoot(), target, caretPosition, run -> {
+		return run(text, true, false, target, caretPosition, run -> {
 			run.argumentInfoCall = argumentInfoCall;
 			run.argumentInfoIndex = argumentInfoIndex;
 			try {
-				runTolerant(run, policy, parseResult.getRoot(), source, thisValue, expectation);
+				runTolerant(run, policy, text);
 			} catch (Signals.CompletionFound found) {
 				return found;
 			} catch (Signals.CompletionFailed failed) {
-				throwCompletionError(source.text, failed);
+				throw toParseException(text.getText(), failed.error);
 			}
-			List<Diagnostic> diagnostics = new ArrayList<>(parseResult.getSyntaxErrors());
-			diagnostics.addAll(run.diagnostics);
-			diagnostics.removeIf(diagnostic -> diagnostic.getStart() >= caretPosition || diagnostic.isIncomplete());
-			throwIfErrors(source.text, diagnostics);
+			throwIfErrorsBeforeCaret(text, run);
 			return null;
 		});
+	}
+
+	private static void throwIfErrorsBeforeCaret(ParsedText text, RunState run) throws ParseException {
+		List<Diagnostic> diagnostics = new ArrayList<>(text.parseResult.getSyntaxErrors());
+		diagnostics.addAll(run.diagnostics);
+		diagnostics.removeIf(diagnostic -> diagnostic.getStart() >= run.caretPosition || diagnostic.isIncomplete());
+		throwIfErrors(text.getText(), diagnostics);
 	}
 
 	/*
@@ -355,14 +350,14 @@ public final class Interpreter
 	/**
 	 * Executes a run over the tree. All runs of the interpreter start here, so each of them gets a guard that ends with it.
 	 */
-	private <T, E extends Exception> T run(String text, ResolutionCache cache, @Nullable Class<?> thisClass, boolean tolerant, boolean collectConstructUses, Node root, @Nullable Node completionTarget, int caretPosition, RunBody<T, E> body) throws E {
+	private <T, E extends Exception> T run(ParsedText text, boolean tolerant, boolean collectConstructUses, @Nullable Node completionTarget, int caretPosition, RunBody<T, E> body) throws E {
 		return RunGuard.run(settings.getTimeout(), guard ->
-			body.run(new RunState(config, settings, guard, text, cache, thisClass, tolerant, collectConstructUses, root, completionTarget, caretPosition)));
+			body.run(new RunState(config, settings, guard, text, tolerant, collectConstructUses, completionTarget, caretPosition)));
 	}
 
-	private RunState analyse(ParseResult parseResult, Source source, Value thisValue, Policy policy, Expectation expectation, ResolutionCache cache) throws ExecutionAbortedException {
-		return run(source.text, cache, thisValue.getDeclaredClass(), true, true, parseResult.getRoot(), null, -1, run -> {
-			runTolerant(run, policy, parseResult.getRoot(), source, thisValue, expectation);
+	private RunState analyse(ParsedText text, Policy policy) throws ExecutionAbortedException {
+		return run(text, true, true, null, -1, run -> {
+			runTolerant(run, policy, text);
 			return run;
 		});
 	}
@@ -370,15 +365,16 @@ public final class Interpreter
 	/**
 	 * Runs over the tree and records errors instead of throwing them. Only an abort is thrown.
 	 */
-	private void runTolerant(RunState run, Policy policy, Node root, Source source, Value thisValue, Expectation expectation) throws ExecutionAbortedException {
+	private void runTolerant(RunState run, Policy policy, ParsedText text) throws ExecutionAbortedException {
+		Node root = text.getRoot();
 		// code completion does not care whether the whole expression is void, e.g. for "method()"
 		boolean completionRun = run.caretPosition >= 0;
 		try {
-			Context ctx = createRootContext(run, policy, thisValue, variables);
-			Value result = source.code || completionRun ? ctx.evaluate(root, expectation) : evaluateExpression(ctx, root, expectation);
-			if (!source.code && result.getKind() == Value.Kind.OBJECT) {
+			Context ctx = createRootContext(run, policy, text);
+			Value result = text.code || completionRun ? ctx.evaluate(root, text.expectation) : evaluateExpression(ctx, text);
+			if (!text.code && result.getKind() == Value.Kind.OBJECT) {
 				run.resultType = ctx.getEffectiveType(result).toClass();
-			} else if (!source.code && result.getKind() == Value.Kind.VOID) {
+			} else if (!text.code && result.getKind() == Value.Kind.VOID) {
 				run.resultType = void.class;
 			}
 		} catch (Signals.SyntaxErrorReached | Signals.UnresolvableUntilRuntime e) {
@@ -396,23 +392,22 @@ public final class Interpreter
 	}
 
 	@Nullable
-	private Object execute(ParseResult parseResult, Source source, Value thisValue, Variables variables, Expectation expectation, ResolutionCache cache) throws ParseException {
-		Node root = parseResult.getRoot();
-		return run(source.text, cache, thisValue.getDeclaredClass(), false, false, root, null, -1, run -> {
+	private Object execute(ParsedText text) throws ParseException {
+		return run(text, false, false, null, -1, run -> {
 			try {
-				Context ctx = createRootContext(run, Policy.execution(settings.getEvaluationMode()), thisValue, variables);
-				Value result = evaluateRoot(ctx, root, source, expectation);
+				Context ctx = createRootContext(run, Policy.execution(settings.getEvaluationMode()), text);
+				Value result = evaluateRoot(ctx, text);
 				return result.getKind() == Value.Kind.OBJECT ? result.getObject() : null;
 			} catch (Signals.ScriptException e) {
 				abortIfInterrupted(run, e);
 				Throwable thrown = e.getThrown();
 				Diagnostic error = Diagnostic.evaluationError(e.node.getStart(), e.node.getEnd(), Signals.describe(thrown), thrown);
-				throw new EvaluationException(source.text, error.getStart(), error.getMessage(), thrown, ImmutableList.of(error));
+				throw new EvaluationException(text.getText(), error.getStart(), error.getMessage(), thrown, ImmutableList.of(error));
 			} catch (NodeException e) {
-				throw toParseException(source.text, e);
+				throw toParseException(text.getText(), e);
 			} catch (StackOverflowError e) {
 				// only possible if the analysis has been skipped (dynamic typing) or had more stack left
-				throw new EvaluationException(source.text, root.getStart(), Diagnostics.NESTED_TOO_DEEPLY, e);
+				throw new EvaluationException(text.getText(), text.getRoot().getStart(), Diagnostics.NESTED_TOO_DEEPLY, e);
 			} catch (ExecutionAbortedError e) {
 				throw new ExecutionAbortedException(e);
 			}
@@ -422,19 +417,19 @@ public final class Interpreter
 	/**
 	 * A void call such as {@code device.start()} is a valid text without result, unless a certain type is expected
 	 */
-	private static Value evaluateExpression(Context ctx, Node root, Expectation expectation) {
-		Value value = ctx.evaluate(root, expectation);
-		return value.getKind() == Value.Kind.VOID && expectation == Expectation.NONE ? value : ctx.checkIsObject(root, value);
+	private static Value evaluateExpression(Context ctx, ParsedText text) {
+		Value value = ctx.evaluate(text.getRoot(), text.expectation);
+		return value.getKind() == Value.Kind.VOID && text.expectation == Expectation.NONE ? value : ctx.checkIsObject(text.getRoot(), value);
 	}
 
-	private static Value evaluateRoot(Context ctx, Node root, Source source, Expectation expectation) {
+	private static Value evaluateRoot(Context ctx, ParsedText text) {
 		try {
-			return source.code ? ctx.evaluate(root, expectation) : evaluateExpression(ctx, root, expectation);
+			return text.code ? ctx.evaluate(text.getRoot(), text.expectation) : evaluateExpression(ctx, text);
 		} catch (Signals.ReturnSignal returnSignal) {
 			return returnSignal.value;
 		} finally {
 			// an abort or a denied access replaces any result or exception, in case the called code has swallowed it
-			ctx.guard.checkTimeout(ctx.run.text, root);
+			ctx.guard.checkTimeout(text.getText(), text.getRoot());
 		}
 	}
 
@@ -448,13 +443,13 @@ public final class Interpreter
 		}
 	}
 
-	private static Context createRootContext(RunState run, Policy policy, Value thisValue, Variables variables) {
+	private static Context createRootContext(RunState run, Policy policy, ParsedText text) {
 		Scope<LocalVariable> scope = new Scope<>();
-		for (String name : variables.getNames()) {
-			scope.declare(name, LocalVariable.userVariable(name, variables, policy.executeSideEffects));
+		for (String name : text.variables.getNames()) {
+			scope.declare(name, LocalVariable.userVariable(name, text.variables, policy.executeSideEffects));
 		}
 		// the code gets its own scope so that its variables may shadow the user variables, but not each other
-		return new Context(run, run.guard, policy, scope.createChild(), thisValue, Expectation.NONE, JumpTargets.SCRIPT);
+		return new Context(run, run.guard, policy, scope.createChild(), text.thisValue, Expectation.NONE, JumpTargets.SCRIPT);
 	}
 
 	/**
@@ -464,10 +459,6 @@ public final class Interpreter
 		if (caretPosition < 0 || caretPosition > text.length()) {
 			throw new IllegalStateException("Invalid caret position " + caretPosition + " for a text of length " + text.length());
 		}
-	}
-
-	private static void throwCompletionError(String text, Signals.CompletionFailed failed) throws ParseException {
-		throw toParseException(text, failed.error);
 	}
 
 	static void record(RunState run, NodeException e) {
@@ -498,12 +489,12 @@ public final class Interpreter
 			: new SemanticException(text, error.getStart(), error.getMessage(), e.getCause(), errors);
 	}
 
-	private static void throwIfErrors(ParseResult parseResult, RunState run) throws ParseException {
-		throwIfErrors(parseResult.getText(), getSortedErrors(parseResult, run));
+	private static void throwIfErrors(ParsedText text, RunState run) throws ParseException {
+		throwIfErrors(text.getText(), getSortedErrors(text, run));
 	}
 
-	private static List<Diagnostic> getSortedErrors(ParseResult parseResult, RunState run) {
-		List<Diagnostic> errors = new ArrayList<>(parseResult.getSyntaxErrors());
+	private static List<Diagnostic> getSortedErrors(ParsedText text, RunState run) {
+		List<Diagnostic> errors = new ArrayList<>(text.parseResult.getSyntaxErrors());
 		errors.addAll(run.diagnostics);
 		errors.sort(Diagnostics.REPORTING_ORDER);
 		return errors;
@@ -537,43 +528,47 @@ public final class Interpreter
 	 */
 
 	/**
+	 * A name is resolved without {@code this}
+	 */
+	private ParsedText parseName(String name) {
+		return parse(new Source(name, false), thisType(JavaTypes.NULL_TYPE), Expectation.NONE);
+	}
+
+	/**
 	 * Resolves a qualified class name (if {@code packagesOnly} is false) or a package name. Returns the
 	 * class or the package name.
 	 */
-	public Object resolveName(String text, boolean packagesOnly) throws ParseException {
-		ParseResult parseResult = parse(new Source(text, false));
-		throwIfErrors(parseResult.getText(), parseResult.getSyntaxErrors());
-		TypeNode typeNode = toQualifiedName(parseResult, text, packagesOnly);
-		return run(text, new ResolutionCache(), null, false, false, parseResult.getRoot(), null, -1, run -> {
+	public Object resolveName(String name, boolean packagesOnly) throws ParseException {
+		ParsedText text = parseName(name);
+		throwIfErrors(name, text.parseResult.getSyntaxErrors());
+		TypeNode typeNode = toQualifiedName(text, packagesOnly);
+		return run(text, false, false, null, -1, run -> {
 			try {
-				Context ctx = createRootContext(run, Policy.TYPES_ONLY, thisType(JavaTypes.OBJECT), variables);
+				Context ctx = createRootContext(run, Policy.TYPES_ONLY, text);
 				return resolveQualifiedName(ctx, typeNode, packagesOnly);
 			} catch (NodeException e) {
-				throw toParseException(text, e);
+				throw toParseException(name, e);
 			}
 		});
 	}
 
-	public List<CodeCompletion> completeName(String text, int caretPosition, boolean packagesOnly) throws ParseException {
-		checkCaretPosition(text, caretPosition);
-		ParseResult parseResult = parse(new Source(text, false));
-		TypeNode typeNode = toQualifiedName(parseResult, text, packagesOnly);
+	public List<CodeCompletion> completeName(String name, int caretPosition, boolean packagesOnly) throws ParseException {
+		checkCaretPosition(name, caretPosition);
+		ParsedText text = parseName(name);
+		TypeNode typeNode = toQualifiedName(text, packagesOnly);
 		Node target = findNamePart(typeNode, caretPosition);
-		return run(text, new ResolutionCache(), null, true, false, parseResult.getRoot(), target, caretPosition, run -> {
+		return run(text, true, false, target, caretPosition, run -> {
 			try {
-				Context ctx = createRootContext(run, Policy.TYPES_ONLY, thisType(JavaTypes.OBJECT), variables);
+				Context ctx = createRootContext(run, Policy.TYPES_ONLY, text);
 				resolveQualifiedName(ctx, typeNode, packagesOnly);
 			} catch (Signals.CompletionFound found) {
 				return found.completions;
 			} catch (Signals.CompletionFailed failed) {
-				throwCompletionError(text, failed);
+				throw toParseException(name, failed.error);
 			} catch (NodeException e) {
 				record(run, e);
 			}
-			List<Diagnostic> diagnostics = new ArrayList<>(parseResult.getSyntaxErrors());
-			diagnostics.addAll(run.diagnostics);
-			diagnostics.removeIf(diagnostic -> diagnostic.getStart() >= caretPosition || diagnostic.isIncomplete());
-			throwIfErrors(text, diagnostics);
+			throwIfErrorsBeforeCaret(text, run);
 			return ImmutableList.of();
 		});
 	}
@@ -589,10 +584,10 @@ public final class Interpreter
 		return result;
 	}
 
-	private static TypeNode toQualifiedName(ParseResult parseResult, String text, boolean packagesOnly) throws ParseException {
-		TypeNode typeNode = JavaGrammar.toTypeNode(parseResult.getRoot(), 0);
+	private static TypeNode toQualifiedName(ParsedText text, boolean packagesOnly) throws ParseException {
+		TypeNode typeNode = JavaGrammar.toTypeNode(text.getRoot(), 0);
 		if (typeNode == null) {
-			throw new SyntaxException(text, 0, packagesOnly ? "Expected a package name" : "Expected a class name", null);
+			throw new SyntaxException(text.getText(), 0, packagesOnly ? "Expected a package name" : "Expected a class name", null);
 		}
 		return typeNode;
 	}
