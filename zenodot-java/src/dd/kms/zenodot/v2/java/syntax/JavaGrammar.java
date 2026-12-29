@@ -13,6 +13,7 @@ import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.operators.BinaryOperationNode;
 import dd.kms.zenodot.v2.core.operators.OperatorParselets;
 import dd.kms.zenodot.v2.core.operators.UnaryOperationNode;
+import dd.kms.zenodot.v2.core.parselets.ArgumentList;
 import dd.kms.zenodot.v2.core.parselets.ExpressionStatementNode;
 import dd.kms.zenodot.v2.core.parselets.LiteralNode;
 import dd.kms.zenodot.v2.core.parselets.NameNode;
@@ -218,7 +219,7 @@ public final class JavaGrammar
 			return parseLambdaBody(parser, token.getStart(), Collections.singletonList(parameter));
 		}
 		if (parser.accept("(")) {
-			List<Node> arguments = Parselets.parseList(parser, ",", ")", ";");
+			ArgumentList arguments = Parselets.parseArgumentList(parser, ",", ")", ";");
 			return new MethodCallNode(token.getStart(), parser.getPosition(), null, name, arguments);
 		}
 		return name;
@@ -345,9 +346,9 @@ public final class JavaGrammar
 			return new NewArrayNode(token.getStart(), parser.getPosition(), type, dimensionExpressions, dimensions, initializer);
 		}
 		Token openingParenthesis = parser.expect("(");
-		List<Node> arguments = openingParenthesis.getText().isEmpty()
-			? Collections.emptyList()
-			: Parselets.parseList(parser, ",", ")", ";");
+		ArgumentList arguments = openingParenthesis.getText().isEmpty()
+			? null
+			: Parselets.parseArgumentList(parser, ",", ")", ";");
 		if (parser.isAt("{")) {
 			parser.reportError(token.getStart(), parser.getPosition(), "Anonymous classes are not supported. Use a lambda if the type is a functional interface.");
 			Declarations.skipBody(parser);
@@ -409,7 +410,7 @@ public final class JavaGrammar
 			name = new NameNode(next.getStart(), next.getStart(), "");
 		}
 		if (parser.accept("(")) {
-			List<Node> arguments = Parselets.parseList(parser, ",", ")", ";");
+			ArgumentList arguments = Parselets.parseArgumentList(parser, ",", ")", ";");
 			return new MethodCallNode(left.getStart(), parser.getPosition(), left, name, arguments);
 		}
 		return new FieldAccessNode(left.getStart(), Math.max(name.getEnd(), dot.getEnd()), left, name);

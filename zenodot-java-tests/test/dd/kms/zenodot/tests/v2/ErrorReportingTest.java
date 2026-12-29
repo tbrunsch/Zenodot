@@ -222,6 +222,14 @@ public class ErrorReportingTest
 		assertTrue(e.getMessage().contains("nested too deeply"), e.getMessage());
 	}
 
+	@Test
+	public void testArgumentIndexWithCommaInComment() throws ParseException {
+		JavaParser parser = Parsers.createExpressionParser(ParserSettingsBuilder.create().build());
+		String text = "Math.max(1 /*,*/ , 2)";
+		assertEquals(0, parser.getExecutableArgumentInfo(text, text.indexOf(" ,")).get().getCurrentArgumentIndex());
+		assertEquals(1, parser.getExecutableArgumentInfo(text, text.indexOf("2")).get().getCurrentArgumentIndex());
+	}
+
 	private static String repeat(String text, int count) {
 		return String.join("", Collections.nCopies(count, text));
 	}

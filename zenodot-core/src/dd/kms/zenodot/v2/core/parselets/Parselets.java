@@ -100,6 +100,27 @@ public final class Parselets
 		return elements;
 	}
 
+	/**
+	 * Like {@link #parseList}, but the result also knows where the arguments are separated
+	 */
+	public static ArgumentList parseArgumentList(Parser parser, String separator, String close, String... stopSymbols) {
+		int start = parser.getPosition();
+		List<Node> arguments = new ArrayList<>();
+		List<Integer> separatorEnds = new ArrayList<>();
+		if (parser.accept(close)) {
+			return new ArgumentList(arguments, start, parser.getPosition() - close.length(), separatorEnds);
+		}
+		while (true) {
+			arguments.add(parser.parseExpression());
+			int argumentEnd = parser.getPosition();
+			if (!parser.continueList(separator, close, stopSymbols)) {
+				boolean closed = parser.getPosition() > argumentEnd && parser.getText().startsWith(close, parser.getPosition() - close.length());
+				return new ArgumentList(arguments, start, closed ? parser.getPosition() - close.length() : Integer.MAX_VALUE, separatorEnds);
+			}
+			separatorEnds.add(parser.getPosition());
+		}
+	}
+
 	private static class ParenthesesParselet implements PrefixParselet, SymbolProvider
 	{
 		private final String	close;

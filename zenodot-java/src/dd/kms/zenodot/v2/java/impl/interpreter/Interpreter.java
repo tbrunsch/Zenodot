@@ -9,6 +9,7 @@ import dd.kms.zenodot.v2.core.eval.Scope;
 import dd.kms.zenodot.v2.core.nodes.ErrorNode;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.nodes.Nodes;
+import dd.kms.zenodot.v2.core.parselets.ArgumentList;
 import dd.kms.zenodot.v2.core.parselets.NameNode;
 import dd.kms.zenodot.v2.core.parser.Diagnostic;
 import dd.kms.zenodot.v2.core.parser.Diagnostics;
@@ -32,8 +33,7 @@ import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
 import dd.kms.zenodot.v2.java.impl.classes.ClassDataProvider;
 import dd.kms.zenodot.v2.java.syntax.JavaGrammar;
-import dd.kms.zenodot.v2.java.syntax.nodes.MethodCallNode;
-import dd.kms.zenodot.v2.java.syntax.nodes.NewObjectNode;
+import dd.kms.zenodot.v2.java.syntax.nodes.NodeWithArguments;
 import dd.kms.zenodot.v2.java.syntax.nodes.TypeNode;
 import dd.kms.zenodot.v2.java.types.JavaType;
 import dd.kms.zenodot.v2.java.types.JavaTypes;
@@ -238,15 +238,11 @@ public final class Interpreter
 		Node call = null;
 		int argumentIndex = -1;
 		for (Node node : Nodes.getPathAt(text.getRoot(), caretPosition)) {
-			List<Node> arguments = getArguments(node);
-			if (arguments == null) {
-				// no call
-				continue;
-			}
-			int openingParenthesis = getOpeningParenthesis(node, source.text);
-			if (openingParenthesis >= 0 && openingParenthesis < caretPosition && (caretPosition < node.getEnd() || !source.text.substring(node.getStart(), node.getEnd()).endsWith(")"))) {
+			ArgumentList argumentList = node instanceof NodeWithArguments ? ((NodeWithArguments) node).getArgumentList() : null;
+			int index = argumentList == null ? -1 : argumentList.getArgumentIndex(caretPosition);
+			if (index >= 0) {
 				call = node;
-				argumentIndex = getArgumentIndex(arguments, source.text, caretPosition);
+				argumentIndex = index;
 			}
 		}
 		if (call == null) {
@@ -259,37 +255,6 @@ public final class Interpreter
 		}
 		Signals.CompletionFound result = runForCompletion(text, null, caretPosition, call, argumentIndex);
 		return result == null ? Optional.empty() : Optional.ofNullable(result.executableArgumentInfo);
-	}
-
-	@Nullable
-	private static List<Node> getArguments(Node node) {
-		if (node instanceof MethodCallNode) {
-			return ((MethodCallNode) node).getArguments();
-		}
-		if (node instanceof NewObjectNode) {
-			return ((NewObjectNode) node).getArguments();
-		}
-		return null;
-	}
-
-	private static int getOpeningParenthesis(Node node, String text) {
-		int nameEnd = node instanceof MethodCallNode
-			? ((MethodCallNode) node).getName().getEnd()
-			: ((NewObjectNode) node).getType().getEnd();
-		int index = text.indexOf('(', nameEnd);
-		return index >= 0 && index < node.getEnd() ? index : -1;
-	}
-
-	private static int getArgumentIndex(List<Node> arguments, String text, int caretPosition) {
-		int index = 0;
-		for (int i = 0; i < arguments.size(); i++) {
-			int argumentEnd = arguments.get(i).getEnd();
-			int limit = i + 1 < arguments.size() ? Math.min(arguments.get(i + 1).getStart(), caretPosition) : caretPosition;
-			if (argumentEnd <= limit && text.substring(argumentEnd, Math.max(argumentEnd, limit)).contains(",")) {
-				index = i + 1;
-			}
-		}
-		return index;
 	}
 
 	/**

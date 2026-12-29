@@ -1,9 +1,11 @@
 package dd.kms.zenodot.tests.v2;
 
 import com.google.common.primitives.Primitives;
+import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.grammar.GrammarBuilder;
 import dd.kms.zenodot.v2.core.nodes.AbstractNode;
 import dd.kms.zenodot.v2.core.nodes.Node;
+import dd.kms.zenodot.v2.core.parselets.ArgumentList;
 import dd.kms.zenodot.v2.core.parselets.NameNode;
 import dd.kms.zenodot.v2.core.parselets.Parselets;
 import dd.kms.zenodot.v2.core.parser.Parser;
@@ -24,6 +26,7 @@ import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
 import dd.kms.zenodot.v2.java.common.AccessModifier;
 import dd.kms.zenodot.v2.java.syntax.JavaGrammar;
 import dd.kms.zenodot.v2.java.syntax.JavaTokens;
+import dd.kms.zenodot.v2.java.syntax.nodes.NodeWithArguments;
 import dd.kms.zenodot.v2.java.types.JavaType;
 import dd.kms.zenodot.v2.java.types.JavaTypes;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -34,6 +37,7 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -46,30 +50,41 @@ public class SafeNavigationExtensionTest
 	/**
 	 * Node of {@code target?.name} and {@code target?.name(arguments)}
 	 */
-	static final class SafeNavigationNode extends AbstractNode
+	static final class SafeNavigationNode extends AbstractNode implements NodeWithArguments
 	{
 		private final Node			target;
 		private final NameNode		name;
-		private final List<Node>	arguments;	// null for a field access
+		@Nullable
+		private final ArgumentList	argumentList;	// null for a field access
 
-		SafeNavigationNode(int start, int end, Node target, NameNode name, List<Node> arguments) {
+		SafeNavigationNode(int start, int end, Node target, NameNode name, @Nullable ArgumentList argumentList) {
 			super(start, end);
 			this.target = target;
 			this.name = name;
-			this.arguments = arguments;
+			this.argumentList = argumentList;
 		}
 
 		Node getTarget() { return target; }
 		NameNode getName() { return name; }
-		List<Node> getArguments() { return arguments; }
+
+		@Nullable
+		List<Node> getArguments() {
+			return argumentList == null ? null : argumentList.getArguments();
+		}
+
+		@Override
+		@Nullable
+		public ArgumentList getArgumentList() {
+			return argumentList;
+		}
 
 		@Override
 		public List<Node> getChildren() {
 			List<Node> children = new ArrayList<>();
 			children.add(target);
 			children.add(name);
-			if (arguments != null) {
-				children.addAll(arguments);
+			if (argumentList != null) {
+				children.addAll(argumentList.getArguments());
 			}
 			return Collections.unmodifiableList(children);
 		}
@@ -88,7 +103,7 @@ public class SafeNavigationExtensionTest
 		private static Node parse(Parser parser, Node left, Token operator, int bindingPower) {
 			Token nameToken = parser.expect(JavaTokens.IDENTIFIER, "an identifier");
 			NameNode name = new NameNode(nameToken.getStart(), nameToken.getEnd(), nameToken.getText());
-			List<Node> arguments = parser.accept("(") ? Parselets.parseList(parser, ",", ")") : null;
+			ArgumentList arguments = parser.accept("(") ? Parselets.parseArgumentList(parser, ",", ")") : null;
 			return new SafeNavigationNode(left.getStart(), parser.getPosition(), left, name, arguments);
 		}
 
@@ -121,6 +136,19 @@ public class SafeNavigationExtensionTest
 		assertNull(parser.evaluate("child?.child?.text?.length()", testInstance));
 		// "?" followed by ".5" is still the conditional operator
 		assertEquals(0.5, parser.evaluate("true ?.5 : 1.0", testInstance));
+	}
+
+	/**
+	 * Which parameter an argument belongs to is known because the node implements {@link NodeWithArguments}
+	 */
+	@ParameterizedTest
+	@EnumSource(EvaluationMode.class)
+	public void testArgumentInfo(EvaluationMode mode) throws ParseException {
+		ExpressionParser parser = createParser(mode);
+		String expression = "text?.substring(1, 2)";
+		assertEquals(0, parser.getExecutableArgumentInfo(expression, expression.indexOf("1"), new TestClass()).get().getCurrentArgumentIndex());
+		assertEquals(1, parser.getExecutableArgumentInfo(expression, expression.indexOf("2"), new TestClass()).get().getCurrentArgumentIndex());
+		assertFalse(parser.getExecutableArgumentInfo("text?.length", 8, new TestClass()).isPresent());
 	}
 
 	@ParameterizedTest
