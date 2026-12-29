@@ -424,6 +424,7 @@ cannot fix it.
 |---|---|
 | A parselet is registered for names, but `tokens(…)` is not called for them. | in `GrammarBuilder.build()` |
 | A parselet looks for a symbol such as `->` that is not registered. | when the parselet is called |
+| A parselet is registered for the text of a contextual keyword instead of its token type. | when it is registered |
 | There is no function for a node class. | when such a node is evaluated |
 
 The parselets from `Parselets` register their symbols themselves. An own parselet needs `builder.symbol("->")` for symbols that it
