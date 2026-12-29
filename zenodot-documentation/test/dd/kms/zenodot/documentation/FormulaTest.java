@@ -39,12 +39,12 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The formula language of {@code docs/IntroductionCore.md}: {@code x = 2; y = x * 3; if(x < y; y - x; x - y);}. It is built with the
+ * The formula language of {@code docs/IntroductionCore.md}: {@code x = 2; y = x * 3; if(x < y; sqrt(y - x); x - y);}. It is built with the
  * core alone.
  */
 public class FormulaTest
 {
-	private static final String	SCRIPT	= "x = 2; y = x * 3; if(x < y; y - x; x - y);";
+	private static final String	SCRIPT	= "x = 2; y = x * 3; if(x < y; sqrt(y - x); x - y);";
 
 	/*
 	 * The language
@@ -215,7 +215,7 @@ public class FormulaTest
 	 */
 	@Test
 	public void testScript() throws EvaluationException {
-		assertEquals(4.0, evaluate(SCRIPT));
+		assertEquals(2.0, evaluate(SCRIPT));
 		assertEquals(3.0, evaluate("sqrt(9);"));
 		assertEquals(Arrays.asList(
 			"SequenceNode 'y = x * 3;'",

@@ -21,10 +21,10 @@ calculator. The core works the same way for Java, so the document also helps to 
 The example is a language for formulas with variables, conditions and functions of the application:
 
 ```
-x = 2; y = x * 3; if(x < y; y - x; x - y);
+x = 2; y = x * 3; if(x < y; sqrt(y - x); x - y);
 ```
 
-The result of a script is the value of its last statement, here `6 - 2 = 4`. The grammar:
+The result of a script is the value of its last statement, here `sqrt(6 - 2) = 2`. The grammar:
 
 ```java
 GrammarBuilder builder = Grammar.builder()
@@ -57,7 +57,8 @@ The first four calls and `binary()` are known from the calculator of the introdu
   every statement: an expression followed by `;`.
 
 `-` and `(` are registered twice. This is no conflict: the prefix parselet is used where an expression starts, the infix parselet
-after an expression.
+after an expression. In `2 * (x + 1)`, an expression starts at the `(`, so the prefix parselet parses the parentheses. In
+`sqrt(y - x)`, the `(` follows the expression `sqrt`, so the infix parselet parses the arguments of a call.
 
 `Parser.parseStatements(grammar, "y = x * 3;")` creates this tree:
 
