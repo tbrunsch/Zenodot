@@ -747,11 +747,27 @@ public final class JavaGrammar
 		}
 		parser.reset(mark);
 		Node expression = parser.parseExpression();
-		if (parser.isAt(";") && !parser.hasErrors() && !isStatementExpression(expression)) {
-			parser.reportError(expression.getStart(), expression.getEnd(), "Not a statement");
-		}
+		checkIsStatement(parser, expression, ";");
 		parser.expect(";");
 		return new ExpressionStatementNode(start, parser.endOf(start), expression);
+	}
+
+	/**
+	 * Parses an expression of the initialization or the update of a {@code for} loop, which must be a statement (JLS 14.14.1)
+	 */
+	private static Node parseForExpression(Parser parser, String end) {
+		Node expression = parser.parseExpression();
+		checkIsStatement(parser, expression, parser.isAt(",") ? "," : end);
+		return new ExpressionStatementNode(expression.getStart(), expression.getEnd(), expression);
+	}
+
+	/**
+	 * Reports an expression that is no statement. If {@code end} does not follow, then the text is wrong or incomplete anyway.
+	 */
+	private static void checkIsStatement(Parser parser, Node expression, String end) {
+		if (parser.isAt(end) && !parser.hasErrors() && !isStatementExpression(expression)) {
+			parser.reportError(expression.getStart(), expression.getEnd(), "Not a statement");
+		}
 	}
 
 	/**
@@ -945,8 +961,7 @@ public final class JavaGrammar
 			} else {
 				parser.reset(mark);
 				do {
-					Node expression = parser.parseExpression();
-					initializers.add(new ExpressionStatementNode(expression.getStart(), expression.getEnd(), expression));
+					initializers.add(parseForExpression(parser, ";"));
 				} while (parser.accept(","));
 			}
 		}
@@ -956,8 +971,7 @@ public final class JavaGrammar
 		List<Node> updates = new ArrayList<>();
 		if (!parser.accept(")")) {
 			do {
-				Node expression = parser.parseExpression();
-				updates.add(new ExpressionStatementNode(expression.getStart(), expression.getEnd(), expression));
+				updates.add(parseForExpression(parser, ")"));
 			} while (parser.continueList(",", ")", ";"));
 		}
 		Node body = parser.parseStatement();

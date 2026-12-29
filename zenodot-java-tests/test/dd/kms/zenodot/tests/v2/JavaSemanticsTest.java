@@ -236,6 +236,11 @@ public class JavaSemanticsTest
 			assertTrue(e.getMessage().contains("Not a statement"), e.getMessage());
 		}
 		evaluate("value = 6; value++; --value; doNothing(); new Host(); value += 1;");
+		for (String loop : ImmutableList.of("for (int i = 0; i < 2; i + 1) {}", "for (value; value < 2; ) {}", "for (value = 1, 5; value < 2; value++) {}", "for (; value < 2; value++, value) {}")) {
+			SyntaxException e = assertThrows(SyntaxException.class, () -> evaluate(loop), loop);
+			assertTrue(e.getMessage().contains("Not a statement"), e.getMessage());
+		}
+		assertEquals(3, evaluate("int sum = 0; for (value = 1, doNothing(); value < 3; sum += value, value++) {} return sum;"));
 	}
 
 	/**
@@ -310,15 +315,15 @@ public class JavaSemanticsTest
 		public int		value	= 7;
 		public String	text	= "constant";
 
+		public List<String>	names		= Collections.singletonList("a");
+		public Path			path		= Paths.get("b");
+		public Runnable		runnable	= () -> {};
+
 		public int count(Object... objects) {
 			return objects == null ? -1 : objects.length;
 		}
 
 		public void doNothing() {}
-		public List<String>	names		= Collections.singletonList("a");
-		public Path			path		= Paths.get("b");
-		public Runnable		runnable	= () -> {};
-
 
 		public String submit(Runnable runnable) {
 			runnable.run();
