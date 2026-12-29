@@ -84,10 +84,7 @@ public final class JavaLiterals
 
 	/**
 	 * Converts a string literal including the double quotes. An unterminated literal is converted up to
-	 * its end.
-	 */
-	/**
-	 * Equal string literals yield the same object (JLS 3.10.5)
+	 * its end. Equal string literals yield the same object (JLS 3.10.5)
 	 */
 	public static String parseString(String literal) {
 		boolean terminated = literal.length() >= 2 && literal.endsWith("\"");

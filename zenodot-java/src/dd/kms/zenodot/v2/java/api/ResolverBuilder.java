@@ -1,6 +1,7 @@
 package dd.kms.zenodot.v2.java.api;
 
 import dd.kms.zenodot.v2.core.access.AccessListener;
+import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.java.api.completion.CompletionProvider;
 import dd.kms.zenodot.v2.java.api.completion.StringLiteralCompletionProvider;
@@ -20,6 +21,11 @@ public interface ResolverBuilder
 	 */
 	<N extends Node> ResolverBuilder handler(Class<N> nodeClass, NodeHandler<? super N> handler);
 
+	/**
+	 * Returns the handler registered for nodes of class {@code nodeClass}, or {@code null} if there is none. Handlers of extensions
+	 * that are configured later are not known yet.
+	 */
+	@Nullable
 	<N extends Node> NodeHandler<? super N> getHandler(Class<N> nodeClass);
 
 	/**

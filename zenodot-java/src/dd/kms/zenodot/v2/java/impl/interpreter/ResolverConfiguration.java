@@ -193,6 +193,7 @@ public final class ResolverConfiguration implements ResolverBuilder
 	}
 
 	@Override
+	@Nullable
 	@SuppressWarnings("unchecked")
 	public <N extends Node> NodeHandler<? super N> getHandler(Class<N> nodeClass) {
 		return (NodeHandler<? super N>) handlers.get(nodeClass);

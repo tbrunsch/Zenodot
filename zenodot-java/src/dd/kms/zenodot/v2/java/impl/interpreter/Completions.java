@@ -389,9 +389,6 @@ final class Completions
 	}
 
 	/**
-	 * A missing expression at the caret, e.g. at the end of {@code f(}, is completed like an empty name
-	 */
-	/**
 	 * Completes an operator like {@code instanceof} that is still being typed. Like Zenodot 1, the completion
 	 * contains a trailing space.
 	 */

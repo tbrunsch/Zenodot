@@ -70,10 +70,6 @@ public final class JavaGrammar
 	);
 
 	/**
-	 * Lambdas are not allowed in the label of a {@code case}, like in javac (mode {@code NOLAMBDA}): in
-	 * {@code case 1 + B -> 2;}, the name {@code B} followed by {@code ->} is no lambda parameter.
-	 */
-	/**
 	 * The expressions of Java that are no statements, apart from operators
 	 */
 	private static final Set<Class<? extends Node>>	NO_STATEMENT_EXPRESSIONS	= ImmutableSet.of(
@@ -82,6 +78,10 @@ public final class JavaGrammar
 		MethodReferenceNode.class, SwitchNode.class
 	);
 
+	/**
+	 * Lambdas are not allowed in the label of a {@code case}, like in javac (mode {@code NOLAMBDA}): in
+	 * {@code case 1 + B -> 2;}, the name {@code B} followed by {@code ->} is no lambda parameter.
+	 */
 	private static final ParseRestriction	NO_LAMBDA	= new ParseRestriction("no lambda");
 
 	private static final Map<Grammar, TokenContext>	TYPE_ARGUMENT_CONTEXTS	= Collections.synchronizedMap(new WeakHashMap<>());

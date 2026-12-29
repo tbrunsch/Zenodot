@@ -17,7 +17,13 @@ public final class Parsers
 	public static final Comparator<CodeCompletion>	COMPLETION_COMPARATOR	= Comparator.comparing(CodeCompletion::getRating).thenComparing(CodeCompletion::getType);
 
 	/**
-	 * Builds the class index in the background. Otherwise, it is built when it is needed for the first time.
+	 * Scans the class path for the names of all classes and packages, and returns when this is done. That takes a second or more.
+	 * Without this call, the first text that needs these names waits for the scan. If the time matters, e.g. because of a
+	 * {@link dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder#timeout(java.time.Duration) timeout}, call this method
+	 * before.<br>
+	 * <br>
+	 * It can also be called in a thread of the application. Until it returns, only what needs the names waits: completions
+	 * that suggest classes or packages, qualified class names such as {@code java.io.File}, imports, and names that cannot be resolved.
 	 */
 	public static void preloadClasses() {
 		ClassDataProvider.preload();
