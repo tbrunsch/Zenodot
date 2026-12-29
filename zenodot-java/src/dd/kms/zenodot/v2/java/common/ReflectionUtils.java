@@ -9,10 +9,15 @@ import java.util.stream.Collectors;
 
 public class ReflectionUtils
 {
+	/**
+	 * Returns a common super class or interface of two reference types. If there are several, then one of them is selected. Two
+	 * interfaces have at least {@code Object} in common.
+	 */
 	public static Class<?> getCommonSuperClass(Class<?> class1, Class<?> class2) {
 		Set<Class<?>> commonClasses = getSuperClassesAndInterfaces(class1);
 		commonClasses.removeIf(clazz -> !clazz.isAssignableFrom(class2));
-		return getBestMatchingClass(class1, commonClasses);
+		Class<?> commonClass = getBestMatchingClass(class1, commonClasses);
+		return commonClass == null ? Object.class : commonClass;
 	}
 
 	private static Set<Class<?>> getSuperClassesAndInterfaces(Class<?> clazz) {
@@ -20,12 +25,19 @@ public class ReflectionUtils
 		Set<Class<?>> superInterfaces = new LinkedHashSet<>();
 		for (Class<?> superClass = clazz; superClass != null; superClass = superClass.getSuperclass()) {
 			superClasses.add(superClass);
-			superInterfaces.addAll(Arrays.asList(superClass.getInterfaces()));
+			addSuperInterfaces(superClass, superInterfaces);
 		}
 		Set<Class<?>> result = new LinkedHashSet<>();
 		result.addAll(superClasses);
 		result.addAll(superInterfaces);
 		return result;
+	}
+
+	private static void addSuperInterfaces(Class<?> clazz, Set<Class<?>> superInterfaces) {
+		for (Class<?> superInterface : clazz.getInterfaces()) {
+			superInterfaces.add(superInterface);
+			addSuperInterfaces(superInterface, superInterfaces);
+		}
 	}
 
 	private static Class<?> getBestMatchingClass(Class<?> clazz, Iterable<Class<?>> candidateClasses) {

@@ -18,6 +18,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.io.IOException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.Callable;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -76,6 +80,17 @@ public class JavaSemanticsTest
 		assertThrown(NullPointerException.class, "java.util.Map<String, Integer> m = new java.util.HashMap<>(); boolean c = true; Integer r = c ? m.get(\"a\") : 0; return r;");
 		assertThrown(NullPointerException.class, "Integer n = null; int k = 1; Integer r = switch (k) { case 1 -> n; default -> 0; }; return r + 1;");
 		assertEquals((byte) 1, evaluate("int k = 1; Byte b = switch (k) { default -> 1; }; return b;"));
+	}
+
+	/**
+	 * The common type of two interfaces is an interface both extend or {@code Object}
+	 */
+	@Test
+	public void testCommonTypeOfInterfaces() throws ParseException {
+		assertEquals("a",	evaluate("var o = value > 1 ? names : path; return o.iterator().next();"));
+		assertEquals("a",	evaluate("for (var x : value > 1 ? names : path) { return x; } return null;"));
+		assertEquals(false,	evaluate("var o = value > 1 ? names : runnable; return o.equals(null);"));
+		assertThrows(SemanticException.class, () -> evaluate("var o = value > 1 ? names : runnable; return o.iterator();"));
 	}
 
 	@Test
@@ -300,6 +315,10 @@ public class JavaSemanticsTest
 		}
 
 		public void doNothing() {}
+		public List<String>	names		= Collections.singletonList("a");
+		public Path			path		= Paths.get("b");
+		public Runnable		runnable	= () -> {};
+
 
 		public String submit(Runnable runnable) {
 			runnable.run();
