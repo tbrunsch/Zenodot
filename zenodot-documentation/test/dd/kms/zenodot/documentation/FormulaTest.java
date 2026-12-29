@@ -224,6 +224,8 @@ public class FormulaTest
 	public void testScript() throws EvaluationException {
 		assertEquals(2.0, evaluate(SCRIPT));
 		assertEquals(3.0, evaluate("sqrt(9);"));
+		assertEquals(3.0, evaluate("x = 2; y = 3; z = if(x < y; x; y) + 1;"));
+		assertEquals(2.0, evaluate("x = 2; (x);"));
 		assertEquals(Arrays.asList(
 			"SequenceNode 'y = x * 3;'",
 			"  ExpressionStatementNode 'y = x * 3;'",

@@ -51,12 +51,33 @@ The first four calls and `binary()` are known from the calculator of the introdu
 - `OperatorParselets.prefix(SIGN)` parses the operand of a sign, as in `-x`.
 - `Parselets.call(",", ")")` parses the arguments of a function, as in `sqrt(x)`, and creates a `CallNode`.
 - `parseIf` and `parseAssignment` are methods of the language, see [chapter 3](#3-own-parselets).
-- `defaultStatement` says what a statement is if it does not start with a token that has its own statement parselet. Here, this is
-  every statement: an expression followed by `;`.
+- `defaultStatement` defines what a statement looks like, see [below](#statements).
 
 `-` and `(` are registered twice. This is no conflict: the prefix parselet is used where an expression starts, the infix parselet
 after an expression. In `2 * (x + 1)`, an expression starts at the `(`, so the prefix parselet parses the parentheses. In
 `sqrt(y - x)`, the `(` follows the expression `sqrt`, so the infix parselet parses the arguments of a call.
+
+### Statements
+
+**The prefix and infix parselets only describe expressions. A script is a sequence of statements, and `defaultStatement` tells the
+parser how to read one.** The calculator of the introduction did not need this, because its text is a single expression.
+
+At the beginning of each statement, `Parser.parseStatements` looks at the next token:
+
+1. If a statement parselet is registered for this token, it parses the statement. The query language of the introduction does
+   this with `statement("select", …)`.
+2. Otherwise, the parser uses the default statement. Without one, it reports the error "Expected a statement, but found …".
+
+The second case is needed because many statements have no keyword that tells what they are. `y = x * 3;` starts with a name, `(x);` with a
+parenthesis and `3;` with a number. One could register a statement parselet for each token an expression can start with, but it would always be the
+same one.
+
+In the formula language, all statements are of this kind. `Parselets.expressionStatement(";")` returns a parselet that parses an
+expression, expects a `;` after it, and creates an `ExpressionStatementNode`. Even `if` is no exception: it is registered with
+`prefix`, so it is an expression and can be used within others, as in `z = if(x < y; x; y) + 1;`.
+
+Java has both cases: `if`, `while` and `return` have statement parselets, and the default statement is a declaration (`int i = 0;`) or an
+expression (`i++;`).
 
 `Parser.parseStatements(grammar, "y = x * 3;")` creates this tree:
 
