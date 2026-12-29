@@ -71,7 +71,8 @@ A grammar registers three kinds of parselets:
 
 A parselet can return `null` to decline the text. The parser then goes back to the token and tries the next candidate:
 first the parselets for a contextual keyword, then those for the type of the token, each with the last registered one
-first, and for statements finally the default parselet.
+first, and for statements finally the default parselet. An infix parselet that is registered with another binding power than the
+previous one for the same token replaces it, so the previous one is no longer a candidate.
 
 Mistakes of a language are not reported as errors of the text: `GrammarBuilder.build()` throws an exception if a parselet belongs
 to a token type without a rule, and the parser does so if a parselet asks for a symbol that is not registered and cannot be read as
