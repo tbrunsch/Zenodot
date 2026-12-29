@@ -22,7 +22,7 @@ public class CodeCompletionType implements Comparable<CodeCompletionType>
 		return register(text, false);
 	}
 
-	private static CodeCompletionType register(String text, boolean predefined) {
+	private static synchronized CodeCompletionType register(String text, boolean predefined) {
 		if (REGISTERED_CODE_COMPLETION_TYPES.containsKey(text)) {
 			throw new IllegalArgumentException("A code completion type with text '" + text + "' is already registered");
 		}
@@ -32,7 +32,7 @@ public class CodeCompletionType implements Comparable<CodeCompletionType>
 		return codeCompletionType;
 	}
 
-	public static CodeCompletionType[] values() {
+	public static synchronized CodeCompletionType[] values() {
 		return REGISTERED_CODE_COMPLETION_TYPES.values().toArray(new CodeCompletionType[0]);
 	}
 

@@ -26,6 +26,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Provides information about classes and packages: which classes and static members are imported, which packages
@@ -303,17 +304,21 @@ public class ClassDataProvider
 		if (clazz == null) {
 			return null;
 		}
-		for (Class<?> memberType : clazz.getClasses()) {
-			if (memberType.getSimpleName().equals(name)) {
-				return memberType;
-			}
-		}
-		for (Class<?> memberType : clazz.getDeclaredClasses()) {
-			if (memberType.getSimpleName().equals(name)) {
-				return memberType;
-			}
-		}
-		return null;
+		return getMemberTypes(clazz).stream()
+			.filter(memberType -> memberType.getSimpleName().equals(name))
+			.findFirst().orElse(null);
+	}
+
+	/**
+	 * Returns the declared member types of {@code clazz} and the inherited public ones. A declared member type hides an
+	 * inherited one with the same name.
+	 */
+	private static Collection<Class<?>> getMemberTypes(Class<?> clazz) {
+		Map<String, Class<?>> memberTypes = new LinkedHashMap<>();
+		Stream.of(clazz.getDeclaredClasses(), clazz.getClasses())
+			.flatMap(Arrays::stream)
+			.forEach(memberType -> memberTypes.putIfAbsent(memberType.getSimpleName(), memberType));
+		return memberTypes.values();
 	}
 
 	private Set<Class<?>> getImportedClassesForCompletion() {
@@ -321,7 +326,7 @@ public class ClassDataProvider
 		singleTypeImports.forEach(importedClass -> importedClasses.add(importedClass.getImportedClass()));
 		for (OnDemandImport onDemandImport : onDemandImports) {
 			if (onDemandImport.memberTypeContainer != null) {
-				for (Class<?> memberType : onDemandImport.memberTypeContainer.getDeclaredClasses()) {
+				for (Class<?> memberType : getMemberTypes(onDemandImport.memberTypeContainer)) {
 					if (onDemandImport.accepts(memberType)) {
 						importedClasses.add(memberType);
 					}
@@ -435,7 +440,7 @@ public class ClassDataProvider
 
 	public static List<CodeCompletion> completeInnerClass(String expectedName, Class<?> contextClass, int insertionBegin, int insertionEnd) {
 		Set<ClassInfo> classesToConsider = filterClassesWithoutErrors(
-			Arrays.stream(contextClass.getDeclaredClasses())
+			getMemberTypes(contextClass).stream()
 				.map(clazz -> new ClassInfo(clazz.getName()))
 				.collect(Collectors.toSet())
 		);

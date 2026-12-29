@@ -124,7 +124,7 @@ final class Completions
 				}
 				completions.addAll(ClassDataProvider.completeInnerClass(prefix, clazz, begin, end));
 				if (!typeContext && CLASS_KEYWORD.startsWith(prefix)) {
-					MatchRating rating = MatchRatings.create(MatchRatings.rateStringMatch(CLASS_KEYWORD, prefix), TypeMatch.NONE, false);
+					MatchRating rating = MatchRatings.create(rateKeyword(CLASS_KEYWORD, prefix), TypeMatch.NONE, false);
 					completions.add(CodeCompletionFactory.keywordCompletion(CLASS_KEYWORD, begin, end, rating));
 				}
 				return completions;
@@ -157,9 +157,16 @@ final class Completions
 		if (!keyword.startsWith(prefix)) {
 			return;
 		}
-		StringMatch stringMatch = MatchRatings.rateStringMatch(keyword, prefix);
-		MatchRating rating = MatchRatings.create(stringMatch, expectation.rateTypeMatch(type), false);
+		MatchRating rating = MatchRatings.create(rateKeyword(keyword, prefix), expectation.rateTypeMatch(type), false);
 		completions.add(CodeCompletionFactory.keywordCompletion(keyword, begin, end, rating));
+	}
+
+	/**
+	 * If nothing has been typed yet, then every name matches equally well. Keywords are of less interest than names, so they
+	 * come last.
+	 */
+	private static StringMatch rateKeyword(String keyword, String prefix) {
+		return prefix.isEmpty() ? StringMatch.INVERSE_PREFIX : MatchRatings.rateStringMatch(prefix, keyword);
 	}
 
 	private static List<CodeCompletion> completeVariables(Context ctx, String prefix, int begin, int end, Expectation expectation) {
