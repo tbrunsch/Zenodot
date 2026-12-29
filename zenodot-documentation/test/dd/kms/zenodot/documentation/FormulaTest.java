@@ -443,6 +443,25 @@ public class FormulaTest
 		assertErrors("x = 2; print x * 3;", "13: Expected ';', but found 'x'");
 	}
 
+	@Test
+	public void testSecondParseletForToken() throws EvaluationException {
+		GrammarBuilder builder = GRAMMAR.toBuilder();
+		builder.prefix(StandardTokens.IDENTIFIER, (parser, token) -> token.getText().equals("pi")
+			? new LiteralNode(token.getStart(), token.getEnd(), token.getText(), Math.PI)
+			: null);
+		Grammar grammar = builder.build();
+		assertEquals(2 * Math.PI, EVALUATOR.evaluate(Parser.parseStatements(grammar, "x = 2; pi * x;"), new Scope<>()));
+		List<Diagnostic> errors = Parser.parseStatements(grammar, "pi = 3;").getSyntaxErrors();
+		assertEquals(1, errors.size());
+		assertEquals("Only a variable can get a value", errors.get(0).getMessage());
+
+		// an infix parselet that declines: the old one is only asked if it has the same binding power
+		Grammar sameBindingPower = GRAMMAR.toBuilder().infix("-", ADDITION, (parser, left, token, bindingPower) -> null).build();
+		assertFalse(Parser.parseStatements(sameBindingPower, "3 - 1;").hasSyntaxErrors());
+		Grammar otherBindingPower = GRAMMAR.toBuilder().infix("-", MULTIPLICATION, (parser, left, token, bindingPower) -> null).build();
+		assertTrue(Parser.parseStatements(otherBindingPower, "3 - 1;").hasSyntaxErrors());
+	}
+
 	@Nullable
 	private static Node parsePrint(Parser parser) {
 		Token print = parser.next();

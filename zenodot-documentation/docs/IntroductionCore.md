@@ -396,8 +396,20 @@ a negative number has to write `print 0 - 1;`.
 
 Besides the syntax, the extension needs a function for the new node, registered with `on(PrintNode.class, …)`.
 
-If a token already has a parselet, a new one is asked first, and the old one if the new one declines. For infix parselets, this
-only holds if both have the same binding power. Otherwise, the new parselet replaces the old one.
+**If a token already has a parselet, a new one is asked first, and the old one if the new one declines.** So an extension can also
+add a case to an existing expression. Example: `pi` becomes a constant, and all other names remain variables:
+
+```java
+builder.prefix(StandardTokens.IDENTIFIER, (parser, token) -> token.getText().equals("pi")
+    ? new LiteralNode(token.getStart(), token.getEnd(), token.getText(), Math.PI)
+    : null);
+```
+
+In `pi * x`, the new parselet creates a `LiteralNode` for `pi`, which the evaluator already knows. It declines `x`, so the old
+parselet, `Parselets.name()`, creates a `NameNode`. In contrast to `print`, `pi` can no longer be a variable: `pi = 3;` is now the
+error "Only a variable can get a value".
+
+For infix parselets, the old one is only asked if both have the same binding power. Otherwise, the new parselet replaces the old one.
 
 ## 10. Mistakes of a language author
 
