@@ -584,4 +584,4 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     difference. `Parsers.preloadClasses()` stays synchronous, because a host can call it in a thread of its own, but could not
     wait for a hidden one. In Zenodot 1, every completion waits, because the scan is in a static initializer.
 - Test counts of the last full run: `zenodot-core` 76, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
-  23,141 (4 skipped as in the old suite), `zenodot-documentation` 29, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.
+  23,141 (4 skipped as in the old suite), `zenodot-documentation` 40, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.

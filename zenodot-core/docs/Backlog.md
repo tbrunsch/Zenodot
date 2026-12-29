@@ -9,12 +9,13 @@ Script, Java 8, Java > 8, Extras, Tags, Agents, Docs.
 
 All items are implemented.
 
-## Next: documentation of the core
+## Next: documentation of the architecture
 
 The [Introduction](../../zenodot-documentation/docs/Introduction.md) is written. It explains the main classes of
 both layers. The [Introduction to the Core](../../zenodot-documentation/docs/IntroductionCore.md) shows how to build a language with
-the core. The next parts are `IntroductionJava.md` and `IntroductionSecurity.md`, each after a review of its area. They only cover
-what needs more depth than the introduction.
+the core, the [Introduction to the Java Layer](../../zenodot-documentation/docs/IntroductionJava.md) how Java code is checked,
+executed and completed. The next part is `IntroductionSecurity.md`, after a review of its area. It only covers what needs more depth
+than the introduction.
 
 ## P2: documentation and samples
 
