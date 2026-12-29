@@ -310,12 +310,8 @@ final class JavaHandlers
 			if (ctx.isExecution()) {
 				throw new Signals.ScriptException(node, e);
 			}
-			if (!ctx.isUseRuntimeTypes()) {
-				// static typing only relies on declared types, so the value is treated as unknown
-				return Value.of(Value.INDETERMINATE, componentJavaType, setter);
-			}
-			// the values are known (no side effects so far), so the access will fail, e.g. due to an invalid index
-			throw new Signals.EvaluationFailed(node, e);
+			// e.g. an invalid index; it is up to the execution whether this access takes place at all
+			return Value.of(Value.INDETERMINATE, componentJavaType, setter);
 		}
 	}
 
@@ -755,6 +751,9 @@ final class JavaHandlers
 		}
 		Object rightObject = right.getObject();
 		if (rightObject == null) {
+			if (!ctx.isExecution()) {
+				return Value.indeterminate(booleanType);
+			}
 			throw new Signals.ScriptException(node.getRight(), new NullPointerException("Unboxing of null"));
 		}
 		return Value.of(rightObject, booleanType);
@@ -791,7 +790,7 @@ final class JavaHandlers
 			if (ctx.isExecution()) {
 				throw new Signals.ScriptException(node, e);
 			}
-			throw new Signals.EvaluationFailed(node, e);
+			// the execution reports it if the assignment takes place
 		}
 	}
 

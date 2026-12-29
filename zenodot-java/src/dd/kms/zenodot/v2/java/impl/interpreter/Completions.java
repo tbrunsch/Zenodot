@@ -291,7 +291,8 @@ final class Completions
 		}
 		boolean bound = qualifier.getKind() == Value.Kind.OBJECT;
 		Class<?> clazz = Members.getTargetClass(ctx, qualifier);
-		if (clazz == null || bound && ctx.isEvaluateValues() && ctx.isUseRuntimeTypes() && qualifier.getObjectOrIndeterminate() == null) {
+		if (clazz == null) {
+			// the literal null; for a value that happens to be null, the declared type counts
 			throw ctx.error(node, "Cannot access members of null");
 		}
 		if (!clazz.isPrimitive()) {

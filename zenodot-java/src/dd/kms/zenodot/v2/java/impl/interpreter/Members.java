@@ -139,11 +139,11 @@ final class Members
 			return Value.of(Value.INDETERMINATE, fieldType, setter);
 		}
 		if (!isStatic && targetObject == null) {
-			if (!ctx.isExecution() && !ctx.isUseRuntimeTypes()) {
-				// static typing only relies on declared types, so the value is treated as unknown
+			if (!ctx.isExecution()) {
+				// it is up to the execution whether this access takes place at all
 				return Value.of(Value.INDETERMINATE, fieldType, setter);
 			}
-			throw nullTarget(ctx, node, "field '" + field.getName() + "'");
+			throw nullTarget(node, "field '" + field.getName() + "'");
 		}
 		beforeFieldAccess(ctx, node, field, AccessKind.READ, targetObject);
 		try {
@@ -238,7 +238,7 @@ final class Members
 		}
 		Object array = target.getObject();
 		if (array == null) {
-			throw nullTarget(ctx, nameNode, "method '" + nameNode.getName() + "'");
+			throw nullTarget(nameNode, "method '" + nameNode.getName() + "'");
 		}
 		ctx.beforeAccess(nameNode, ARRAY_CLONE, AccessKind.CALL, array, new Object[0]);
 		int length = Array.getLength(array);
@@ -267,7 +267,7 @@ final class Members
 			return isVoid ? Value.VOID : Value.indeterminate(returnType);
 		}
 		if (selectedMethod.isInstanceMethod() && instance == null) {
-			throw nullTarget(ctx, nameNode, "method '" + nameNode.getName() + "'");
+			throw nullTarget(nameNode, "method '" + nameNode.getName() + "'");
 		}
 		Object result = invoke(ctx, callNode, nameNode, selectedMethod, instance, argumentValues);
 		return isVoid ? Value.VOID : Value.of(result, returnType);
@@ -582,18 +582,15 @@ final class Members
 	 */
 	static RuntimeException nullTypeTarget(Context ctx, Node node, String memberDescription) {
 		return ctx.isExecution()
-			? nullTarget(ctx, node, memberDescription)
+			? nullTarget(node, memberDescription)
 			: ctx.error(node, createNullPointerException(memberDescription).getMessage());
 	}
 
 	/**
-	 * For a value that is {@code null}
+	 * For a value that is {@code null} in an execution. An analysis treats its members as unknown.
 	 */
-	static RuntimeException nullTarget(Context ctx, Node node, String memberDescription) {
-		if (ctx.isExecution()) {
-			return new Signals.ScriptException(node, createNullPointerException(memberDescription));
-		}
-		return new Signals.EvaluationFailed(node, createNullPointerException(memberDescription));
+	static RuntimeException nullTarget(Node node, String memberDescription) {
+		return new Signals.ScriptException(node, createNullPointerException(memberDescription));
 	}
 
 	private static NullPointerException createNullPointerException(String memberDescription) {

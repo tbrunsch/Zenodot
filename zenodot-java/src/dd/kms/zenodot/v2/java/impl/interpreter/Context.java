@@ -145,8 +145,8 @@ final class Context implements EvaluationContext
 	/**
 	 * An exception in the handler of an extension is an exception of the script, which can catch it, e.g. the
 	 * {@link ClassCastException} of {@code (Channel) value.getObject()} for a wrong element of a {@code List<Channel>}.
-	 * If values are known outside of an execution, the execution will fail, so this is an error at the node. A handler
-	 * that fails without values has a bug, so its exception reaches the host.
+	 * If the handler fails for the known values of an analysis, then only the types count, because it is up to the execution
+	 * whether the node is evaluated at all. A handler that fails without values has a bug, so its exception reaches the host.
 	 */
 	private static Value evaluateExtensionNode(NodeHandler<Node> handler, Node node, Context ctx) {
 		try {
@@ -158,7 +158,7 @@ final class Context implements EvaluationContext
 				throw new Signals.ScriptException(node, e);
 			}
 			if (ctx.isEvaluateValues()) {
-				throw new Signals.EvaluationFailed(node, e);
+				return handler.evaluate(node, ctx.typesOnly());
 			}
 			throw e;
 		}

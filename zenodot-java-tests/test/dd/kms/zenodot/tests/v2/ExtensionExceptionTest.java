@@ -213,8 +213,8 @@ public class ExtensionExceptionTest
 	}
 
 	/**
-	 * In expressions, the analysis uses values under mixed typing. The error it finds is no property of the text, so it is
-	 * reported like during an execution
+	 * In expressions, the analysis uses values under mixed typing. If the handler fails for them, then only the types count, and
+	 * the execution reports the exception
 	 */
 	@ParameterizedTest
 	@EnumSource(EvaluationMode.class)
@@ -227,11 +227,16 @@ public class ExtensionExceptionTest
 
 	@ParameterizedTest
 	@EnumSource(EvaluationMode.class)
-	public void testKnownValueInCompletion(EvaluationMode mode) {
+	public void testKnownValueInCompletion(EvaluationMode mode) throws ParseException {
 		ExpressionParser parser = createParserBuilder(mode).createExpressionParser();
 		String expression = "#box.value + numb";
-		ParseException exception = assertThrows(ParseException.class, () -> parser.getCompletions(expression, expression.length(), null));
-		assertEquals(0, exception.getPosition());
+		if (mode == EvaluationMode.DYNAMIC_TYPING) {
+			// completion executes the text before the caret
+			ParseException exception = assertThrows(EvaluationException.class, () -> parser.getCompletions(expression, expression.length(), null));
+			assertEquals(0, exception.getPosition());
+			return;
+		}
+		assertTrue(parser.getCompletions(expression, expression.length(), null).stream().anyMatch(completion -> completion.getTextToInsert().equals("numbers")));
 	}
 
 	/**

@@ -3,7 +3,6 @@ package dd.kms.zenodot.tests.completionTests;
 import dd.kms.zenodot.tests.completionTests.framework.CompletionTest;
 import dd.kms.zenodot.tests.completionTests.framework.CompletionTestBuilder;
 import dd.kms.zenodot.tests.completionTests.framework.TestData;
-import dd.kms.zenodot.v2.java.api.EvaluationException;
 import dd.kms.zenodot.v2.java.api.SemanticException;
 import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 
@@ -28,8 +27,9 @@ public class FieldArrayWithDynamicTypingTest extends CompletionTest
 
 		testBuilder
 			.configurator(test -> test.evaluationMode(EvaluationMode.MIXED))
-			.addTestWithError("array[i2].",					EvaluationException.class)
-			.addTestWithError("array[array[i1].index].",	EvaluationException.class);
+			// the element is unknown, so its declared type counts
+			.addTest("array[i2].",				"equals()")
+			.addTest("array[array[i1].index].",	"equals()");
 
 		return testBuilder.build();
 	}
