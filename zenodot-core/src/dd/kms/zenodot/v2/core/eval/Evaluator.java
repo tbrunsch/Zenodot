@@ -80,6 +80,14 @@ public final class Evaluator<C>
 		return tags;
 	}
 
+	/**
+	 * Computes the value of a node. It evaluates child nodes with {@link EvaluationRun#evaluate(Node, Object)}, and throws an
+	 * {@link EvaluationException} with the node that is wrong if there is an error in the text. Other exceptions reach the caller of
+	 * the evaluator unchanged.
+	 *
+	 * @param <N>	the class of the node
+	 * @param <C>	what the language passes from node to node, e.g. a {@link Scope} with the variables
+	 */
 	@FunctionalInterface
 	public interface NodeEvaluator<N extends Node, C>
 	{
@@ -93,6 +101,10 @@ public final class Evaluator<C>
 		private final List<AccessListener>								accessListeners	= new ArrayList<>();
 		private Tags													tags			= Tags.NONE;
 
+		/**
+		 * Registers how nodes of the class {@code nodeClass} are evaluated. It replaces an earlier registration for the same class.
+		 * Subclasses are not included.
+		 */
 		public <N extends Node> Builder<C> on(Class<N> nodeClass, NodeEvaluator<N, C> nodeEvaluator) {
 			nodeEvaluators.put(nodeClass, nodeEvaluator);
 			return this;
