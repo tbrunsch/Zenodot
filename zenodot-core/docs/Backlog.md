@@ -12,9 +12,9 @@ All items are implemented.
 ## Next: documentation of the core
 
 The [Introduction](../../zenodot-documentation/docs/Introduction.md) is written. It explains the main classes of
-both layers. The next parts are `IntroductionCore.md`, `IntroductionJava.md` and `IntroductionSecurity.md`, each after a review of
-its area. They only cover what needs more depth than the introduction. The review for the core is done, see
-[Findings](Findings.md#implementation-2026-12), "Review of the core".
+both layers. The [Introduction to the Core](../../zenodot-documentation/docs/IntroductionCore.md) shows how to build a language with
+the core. The next parts are `IntroductionJava.md` and `IntroductionSecurity.md`, each after a review of its area. They only cover
+what needs more depth than the introduction.
 
 ## P2: documentation and samples
 
