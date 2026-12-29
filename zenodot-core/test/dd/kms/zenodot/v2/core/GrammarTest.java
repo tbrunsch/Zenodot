@@ -8,6 +8,8 @@ import dd.kms.zenodot.v2.core.parser.Parser;
 import dd.kms.zenodot.v2.core.tokens.StandardTokens;
 import dd.kms.zenodot.v2.core.tokens.Token;
 import dd.kms.zenodot.v2.core.tokens.TokenRules;
+import dd.kms.zenodot.v2.core.tokens.TokenType;
+import dd.kms.zenodot.v2.core.tokens.Tokenizer;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -69,5 +71,60 @@ class GrammarTest
 		IllegalStateException exception = assertThrows(IllegalStateException.class, builder::build);
 		assertTrue(exception.getMessage().contains("identifier"), exception.getMessage());
 		builder.tokens(StandardTokens.identifiers()).build();
+	}
+
+	/**
+	 * A parselet registered for the text instead of the token type would reserve the word, and {@code print} would no longer be a name
+	 */
+	@Test
+	void testContextualKeywordIsNotReserved() {
+		GrammarBuilder builder = grammarBuilder();
+		TokenType print = builder.contextualKeyword("print");
+		IllegalStateException exception = assertThrows(IllegalStateException.class, () -> builder.prefix("print", (parser, token) -> null));
+		assertTrue(exception.getMessage().contains("contextualKeyword(\"print\")"), exception.getMessage());
+
+		// the failed call has not changed anything
+		builder.prefix(print, (parser, token) -> null);
+		assertFalse(Parser.parseExpression(builder.build(), "print").hasSyntaxErrors());
+	}
+
+	/**
+	 * A word that is already reserved remains reserved
+	 */
+	@Test
+	void testReservedWordAsContextualKeyword() {
+		GrammarBuilder builder = grammarBuilder();
+		TokenType print = builder.symbol("print");
+		assertSame(print, builder.contextualKeyword("print"));
+		assertSame(print, builder.symbol("print"));
+		assertSame(print, readToken(builder, "print"));
+	}
+
+	/**
+	 * Two extensions can register the same symbol with different conditions
+	 */
+	@Test
+	void testSymbolWithSeveralConditions() {
+		GrammarBuilder builder = grammarBuilder();
+		TokenType symbol = builder.symbol("?.");
+		assertSame(symbol, readToken(builder, "?.5"));
+
+		builder.symbol("?.", Character::isDigit);
+		assertNotSame(symbol, readToken(builder, "?.5"));
+		assertSame(symbol, readToken(builder, "?.x"));
+
+		// an extension of the finished grammar
+		Grammar grammar = builder.build();
+		GrammarBuilder extension = grammar.toBuilder();
+		extension.symbol("?.", c -> c == 'x');
+		extension.symbol("?.");
+		assertNotSame(symbol, readToken(extension, "?.5"));
+		assertNotSame(symbol, readToken(extension, "?.x"));
+		assertSame(symbol, readToken(extension, "?.y"));
+		assertSame(symbol, readToken(grammar.toBuilder(), "?.x"));
+	}
+
+	private static TokenType readToken(GrammarBuilder builder, String text) {
+		return Tokenizer.readToken(text, 0, builder.build().getTokenContext()).getType();
 	}
 }

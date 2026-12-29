@@ -21,6 +21,10 @@ public final class GrammarBuilder
 	final List<TokenRule>						triviaRules;
 	final List<TokenRule>						tokenRules;
 	final Map<String, TokenType>				symbols;
+	/**
+	 * The conditions of {@link #symbol(String, IntPredicate)}
+	 */
+	final Map<String, IntPredicate>				forbiddenNextCharacters;
 	final Set<String>							contextualKeywords;
 	final Map<TokenType, PrefixParselet>		prefixParselets;
 	final Map<TokenType, InfixEntry>			infixEntries;
@@ -33,6 +37,7 @@ public final class GrammarBuilder
 		triviaRules = new ArrayList<>();
 		tokenRules = new ArrayList<>();
 		symbols = new LinkedHashMap<>();
+		forbiddenNextCharacters = new HashMap<>();
 		contextualKeywords = new HashSet<>();
 		prefixParselets = new HashMap<>();
 		infixEntries = new HashMap<>();
@@ -44,6 +49,7 @@ public final class GrammarBuilder
 		triviaRules = new ArrayList<>(that.triviaRules);
 		tokenRules = new ArrayList<>(that.tokenRules);
 		symbols = new LinkedHashMap<>(that.symbols);
+		forbiddenNextCharacters = new HashMap<>(that.forbiddenNextCharacters);
 		contextualKeywords = new HashSet<>(that.contextualKeywords);
 		prefixParselets = new HashMap<>(that.prefixParselets);
 		infixEntries = new HashMap<>(that.infixEntries);
@@ -72,7 +78,10 @@ public final class GrammarBuilder
 
 	/**
 	 * Returns the token type for the fixed text {@code text} (an operator, a keyword, a bracket, ...),
-	 * registering a token rule for it if necessary. A contextual keyword becomes a reserved one.
+	 * registering a token rule for it if necessary. A keyword registered this way is reserved in the whole text.
+	 *
+	 * @throws IllegalStateException if {@code text} is a contextual keyword, because it would no longer be a valid name. Register
+	 * parselets for the token type that {@link #contextualKeyword(String)} returns.
 	 */
 	public TokenType symbol(String text) {
 		return symbol(text, null);
@@ -80,12 +89,17 @@ public final class GrammarBuilder
 
 	/**
 	 * Like {@link #symbol(String)}, but the token does not match if the next character satisfies
-	 * {@code forbiddenNextCharacter}. If the symbol has already been registered, then its rule is replaced.
+	 * {@code forbiddenNextCharacter}. If the symbol has already been registered with another condition, then both apply: the token does
+	 * not match if one of them forbids the next character. So two extensions can register the same symbol.
+	 *
+	 * @throws IllegalStateException if {@code text} is a contextual keyword, see {@link #symbol(String)}
 	 */
 	public TokenType symbol(String text, @Nullable IntPredicate forbiddenNextCharacter) {
+		if (contextualKeywords.contains(text)) {
+			throw new IllegalStateException("'" + text + "' is a contextual keyword and must remain a valid name. Register parselets for the token type returned by GrammarBuilder.contextualKeyword(\"" + text + "\") instead of the text.");
+		}
 		TokenType type = symbols.get(text);
-		boolean isContextualKeyword = contextualKeywords.remove(text);
-		if (type != null && forbiddenNextCharacter == null && !isContextualKeyword) {
+		if (type != null && forbiddenNextCharacter == null) {
 			return type;
 		}
 		if (type == null) {
@@ -95,7 +109,10 @@ public final class GrammarBuilder
 			TokenType existingType = type;
 			tokenRules.removeIf(rule -> rule.getType() == existingType);
 		}
-		tokenRules.add(TokenRules.fixedText(type, text, forbiddenNextCharacter));
+		if (forbiddenNextCharacter != null) {
+			forbiddenNextCharacters.merge(text, forbiddenNextCharacter, IntPredicate::or);
+		}
+		tokenRules.add(TokenRules.fixedText(type, text, forbiddenNextCharacters.get(text)));
 		return type;
 	}
 
