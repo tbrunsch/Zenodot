@@ -558,4 +558,4 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   so every later call of the lambda failed. If a host limits calls with `RunGuard.run`, the lambda reports `INTERRUPTED`, and an
   `InterruptedException` in a lambda whose method does not declare it reaches the host as `UndeclaredThrowableException`.
 - Test counts of the last full run: `zenodot-core` 57, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
-  23,102 (4 skipped as in the old suite), `zenodot-documentation` 28, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.
+  23,102 (4 skipped as in the old suite), `zenodot-documentation` 29, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.
