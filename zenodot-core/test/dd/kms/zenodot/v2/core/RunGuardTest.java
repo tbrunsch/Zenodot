@@ -3,7 +3,7 @@ package dd.kms.zenodot.v2.core;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.eval.AbortReason;
 import dd.kms.zenodot.v2.core.eval.ExecutionAbortedError;
-import dd.kms.zenodot.v2.core.eval.ExecutionBudget;
+import dd.kms.zenodot.v2.core.eval.RunGuard;
 import dd.kms.zenodot.v2.core.nodes.ErrorNode;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import org.junit.jupiter.api.Test;
@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * The watchdog interrupts the thread of a run when the timeout has been exceeded, but never after the run
  */
-class ExecutionBudgetTest
+class RunGuardTest
 {
 	private static final String	TEXT	= "";
 	private static final Node	NODE	= new ErrorNode(0, 0, "");
@@ -31,16 +31,16 @@ class ExecutionBudgetTest
 	 */
 	@Test
 	void testBlockingCode() {
-		run(Duration.ofMillis(50), budget -> {
+		run(Duration.ofMillis(50), guard -> {
 			assertThrows(InterruptedException.class, () -> Thread.sleep(10_000));
-			assertEquals(AbortReason.TIMEOUT, assertThrows(ExecutionAbortedError.class, () -> budget.step(TEXT, NODE)).getReason());
-			return assertThrows(ExecutionAbortedError.class, () -> budget.checkTimeout(TEXT, NODE));
+			assertEquals(AbortReason.TIMEOUT, assertThrows(ExecutionAbortedError.class, () -> guard.step(TEXT, NODE)).getReason());
+			return assertThrows(ExecutionAbortedError.class, () -> guard.checkTimeout(TEXT, NODE));
 		});
 	}
 
 	@Test
 	void testInterruptFlagIsClearedAtEnd() {
-		ExecutionAbortedError error = assertThrows(ExecutionAbortedError.class, () -> run(Duration.ofMillis(50), budget -> stepFor(budget, Duration.ofSeconds(10))));
+		ExecutionAbortedError error = assertThrows(ExecutionAbortedError.class, () -> run(Duration.ofMillis(50), guard -> stepFor(guard, Duration.ofSeconds(10))));
 		assertEquals(AbortReason.TIMEOUT, error.getReason());
 		assertFalse(Thread.interrupted());
 	}
@@ -51,7 +51,7 @@ class ExecutionBudgetTest
 	@Test
 	void testInterruptOfHost() {
 		Thread.currentThread().interrupt();
-		ExecutionAbortedError error = assertThrows(ExecutionAbortedError.class, () -> run(Duration.ofSeconds(10), budget -> stepFor(budget, Duration.ofSeconds(1))));
+		ExecutionAbortedError error = assertThrows(ExecutionAbortedError.class, () -> run(Duration.ofSeconds(10), guard -> stepFor(guard, Duration.ofSeconds(1))));
 		assertTrue(Thread.interrupted());
 		assertEquals(AbortReason.INTERRUPTED, error.getReason());
 	}
@@ -61,12 +61,12 @@ class ExecutionBudgetTest
 	 */
 	@Test
 	void testNoInterruptAfterEnd() throws InterruptedException {
-		ExecutionBudget finished = run(Duration.ofMillis(50), budget -> {
-			assertFalse(budget.isFinished());
-			return budget;
+		RunGuard finished = run(Duration.ofMillis(50), guard -> {
+			assertFalse(guard.isFinished());
+			return guard;
 		});
 		assertTrue(finished.isFinished());
-		assertThrows(IOException.class, () -> run(Duration.ofMillis(50), budget -> {
+		assertThrows(IOException.class, () -> run(Duration.ofMillis(50), guard -> {
 			throw new IOException();
 		}));
 		Thread.sleep(150);
@@ -88,7 +88,7 @@ class ExecutionBudgetTest
 				Random random = new Random();
 				while (System.nanoTime() < end) {
 					try {
-						run(Duration.ofNanos(100_000), budget -> stepFor(budget, Duration.ofNanos(random.nextInt(3_000_000))));
+						run(Duration.ofNanos(100_000), guard -> stepFor(guard, Duration.ofNanos(random.nextInt(3_000_000))));
 					} catch (ExecutionAbortedError e) {
 						numAborted.incrementAndGet();
 						if (e.getReason() != AbortReason.TIMEOUT) {
@@ -111,15 +111,15 @@ class ExecutionBudgetTest
 		assertEquals(0, numInterruptsAfterEnd.get(), numAborted + " aborted");
 	}
 
-	private static <T, E extends Throwable> T run(Duration timeout, ExecutionBudget.Body<T, E> body) throws E {
-		return ExecutionBudget.run(Optional.of(timeout), body);
+	private static <T, E extends Throwable> T run(Duration timeout, RunGuard.Body<T, E> body) throws E {
+		return RunGuard.run(Optional.of(timeout), body);
 	}
 
 	@Nullable
-	private static Object stepFor(ExecutionBudget budget, Duration duration) {
+	private static Object stepFor(RunGuard guard, Duration duration) {
 		long end = System.nanoTime() + duration.toNanos();
 		while (System.nanoTime() < end) {
-			budget.step(TEXT, NODE);
+			guard.step(TEXT, NODE);
 		}
 		return null;
 	}

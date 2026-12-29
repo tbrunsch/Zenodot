@@ -6,7 +6,7 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Notifies an {@link ExecutionBudget} when its timeout has been exceeded. All runs share one daemon thread. It is started by the
+ * Notifies a {@link RunGuard} when its timeout has been exceeded. All runs share one daemon thread. It is started by the
  * first run with a timeout and ends when there has been no such run for some seconds.
  */
 final class Watchdog

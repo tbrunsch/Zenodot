@@ -2,7 +2,7 @@ package dd.kms.zenodot.tests.v2;
 
 import dd.kms.zenodot.v2.core.eval.AbortReason;
 import dd.kms.zenodot.v2.core.eval.ExecutionAbortedError;
-import dd.kms.zenodot.v2.core.eval.ExecutionBudget;
+import dd.kms.zenodot.v2.core.eval.RunGuard;
 import dd.kms.zenodot.v2.java.api.*;
 import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
@@ -21,7 +21,7 @@ import java.util.function.Predicate;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Timeout and cancellation by interruption (see {@link dd.kms.zenodot.v2.core.eval.ExecutionBudget})
+ * Timeout and cancellation by interruption (see {@link dd.kms.zenodot.v2.core.eval.RunGuard})
  */
 public class ExecutionAbortTest
 {
@@ -183,7 +183,7 @@ public class ExecutionAbortTest
 	public void testHostLimitsLambda() throws ParseException {
 		CodeParser parser = createParser(ParserSettingsBuilder.create().build());
 		Runnable runnable = (Runnable) parser.evaluate("Runnable r = () -> { " + ENDLESS_LOOP + " }; return r;", new TestClass());
-		ExecutionAbortedError e = assertThrows(ExecutionAbortedError.class, () -> ExecutionBudget.run(Optional.of(TIMEOUT), budget -> {
+		ExecutionAbortedError e = assertThrows(ExecutionAbortedError.class, () -> RunGuard.run(Optional.of(TIMEOUT), guard -> {
 			runnable.run();
 			return null;
 		}));

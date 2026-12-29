@@ -95,7 +95,7 @@ once, but executed many times or never.
 | `Diagnostic` | an error with its position |
 | `Evaluator` | evaluates the tree of a small language ([not used by the Java layer](#why-the-java-layer-has-its-own-interpreter)) |
 | `Scope` | the variables of a script |
-| `ExecutionBudget` | ends a run after a timeout or if it is cancelled |
+| `RunGuard` | ends a run after a timeout or if it is cancelled |
 | `AccessListener`, `Tags` | let the application see and deny what a script accesses |
 
 ### A small language
@@ -341,7 +341,7 @@ empty node at the caret, so that there is something to complete.
 
 Both are part of the core, because every language that runs foreign scripts needs them.
 
-- **`ExecutionBudget`**: when the timeout of a run is exceeded, a watchdog thread marks the run as stopped and interrupts its
+- **`RunGuard`**: when the timeout of a run is exceeded, a watchdog thread marks the run as stopped and interrupts its
   thread. The run ends with an `ExecutionAbortedError` before it evaluates the next node. The interrupt is needed for functions that
   block, e.g. because they wait for a device. Running each script in a thread of its own would also free the application if a
   function ignores interrupts. But the function would go on in the background, and scripts could not call code that must run in a
@@ -365,7 +365,7 @@ that is expected at this place, whether methods may be called, and whether the n
 would have to deal with all of this without needing it. Conversely, the `Evaluator` would save the Java layer little: it is
 essentially a map from node classes to functions.
 
-The parts that are worth sharing are separate classes, and both use them: `ExecutionBudget`, `AccessListener`, `Tags` and `Scope`.
+The parts that are worth sharing are separate classes, and both use them: `RunGuard`, `AccessListener`, `Tags` and `Scope`.
 
 ## 3. The Java layer (`zenodot-java`)
 
@@ -403,7 +403,7 @@ private static Value instanceOf(InstanceOfNode node, Context ctx) {
 ```
 
 The handler never calls the handler of its operand. It asks the context, and `Context.evaluate` finds the handler in the
-`ResolverConfiguration`. So there is a single place that every node passes. There, the `ExecutionBudget` is checked,
+`ResolverConfiguration`. So there is a single place that every node passes. There, the `RunGuard` is checked,
 and therefore a timeout applies to loops, recursive methods, lambdas and extensions, without any of them doing something for it.
 The script `while (true) { }` ends with an `ExecutionAbortedException`, which it cannot catch. A Java method that blocks is
 interrupted.
@@ -485,7 +485,7 @@ This is what happens with `channel.getName()` in the example:
      name:       NameNode 'getName'
      arguments:  (none)
    ```
-3. **Analysis**: the `Interpreter` starts a run. `Context.evaluate` checks the budget and calls the handler for
+3. **Analysis**: the `Interpreter` starts a run. `Context.evaluate` checks the guard and calls the handler for
    `MethodCallNode`, which lets the context evaluate the target. The handler for names finds the variable `channel` and returns an
    unknown `Value` of type `Channel`.
 4. **Resolution**: `Members` looks for the methods `getName` of `Channel` and selects the one that matches the arguments. If

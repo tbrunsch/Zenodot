@@ -1,7 +1,7 @@
 package dd.kms.zenodot.v2.core.eval;
 
 /**
- * Why an execution has been aborted. See {@link ExecutionBudget}.
+ * Why an execution has been aborted. See {@link RunGuard}.
  */
 public enum AbortReason
 {

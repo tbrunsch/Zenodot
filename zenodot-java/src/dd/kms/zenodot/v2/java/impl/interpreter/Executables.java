@@ -230,7 +230,7 @@ final class Executables
 			throw ctx.error(nameNode, "Cannot access " + executable + ": " + e.getMessage(), e);
 		} finally {
 			// replaces a result or exception
-			ctx.budget.checkTimeout(ctx.run.text, nameNode);
+			ctx.guard.checkTimeout(ctx.run.text, nameNode);
 		}
 	}
 

@@ -56,7 +56,7 @@ the nodes. It finds all its node handlers and completion providers in a `Resolve
 | `nodes` | `Node`, `AbstractNode`, `ErrorNode`, `IncompleteOperatorNode`, `SequenceNode`, `Nodes` (path to a position). |
 | `parselets` | Reusable parselets and nodes: literals, names, parentheses, calls, expression statements. |
 | `operators` | Unary and binary operator parselets and nodes, numeric operations for DSLs. |
-| `eval` | `Scope`, a minimal `Evaluator` with `EvaluationRun` for DSLs that do not need the Java layer, and the timeout and the cancellation of runs (`ExecutionBudget`, `Watchdog`, `ExecutionAbortedError`, `AbortReason`), which the Java layer uses too. |
+| `eval` | `Scope`, a minimal `Evaluator` with `EvaluationRun` for DSLs that do not need the Java layer, and the timeout and the cancellation of runs (`RunGuard`, `Watchdog`, `ExecutionAbortedError`, `AbortReason`), which the Java layer uses too. |
 | `access` | `Tags` (with a pluggable inheritance rule), `ConstructUse`, `AccessKind`, `Access` and `AccessListener`: uses of constructs, their tags, and the listeners called before an access. Used by the Java layer and by DSLs. |
 
 ### Pratt parsing
@@ -210,35 +210,35 @@ sequenceDiagram
 
 ### Execution limits
 
-Each run gets an `ExecutionBudget` (`zenodot-core`) with the timeout of the settings from `ExecutionBudget.run(timeout, body)`. This
-is the only way to get a budget, and it is finished when the body ends. There are three callers: `Interpreter.run`, through which
-all runs of the interpreter go, `Lambdas.invoke` for calls after the run, and the core `Evaluator`. The `RunState` holds the budget, and
-the root context of the run gets it. `Context.evaluate` calls `budget.step(...)` before it looks up the handler, so every node is a
+Each run gets a `RunGuard` (`zenodot-core`) with the timeout of the settings from `RunGuard.run(timeout, body)`. This
+is the only way to get a guard, and it is finished when the body ends. There are three callers: `Interpreter.run`, through which
+all runs of the interpreter go, `Lambdas.invoke` for calls after the run, and the core `Evaluator`. The `RunState` holds the guard, and
+the root context of the run gets it. `Context.evaluate` calls `guard.step(...)` before it looks up the handler, so every node is a
 step, including nodes of extensions. If the timeout has been exceeded or the thread has been interrupted, the step throws an
 `ExecutionAbortedError`; `Interpreter` turns it into an `ExecutionAbortedException` at the end of the run.
 
-**Watchdog:** if there is a timeout, the budget registers an alarm at the `Watchdog`, a daemon thread that all runs share and
-that ends when it has not been needed for some seconds. The alarm first marks the budget (`timeoutExceeded`) and then interrupts
-the thread of the run. So blocking code wakes up, and the run ends even if that code swallows the interrupt: the budget is
+**Watchdog:** if there is a timeout, the guard registers an alarm at the `Watchdog`, a daemon thread that all runs share and
+that ends when it has not been needed for some seconds. The alarm first marks the guard (`timeoutExceeded`) and then interrupts
+the thread of the run. So blocking code wakes up, and the run ends even if that code swallows the interrupt: the guard is
 checked before each step, after each call of Java code (`checkTimeout`), and at the end of the run. Two rules are important:
 
 - The alarm and the end of the run are synchronized, and the end clears the interrupt flag if the alarm has set it. So the thread
   is never interrupted after the run.
 - A step reads the interrupt flag first and then `timeoutExceeded`. In the other order, the interrupt of the alarm could be
-  taken for one of the host (`ExecutionBudgetTest.testEndAtTimeout`).
+  taken for one of the host (`RunGuardTest.testEndAtTimeout`).
 
-What a timeout cannot stop, and what an interrupt can damage, is described in the Javadoc of `ExecutionBudget`. The scan of
+What a timeout cannot stop, and what an interrupt can damage, is described in the Javadoc of `RunGuard`. The scan of
 the class path is not interrupted, because all later runs need its result. The run ends after it.
 
-The budget remembers what has stopped the run: an abort, or an access that a listener has denied (`ExecutionBudget.stop`).
+The guard remembers what has stopped the run: an abort, or an access that a listener has denied (`RunGuard.stop`).
 Each further step and the end of the run throw it again. So it does not matter if a `finally` block, a `CompletableFuture` or
 an iterator swallows the exception.
 
-A lambda or method reference that is called after its run gets a new budget for each call from outside (`Lambdas.invoke`), so that
-a denied access ends this call, but no later one. This budget has no timeout: the timeout limits the script, not what it returns.
-A host can limit such calls itself with `ExecutionBudget.run`.
+A lambda or method reference that is called after its run gets a new guard for each call from outside (`Lambdas.invoke`), so that
+a denied access ends this call, but no later one. This guard has no timeout: the timeout limits the script, not what it returns.
+A host can limit such calls itself with `RunGuard.run`.
 
-In the core `Evaluator`, each `evaluate` call is an `EvaluationRun` with its own budget, and `EvaluationRun.evaluate` takes a
+In the core `Evaluator`, each `evaluate` call is an `EvaluationRun` with its own guard, and `EvaluationRun.evaluate` takes a
 step before each node.
 
 ### Imports

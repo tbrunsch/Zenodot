@@ -1209,7 +1209,7 @@ final class JavaHandlers
 		} catch (Throwable t) {
 			throw Signals.fromJavaCode(node, t);
 		} finally {
-			ctx.budget.checkTimeout(ctx.run.text, node);
+			ctx.guard.checkTimeout(ctx.run.text, node);
 		}
 	}
 

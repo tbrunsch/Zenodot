@@ -4,7 +4,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.primitives.Primitives;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.eval.ExecutionAbortedError;
-import dd.kms.zenodot.v2.core.eval.ExecutionBudget;
+import dd.kms.zenodot.v2.core.eval.RunGuard;
 import dd.kms.zenodot.v2.core.eval.Scope;
 import dd.kms.zenodot.v2.core.nodes.ErrorNode;
 import dd.kms.zenodot.v2.core.nodes.Node;
@@ -349,11 +349,11 @@ public final class Interpreter
 	}
 
 	/**
-	 * Executes a run over the tree. All runs of the interpreter start here, so each of them gets a budget that ends with it.
+	 * Executes a run over the tree. All runs of the interpreter start here, so each of them gets a guard that ends with it.
 	 */
 	private <T, E extends Exception> T run(String text, ResolutionCache cache, @Nullable Class<?> thisClass, boolean tolerant, boolean collectConstructUses, Node root, @Nullable Node completionTarget, int caretPosition, RunBody<T, E> body) throws E {
-		return ExecutionBudget.run(settings.getTimeout(), budget ->
-			body.run(new RunState(config, settings, budget, text, cache, thisClass, tolerant, collectConstructUses, root, completionTarget, caretPosition)));
+		return RunGuard.run(settings.getTimeout(), guard ->
+			body.run(new RunState(config, settings, guard, text, cache, thisClass, tolerant, collectConstructUses, root, completionTarget, caretPosition)));
 	}
 
 	private RunState analyse(ParseResult parseResult, Source source, Value thisValue, Policy policy, Expectation expectation, ResolutionCache cache) throws ExecutionAbortedException {
@@ -430,7 +430,7 @@ public final class Interpreter
 			return returnSignal.value;
 		} finally {
 			// an abort or a denied access replaces any result or exception, in case the called code has swallowed it
-			ctx.budget.checkTimeout(ctx.run.text, root);
+			ctx.guard.checkTimeout(ctx.run.text, root);
 		}
 	}
 
@@ -440,7 +440,7 @@ public final class Interpreter
 	 */
 	private static void abortIfInterrupted(RunState run, Signals.ScriptException e) {
 		if (e.getThrown() instanceof InterruptedException) {
-			run.budget.step(run.text, e.node);
+			run.guard.step(run.text, e.node);
 		}
 	}
 
@@ -450,7 +450,7 @@ public final class Interpreter
 			scope.declare(name, LocalVariable.userVariable(name, variables, policy.executeSideEffects));
 		}
 		// the code gets its own scope so that its variables may shadow the user variables, but not each other
-		return new Context(run, run.budget, policy, scope.createChild(), thisValue, Expectation.NONE, JumpTargets.SCRIPT);
+		return new Context(run, run.guard, policy, scope.createChild(), thisValue, Expectation.NONE, JumpTargets.SCRIPT);
 	}
 
 	/**

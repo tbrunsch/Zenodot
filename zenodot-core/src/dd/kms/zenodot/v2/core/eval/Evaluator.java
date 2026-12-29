@@ -19,8 +19,8 @@ import java.util.Optional;
  * for the node's class. {@code C} is the evaluation context, e.g. a {@link Scope} of variables.<br>
  * <br>
  * Each call of {@link #evaluate(ParseResult, Object)} is one {@link EvaluationRun} with its own
- * {@link ExecutionBudget}. Node evaluators evaluate child nodes with {@link EvaluationRun#evaluate(Node, Object)},
- * which takes a step of the budget, and report accesses with
+ * {@link RunGuard}. Node evaluators evaluate child nodes with {@link EvaluationRun#evaluate(Node, Object)},
+ * which checks the guard, and report accesses with
  * {@link EvaluationRun#beforeAccess}.
  */
 public final class Evaluator<C>
@@ -54,8 +54,8 @@ public final class Evaluator<C>
 		if (parseResult.hasSyntaxErrors()) {
 			throw new IllegalArgumentException("A text with syntax errors cannot be evaluated: " + Diagnostics.selectReported(parseResult.getSyntaxErrors()));
 		}
-		return ExecutionBudget.run(timeout, budget -> {
-			EvaluationRun<C> run = new EvaluationRun<>(this, parseResult.getText(), budget);
+		return RunGuard.run(timeout, guard -> {
+			EvaluationRun<C> run = new EvaluationRun<>(this, parseResult.getText(), guard);
 			try {
 				return run.evaluate(parseResult.getRoot(), context);
 			} catch (StackOverflowError e) {
@@ -63,7 +63,7 @@ public final class Evaluator<C>
 			} finally {
 				// replaces any other result or exception
 				run.throwIfStopped();
-				budget.checkTimeout(parseResult.getText(), parseResult.getRoot());
+				guard.checkTimeout(parseResult.getText(), parseResult.getRoot());
 			}
 		});
 	}
@@ -99,13 +99,13 @@ public final class Evaluator<C>
 		}
 
 		/**
-		 * Sets the time every run may take. By default, it is not limited. See {@link ExecutionBudget} for what a timeout can stop
+		 * Sets the time every run may take. By default, it is not limited. See {@link RunGuard} for what a timeout can stop
 		 * and what not.
 		 *
 		 * @throws IllegalArgumentException if {@code timeout} is not positive
 		 */
 		public Builder<C> timeout(Duration timeout) {
-			this.timeout = Optional.of(ExecutionBudget.checkIsValid(timeout));
+			this.timeout = Optional.of(RunGuard.checkIsValid(timeout));
 			return this;
 		}
 

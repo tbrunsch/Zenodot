@@ -2,7 +2,7 @@ package dd.kms.zenodot.v2.java.impl.interpreter;
 
 import dd.kms.zenodot.v2.core.access.ConstructUse;
 import dd.kms.zenodot.v2.core.common.Nullable;
-import dd.kms.zenodot.v2.core.eval.ExecutionBudget;
+import dd.kms.zenodot.v2.core.eval.RunGuard;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.nodes.Nodes;
 import dd.kms.zenodot.v2.core.parser.Diagnostic;
@@ -26,7 +26,7 @@ final class RunState
 	/**
 	 * Each run gets the full timeout
 	 */
-	final ExecutionBudget			budget;
+	final RunGuard					guard;
 
 	/**
 	 * If true, then a statement with a semantic error is recorded and skipped (analysis runs)
@@ -78,10 +78,10 @@ final class RunState
 	 */
 	final Map<Object, Set<String>>	tagsByConstruct		= new ConcurrentHashMap<>();
 
-	RunState(ResolverConfiguration config, ParserSettings settings, ExecutionBudget budget, String text, ResolutionCache cache, @Nullable Class<?> thisClass, boolean tolerant, boolean collectConstructUses, @Nullable Node root, @Nullable Node completionTarget, int caretPosition) {
+	RunState(ResolverConfiguration config, ParserSettings settings, RunGuard guard, String text, ResolutionCache cache, @Nullable Class<?> thisClass, boolean tolerant, boolean collectConstructUses, @Nullable Node root, @Nullable Node completionTarget, int caretPosition) {
 		this.config = config;
 		this.settings = settings;
-		this.budget = budget;
+		this.guard = guard;
 		this.text = text;
 		this.cache = cache;
 		this.classDataProvider = new ClassDataProvider(settings.getImports(), thisClass, config::findClass);

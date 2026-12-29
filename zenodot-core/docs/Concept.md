@@ -573,13 +573,13 @@ Decided on 2026-12-22. An agent script must not be able to block the host, e.g. 
   even if a method ignores interrupts, but the method would go on in the background, the script would have no access to
   `ThreadLocal`s and locks of the caller, and UI code would run in the wrong thread. A host that wants this can do it itself.
 - **Step**: the evaluation of one node. The check sits in `Context.evaluate`, so nodes of extensions count as well.
-- **Layer**: `ExecutionBudget`, `ExecutionAbortedError` and `AbortReason` are in `zenodot-core`
+- **Layer**: `RunGuard`, `ExecutionAbortedError` and `AbortReason` are in `zenodot-core`
   (package `core.eval`). The minimal `Evaluator` for DSLs uses them too: each `evaluate` call is an `EvaluationRun`
-  with its own budget, and `EvaluationRun.evaluate` takes a step before each node.
+  with its own guard, and `EvaluationRun.evaluate` takes a step before each node.
 - **Scope**: every run gets the full time: analysis, execution and completion runs, because the completion of
   expressions under dynamic typing executes them. `evaluate` runs an analysis before the execution (except for
   expressions under dynamic typing), so in theory it can take twice the timeout; in practice the analysis evaluates each
-  node about once and takes little time. A common budget for both runs was implemented first and dropped: it needed a budget for the
+  node about once and takes little time. A common guard for both runs was implemented first and dropped: it needed a guard for the
   whole call, which the interpreter does not model. While the run is active, the calls of its lambdas count against it.
 - **After the run** (decided on 2026-12-29): the timeout does not apply to a lambda that is called after the run that created it. It
   limits the script, and what the script returns is called at the host's own risk. A script can also return a `Runnable` of the
@@ -587,14 +587,14 @@ Decided on 2026-12-22. An agent script must not be able to block the host, e.g. 
   limit wraps the calls:
 
   ```java
-  ExecutionBudget.run(Optional.of(Duration.ofSeconds(1)), budget -> {
+  RunGuard.run(Optional.of(Duration.ofSeconds(1)), guard -> {
       list.sort(comparator);
       return null;
   });
   ```
 
   The access listeners still apply, since a script could otherwise return a lambda with the forbidden call. Each call from outside
-  has its own budget without a timeout, which remembers a denied access until the call ends.
+  has its own guard without a timeout, which remembers a denied access until the call ends.
 - **Report**: `ExecutionAbortedException` (subclass of `EvaluationException`) with the reason `TIMEOUT`
   or `INTERRUPTED` and the position of the node about to be evaluated. A lambda called after its run throws the
   unchecked `ExecutionAbortedError` instead, because its functional method cannot throw a checked exception. This also
@@ -603,7 +603,7 @@ Decided on 2026-12-22. An agent script must not be able to block the host, e.g. 
 - **Not catchable**: the abort is an `Error`, so a script's `catch` and ordinary `catch (Exception e)` in Java code
   between the interpreter and the host do not catch it. Once the timeout is exceeded, every further step aborts again.
 - **Not covered**: a Java method that ignores interrupts runs to its end. An interrupt also has side effects, which the Javadoc of
-  `ExecutionBudget` describes: it closes a `FileChannel` that is being read, and it ends the event processing of a modal
+  `RunGuard` describes: it closes a `FileChannel` that is being read, and it ends the event processing of a modal
   dialog that a script in the AWT thread has opened.
 
 ## DSL reuse

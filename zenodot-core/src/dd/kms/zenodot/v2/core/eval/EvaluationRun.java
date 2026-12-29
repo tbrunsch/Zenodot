@@ -19,19 +19,19 @@ public final class EvaluationRun<C>
 {
 	private final Evaluator<C>		evaluator;
 	private final String			text;
-	private final ExecutionBudget	budget;
+	private final RunGuard			guard;
 	@Nullable
 	private volatile EvaluationException	denial;
 
-	EvaluationRun(Evaluator<C> evaluator, String text, ExecutionBudget budget) {
+	EvaluationRun(Evaluator<C> evaluator, String text, RunGuard guard) {
 		this.evaluator = evaluator;
 		this.text = text;
-		this.budget = budget;
+		this.guard = guard;
 	}
 
 	/**
 	 * Evaluates a node with the node evaluator registered for its class. Each call is a step of the
-	 * {@link ExecutionBudget} of the run.
+	 * {@link RunGuard} of the run.
 	 *
 	 * @throws ExecutionAbortedError if the timeout has been exceeded or the thread has been interrupted
 	 * @throws IllegalStateException if no node evaluator is registered for the class of the node
@@ -39,7 +39,7 @@ public final class EvaluationRun<C>
 	@SuppressWarnings("unchecked")
 	public Object evaluate(Node node, C context) throws EvaluationException {
 		throwIfStopped();
-		budget.step(text, node);
+		guard.step(text, node);
 		Evaluator.NodeEvaluator<Node, C> nodeEvaluator = (Evaluator.NodeEvaluator<Node, C>) evaluator.getNodeEvaluator(node.getClass());
 		if (nodeEvaluator == null) {
 			// a bug of the language, not an error in the text
@@ -55,7 +55,7 @@ public final class EvaluationRun<C>
 		if (denial != null) {
 			throw denial;
 		}
-		budget.throwIfStopped();
+		guard.throwIfStopped();
 	}
 
 	/**
@@ -67,7 +67,7 @@ public final class EvaluationRun<C>
 	 */
 	public void beforeAccess(Node node, Object construct, AccessKind kind, @Nullable Object instance, Object[] arguments) throws EvaluationException {
 		// the code called before can have taken long
-		budget.checkTimeout(text, node);
+		guard.checkTimeout(text, node);
 		List<AccessListener> listeners = evaluator.getAccessListeners();
 		if (listeners.isEmpty()) {
 			return;

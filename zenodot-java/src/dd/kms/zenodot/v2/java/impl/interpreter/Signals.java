@@ -55,7 +55,7 @@ final class Signals
 	 * A throwable thrown by the script or by code it called. Scripts can catch it with try/catch.<br>
 	 * <br>
 	 * An {@link InterruptedException} has cleared the interrupt flag of the thread. The flag is set again so that the
-	 * next step aborts the run (see {@link ExecutionBudget}): a script must not be able to ignore a cancellation by
+	 * next step aborts the run (see {@link RunGuard}): a script must not be able to ignore a cancellation by
 	 * catching the exception.
 	 */
 	static final class ScriptException extends RuntimeException

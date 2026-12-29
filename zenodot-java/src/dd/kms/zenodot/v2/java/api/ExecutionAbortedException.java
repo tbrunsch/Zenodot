@@ -5,7 +5,7 @@ import dd.kms.zenodot.v2.core.eval.ExecutionAbortedError;
 
 /**
  * The execution has been aborted because its timeout has been exceeded (see
- * {@link dd.kms.zenodot.v2.core.eval.ExecutionBudget}) or because the thread has been interrupted. The
+ * {@link dd.kms.zenodot.v2.core.eval.RunGuard}) or because the thread has been interrupted. The
  * position is the start of the node that was about to be evaluated. Side effects may have happened. The cause is
  * the {@link ExecutionAbortedError} that ended the run.<br>
  * <br>

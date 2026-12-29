@@ -7,7 +7,7 @@ import dd.kms.zenodot.v2.core.access.AccessListener;
 import dd.kms.zenodot.v2.core.access.ConstructUse;
 import dd.kms.zenodot.v2.core.access.Tags;
 import dd.kms.zenodot.v2.core.common.Nullable;
-import dd.kms.zenodot.v2.core.eval.ExecutionBudget;
+import dd.kms.zenodot.v2.core.eval.RunGuard;
 import dd.kms.zenodot.v2.core.eval.Scope;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.parselets.NameNode;
@@ -26,12 +26,12 @@ import java.util.*;
 
 /**
  * The implementation of {@link EvaluationContext}. A context is immutable; derived contexts share the
- * {@link RunState} and the {@link ExecutionBudget}.
+ * {@link RunState} and the {@link RunGuard}.
  */
 final class Context implements EvaluationContext
 {
 	final RunState						run;
-	final ExecutionBudget				budget;
+	final RunGuard						guard;
 	final Policy						policy;
 	final Scope<LocalVariable>			scope;
 	private final Value					thisValue;
@@ -44,13 +44,13 @@ final class Context implements EvaluationContext
 	 */
 	private final boolean				assignmentTarget;
 
-	Context(RunState run, ExecutionBudget budget, Policy policy, Scope<LocalVariable> scope, Value thisValue, Expectation expectation, JumpTargets jumpTargets) {
-		this(run, budget, policy, scope, thisValue, expectation, jumpTargets, false);
+	Context(RunState run, RunGuard guard, Policy policy, Scope<LocalVariable> scope, Value thisValue, Expectation expectation, JumpTargets jumpTargets) {
+		this(run, guard, policy, scope, thisValue, expectation, jumpTargets, false);
 	}
 
-	private Context(RunState run, ExecutionBudget budget, Policy policy, Scope<LocalVariable> scope, Value thisValue, Expectation expectation, JumpTargets jumpTargets, boolean assignmentTarget) {
+	private Context(RunState run, RunGuard guard, Policy policy, Scope<LocalVariable> scope, Value thisValue, Expectation expectation, JumpTargets jumpTargets, boolean assignmentTarget) {
 		this.run = run;
-		this.budget = budget;
+		this.guard = guard;
 		this.policy = policy;
 		this.scope = scope;
 		this.thisValue = thisValue;
@@ -60,23 +60,23 @@ final class Context implements EvaluationContext
 	}
 
 	Context withPolicy(Policy policy) {
-		return policy == this.policy ? this : new Context(run, budget, policy, scope, thisValue, expectation, jumpTargets);
+		return policy == this.policy ? this : new Context(run, guard, policy, scope, thisValue, expectation, jumpTargets);
 	}
 
 	Context withExpectation(Expectation expectation) {
-		return expectation == this.expectation && !assignmentTarget ? this : new Context(run, budget, policy, scope, thisValue, expectation, jumpTargets);
+		return expectation == this.expectation && !assignmentTarget ? this : new Context(run, guard, policy, scope, thisValue, expectation, jumpTargets);
 	}
 
 	Context withScope(Scope<LocalVariable> scope) {
-		return new Context(run, budget, policy, scope, thisValue, expectation, jumpTargets);
+		return new Context(run, guard, policy, scope, thisValue, expectation, jumpTargets);
 	}
 
-	Context withBudget(ExecutionBudget budget) {
-		return new Context(run, budget, policy, scope, thisValue, expectation, jumpTargets);
+	Context withGuard(RunGuard guard) {
+		return new Context(run, guard, policy, scope, thisValue, expectation, jumpTargets);
 	}
 
 	Context withJumpTargets(JumpTargets jumpTargets) {
-		return new Context(run, budget, policy, scope, thisValue, expectation, jumpTargets);
+		return new Context(run, guard, policy, scope, thisValue, expectation, jumpTargets);
 	}
 
 	JumpTargets getJumpTargets() {
@@ -102,7 +102,7 @@ final class Context implements EvaluationContext
 	 * has been evaluated (JLS 15.26.1).
 	 */
 	Value evaluateAssignmentTarget(Node node) {
-		Value value = evaluateWith(node, new Context(run, budget, policy, scope, thisValue, Expectation.NONE, jumpTargets, true));
+		Value value = evaluateWith(node, new Context(run, guard, policy, scope, thisValue, Expectation.NONE, jumpTargets, true));
 		return checkIsObject(node, value);
 	}
 
@@ -121,7 +121,7 @@ final class Context implements EvaluationContext
 	}
 
 	private Value evaluateWith(Node node, Context nodeCtx) {
-		budget.step(run.text, node);
+		guard.step(run.text, node);
 		Class<? extends Node> nodeClass = node.getClass();
 		NodeHandler<Node> handler = run.config.findHandler(nodeClass);
 		if (handler == null) {
@@ -452,8 +452,8 @@ final class Context implements EvaluationContext
 			try {
 				listener.beforeAccess(access);
 			} catch (Throwable t) {
-				// the budget remembers it, so neither a finally block nor the called code can swallow it
-				throw budget.stop(new Signals.AccessDenied(node, "Access to " + construct + " has been denied: " + t.getMessage(), t));
+				// the guard remembers it, so neither a finally block nor the called code can swallow it
+				throw guard.stop(new Signals.AccessDenied(node, "Access to " + construct + " has been denied: " + t.getMessage(), t));
 			}
 		}
 	}

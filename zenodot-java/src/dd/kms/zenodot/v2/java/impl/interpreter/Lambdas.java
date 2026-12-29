@@ -1,7 +1,7 @@
 package dd.kms.zenodot.v2.java.impl.interpreter;
 
 import dd.kms.zenodot.v2.core.common.Nullable;
-import dd.kms.zenodot.v2.core.eval.ExecutionBudget;
+import dd.kms.zenodot.v2.core.eval.RunGuard;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.java.api.LambdaExecutionException;
 import dd.kms.zenodot.v2.java.api.eval.Expectation;
@@ -293,9 +293,9 @@ final class Lambdas
 	}
 
 	/**
-	 * The budget of a lambda or method reference called after its run, see {@link #invoke}
+	 * The guard of a lambda or method reference called after its run, see {@link #invoke}
 	 */
-	private static final ThreadLocal<ExecutionBudget>	CALL_BUDGET	= new ThreadLocal<>();
+	private static final ThreadLocal<RunGuard>	CALL_GUARD	= new ThreadLocal<>();
 
 	/**
 	 * What a lambda or method reference does when it is called
@@ -309,27 +309,27 @@ final class Lambdas
 
 	/**
 	 * Evaluates the body of a lambda or method reference. While the run that created it is active, the body counts against the
-	 * budget of that run. A call after the run gets its own budget, so that a denied access ends this call, but no later one. It has
+	 * guard of that run. A call after the run gets its own guard, so that a denied access ends this call, but no later one. It has
 	 * no timeout, because the timeout only limits the run of the script. Lambdas it calls, directly or through Java code, share
-	 * the budget, so a denied access in one of them ends the whole call.
+	 * the guard, so a denied access in one of them ends the whole call.
 	 */
 	@Nullable
 	static Object invoke(Context captureCtx, FunctionBody body) throws Throwable {
-		if (!captureCtx.budget.isFinished()) {
+		if (!captureCtx.guard.isFinished()) {
 			return body.evaluate(captureCtx);
 		}
-		ExecutionBudget callBudget = CALL_BUDGET.get();
-		if (callBudget != null) {
-			return body.evaluate(captureCtx.withBudget(callBudget));
+		RunGuard callGuard = CALL_GUARD.get();
+		if (callGuard != null) {
+			return body.evaluate(captureCtx.withGuard(callGuard));
 		}
-		return ExecutionBudget.run(Optional.empty(), budget -> {
-			CALL_BUDGET.set(budget);
+		return RunGuard.run(Optional.empty(), guard -> {
+			CALL_GUARD.set(guard);
 			try {
-				return evaluateAfterRun(captureCtx.withBudget(budget), body);
+				return evaluateAfterRun(captureCtx.withGuard(guard), body);
 			} catch (NodeException e) {
 				throw new LambdaExecutionException(Interpreter.toParseException(captureCtx.run.text, e));
 			} finally {
-				CALL_BUDGET.remove();
+				CALL_GUARD.remove();
 			}
 		});
 	}
@@ -340,7 +340,7 @@ final class Lambdas
 			return body.evaluate(ctx);
 		} finally {
 			// like at the end of a run
-			ctx.budget.throwIfStopped();
+			ctx.guard.throwIfStopped();
 		}
 	}
 

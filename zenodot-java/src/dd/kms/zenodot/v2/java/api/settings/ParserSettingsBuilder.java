@@ -1,7 +1,7 @@
 package dd.kms.zenodot.v2.java.api.settings;
 
 import dd.kms.zenodot.v2.core.access.AccessListener;
-import dd.kms.zenodot.v2.core.eval.ExecutionBudget;
+import dd.kms.zenodot.v2.core.eval.RunGuard;
 import dd.kms.zenodot.v2.java.api.ZenodotExtension;
 import dd.kms.zenodot.v2.java.api.tags.PackageRef;
 import dd.kms.zenodot.v2.java.common.AccessModifier;
@@ -129,7 +129,7 @@ public final class ParserSettingsBuilder
 	}
 
 	/**
-	 * Sets the time a run may take. See {@link ExecutionBudget} for what a timeout can stop and what not.<br>
+	 * Sets the time a run may take. See {@link RunGuard} for what a timeout can stop and what not.<br>
 	 * <br>
 	 * The timeout applies to every run of the interpreter. A call of a parser method (e.g. {@code getCompletions}) usually consists of one
 	 * run; {@code evaluate} runs an analysis before the execution, except for expressions
@@ -140,12 +140,12 @@ public final class ParserSettingsBuilder
 	 * <br>
 	 * The timeout does not apply to what a text returns, e.g. to calls of a lambda after the run that created it. This includes the
 	 * lambdas of a {@link dd.kms.zenodot.v2.java.api.LambdaExpressionParser}. To limit them, wrap the calls in
-	 * {@link ExecutionBudget#run}.
+	 * {@link RunGuard#run}.
 	 *
 	 * @throws IllegalArgumentException if {@code timeout} is not positive
 	 */
 	public ParserSettingsBuilder timeout(Duration timeout) {
-		this.timeout = Optional.of(ExecutionBudget.checkIsValid(timeout));
+		this.timeout = Optional.of(RunGuard.checkIsValid(timeout));
 		return this;
 	}
 

@@ -12,7 +12,7 @@ import java.util.concurrent.Future;
  * interpreter, or one call of a script lambda after its run. The evaluation calls {@link #step(String, Node)}
  * before every node of the syntax tree.<br>
  * <br>
- * The budget remembers what has stopped the run: an abort, or a failure the evaluation passes to {@link #stop}, e.g. a
+ * The guard remembers what has stopped the run: an abort, or a failure the evaluation passes to {@link #stop}, e.g. a
  * denied access. Every further step throws it again, and {@link #throwIfStopped()} does so at the end of the run. So
  * neither the script nor the code it calls can swallow it. Steps may be taken by several threads, e.g. when a
  * script calls a lambda in a parallel stream.<br>
@@ -28,7 +28,7 @@ import java.util.concurrent.Future;
  *         set a timeout for such scripts. It would also count the time the user needs to answer.</li>
  * </ul>
  */
-public final class ExecutionBudget
+public final class RunGuard
 {
 	/**
 	 * What happens in a run
@@ -39,7 +39,7 @@ public final class ExecutionBudget
 	@FunctionalInterface
 	public interface Body<T, E extends Throwable>
 	{
-		T run(ExecutionBudget budget) throws E;
+		T run(RunGuard guard) throws E;
 	}
 
 	/**
@@ -47,15 +47,15 @@ public final class ExecutionBudget
 	 * the timeout does not interrupt the thread anymore, and lambdas called afterwards need a run of their own.
 	 *
 	 * @param timeout	the time the run may take, unlimited if it is empty
-	 * @param body		gets the budget of the run
+	 * @param body		gets the guard of the run
 	 */
 	public static <T, E extends Throwable> T run(Optional<Duration> timeout, Body<T, E> body) throws E {
-		ExecutionBudget budget = new ExecutionBudget(timeout);
+		RunGuard guard = new RunGuard(timeout);
 		try {
-			budget.startWatchdog();
-			return body.run(budget);
+			guard.startWatchdog();
+			return body.run(guard);
 		} finally {
-			budget.finish();
+			guard.finish();
 		}
 	}
 
@@ -80,7 +80,7 @@ public final class ExecutionBudget
 	private volatile Throwable				stopCause;
 	private volatile boolean				finished;
 
-	private ExecutionBudget(Optional<Duration> timeout) {
+	private RunGuard(Optional<Duration> timeout) {
 		this.timeout = timeout;
 	}
 
