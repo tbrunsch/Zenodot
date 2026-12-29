@@ -155,6 +155,10 @@ would only see the error in `5 = 3` after the statements before it have been exe
 
 ## 4. Tokens
 
+The tokenizer only knows the token rules of the grammar. `tokens(…)` adds the rules for tokens without a fixed text, here numbers and
+names. Symbols and keywords are tokens as well: `prefix("(", …)` creates a `TokenType` for `(` and a rule that matches exactly this
+text, and then registers the parselet for this type. `infix` and `statement` do the same.
+
 **The tokenizer always takes the longest token that matches.** This decides most cases:
 
 - `1.5E-3` is one number, not the number `1.5` and something else.
