@@ -367,7 +367,7 @@ instead of replacing it, get the old handler first with `resolver.getHandler(nod
 This is a short overview. The [Introduction to the Core](IntroductionCore.md) explains step by step how to build such a language.
 
 `zenodot-core` contains nothing Java-specific. A DSL builds its own grammar and evaluates the tree with its own
-code; `CalculatorDslTest` does this for variables, `+ - * /`, `<`, assignments and `if(c;e1;e2)`:
+code; `CalculatorDslTest` does this for variables, `+ - * /`, `<`, assignments, calls of functions and `if(c;e1;e2)`:
 
 ```java
 Grammar grammar = Grammar.builder()
