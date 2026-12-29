@@ -557,5 +557,12 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
 - Lambdas after their run (2026-12-29): with the budget of the script instead of one per call, a denied access was remembered forever,
   so every later call of the lambda failed. If a host limits calls with `RunGuard.run`, the lambda reports `INTERRUPTED`, and an
   `InterruptedException` in a lambda whose method does not declare it reaches the host as `UndeclaredThrowableException`.
-- Test counts of the last full run: `zenodot-core` 57, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
+- `GrammarBuilder.symbol()` (2026-12-29) changed earlier registrations silently, in two cases:
+  - `statement("print", …)` after `contextualKeyword("print")` reserved the word, so `print = 5;` was a syntax error. Now this is an
+    `IllegalStateException`. `contextualKeyword()` for a word that is already reserved is still allowed: the word stays reserved, so no
+    valid script breaks.
+  - A second condition for the next character replaced the first one, so one extension could break the `?.` of another. Now the token
+    does not match if one of the conditions forbids it. An exception was not possible, because conditions cannot be compared, and
+    two extensions may register the same one. The disadvantage: a condition cannot be removed again.
+- Test counts of the last full run: `zenodot-core` 60, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
   23,102 (4 skipped as in the old suite), `zenodot-documentation` 29, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.
