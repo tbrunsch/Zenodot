@@ -133,7 +133,7 @@ A parselet that declines need not go back itself. Two other cases need help of t
 |---|---|
 | `api` | Public API: `Parsers`, `ExpressionParser` and `CodeParser` with their common base class `JavaParser`, `CompiledExpression`, settings, results, and the extension API (`ZenodotExtension`, `ResolverBuilder`, `NodeHandler`, `EvaluationContext`, `CompletionProvider`), and `PackageRef` and `JavaConstructs` for the constructs of Java scripts. |
 | `syntax` | `JavaGrammar` (binding powers, all parselets), `Declarations` (methods, modifiers, unsupported declarations), `JavaTokens`, `JavaLiterals`, and the Java node classes in `syntax.nodes`. |
-| `impl.interpreter` | The run step: `Interpreter`, `Context`, `Policy`, `JavaHandlers`, `Completions`, `Members`, `Executables`, `Operators`, `Types`, `Lambdas`, `LambdaBodies`, `MethodReferences`, `ScriptMethods`, `ImportDeclarations`, `Constants`, `ResolverConfiguration`. |
+| `impl.interpreter` | The run step: `Interpreter`, `ParsedText`, `Context`, `Policy`, `JavaHandlers`, `Completions`, `Members`, `Executables`, `Operators`, `Types`, `Lambdas`, `LambdaBodies`, `MethodReferences`, `ScriptMethods`, `ImportDeclarations`, `Constants`, `ResolverConfiguration`. |
 | `impl.*`, `common` | `impl.common.Conversions`: which types can be converted, and the conversion of values. Also class lookup, overload resolution, match ratings, reflection utilities, code completion classes. |
 
 ### Configuration
@@ -187,6 +187,12 @@ not evaluated in an analysis, because the script chooses the size. A string conc
 boxed primitives, because `toString()` of other objects can do anything. Method calls and
 assignments are side effects. Static fields are only read in runs with side effects, because reading one may
 initialize its class (see [Constructs, tags and access listeners](#constructs-tags-and-access-listeners)). A value that is not computed is `Value.INDETERMINATE`; its declared type is still known.
+
+If a known value makes an access fail, e.g. a field of `null` or an invalid index, then the analysis and the completion treat the
+result as unknown. They cannot know whether the access takes place, so only the execution reports the exception.
+
+A `ParsedText` is the parse result with everything its evaluation depends on: `this`, the variables, the expected type and the
+`ResolutionCache`. A compiled text keeps it and exchanges only the values of `this` and the variables for each execution.
 
 `Interpreter.evaluate` first runs an analysis and reports its errors; only a text without errors is executed. So an
 error at the end of the text prevents the side effects at its beginning. Under dynamic typing, an expression

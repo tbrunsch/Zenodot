@@ -173,7 +173,7 @@ public void configure(GrammarBuilder grammar, ResolverBuilder resolver) {
 private static Node parse(Parser parser, Node left, Token operator, int bindingPower) {
 	Token nameToken = parser.expect(JavaTokens.IDENTIFIER, "an identifier");
 	NameNode name = new NameNode(nameToken.getStart(), nameToken.getEnd(), nameToken.getText());
-	List<Node> arguments = parser.accept("(") ? Parselets.parseList(parser, ",", ")") : null;
+	ArgumentList arguments = parser.accept("(") ? Parselets.parseArgumentList(parser, ",", ")") : null;
 	return new SafeNavigationNode(left.getStart(), parser.getPosition(), left, name, arguments);
 }
 ```
@@ -204,7 +204,7 @@ private static Node parse(Parser parser, Node left, Token operator, int bindingP
   | What follows | Example | Method |
   |---|---|---|
   | a certain symbol | `)`, or a keyword within a statement | `parser.expectOrSkipTo(symbol, stopSymbols...)` |
-  | another element or the end of a list | `,` or `)` | `parser.continueList(separator, close, stopSymbols...)`, for expressions `Parselets.parseList` |
+  | another element or the end of a list | `,` or `)` | `parser.continueList(separator, close, stopSymbols...)`, for expressions `Parselets.parseList`, for arguments of a call `Parselets.parseArgumentList` |
   | an optional part | `where` in a query | `parser.skipTo(symbol, stopSymbols...)`, then `parser.accept(symbol)` |
   | another statement or the end of a block | `}` | `parser.parseStatementsUntil(closingSymbols...)` |
 
@@ -214,11 +214,12 @@ private static Node parse(Parser parser, Node left, Token operator, int bindingP
 ### Node
 
 ```java
-final class SafeNavigationNode extends AbstractNode
+final class SafeNavigationNode extends AbstractNode implements NodeWithArguments
 {
 	private final Node			target;
 	private final NameNode		name;
-	private final List<Node>	arguments;	// null for a field access
+	@Nullable
+	private final ArgumentList	argumentList;	// null for a field access
 
 	// constructor and getters
 
@@ -231,6 +232,10 @@ final class SafeNavigationNode extends AbstractNode
 
 Nodes are immutable and contain no semantics. `getChildren()` must return all child nodes in the order of the text:
 the completion target is found through it, so a name that is not a child cannot be completed.
+
+`NodeWithArguments` is optional. It lets `getExecutableArgumentInfo` tell which parameter the caret is in, e.g. for an editor that
+shows the signature. Its method `getArgumentList()` returns the `ArgumentList`, which also knows where the commas are. The handler
+must pass the node and its arguments to `ctx.accessMember`, as below.
 
 ### Handler
 
@@ -266,8 +271,9 @@ The same handler runs in every run: analysis, execution and completion. The cont
 - `ctx.error(node, message)` creates the error to throw for a semantic error (a `NodeException`). API users receive it
   as `SemanticException`. Its position is the node's start.
 - Other runtime exceptions need no handling: during the execution, they are exceptions of the script, which can catch
-  them. E.g., `(Channel) value.getObject()` can fail with a `ClassCastException`. If no values are computed, a handler
-  must not fail; its exception then reaches the caller of the API.
+  them. E.g., `(Channel) value.getObject()` can fail with a `ClassCastException`. If a handler fails for the known values of an analysis or completion, then it is called
+  again without values, because the execution may never reach the node. Without values, a handler must not fail; its exception
+  then reaches the caller of the API.
 - `ctx.accessMember(...)` does what `.` does in Java for an already evaluated target, including completion of the
   name. Other helpers: `lookupVariable`, `declareVariable`, `withNewScope`, `getThis`.
 

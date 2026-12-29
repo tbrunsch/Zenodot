@@ -164,7 +164,8 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   `Lambdas.invokeBody`. A `return` statement in the block body of a lambda had no target type at all; the context now
   carries the return type of the functional method for `return` statements (outside lambdas there is none).
 - Method references in mixed typing report a known `null` receiver during the analysis, like field accesses do;
-  static and dynamic typing report it only at execution (NPE), like method calls.
+  static and dynamic typing report it only at execution (NPE), like method calls. (Changed on 2026-12-29, see "Review of the
+  Java layer".)
 - Exceptions (2026-12-22): a `NodeException` raised in a lambda or method reference called by Java code was wrapped
   as an exception of the script, so a script could catch an access blocked by an access listener with
   `try { names.forEach(this::delete); } catch (Exception e) {}`. `Members.invoke` now passes it through.
@@ -564,5 +565,23 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   - A second condition for the next character replaced the first one, so one extension could break the `?.` of another. Now the token
     does not match if one of the conditions forbids it. An exception was not possible, because conditions cannot be compared, and
     two extensions may register the same one. The disadvantage: a condition cannot be removed again.
-- Test counts of the last full run: `zenodot-core` 60, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
-  23,102 (4 skipped as in the old suite), `zenodot-documentation` 29, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.
+- Review of the Java layer (2026-12-29), before its documentation. Each fix has a test that fails without it.
+  - Mixed typing reported only 4 of 18 kinds of exceptions the current values cause in advance: a field of `null`, an invalid index,
+    `b` in `a && b` being `null`, and a method reference to `null`. Because of that, it rejected valid texts such as
+    `no() && next.value`, and `next.next.` had no completions. Reporting all of them would have rejected more valid texts, so
+    none is reported now. If the handler of an extension fails for known values, then it is evaluated again for the types only.
+  - `c ? list : path` had the null type, because super-interfaces of interfaces were ignored.
+  - Under dynamic typing, `compileForType` rejected `n++`, `flag && true`, `for (x : list)` and `throw e` for operands declared as
+    `Object`. Lambda bodies only knew declared types. The leniency is limited to lambda bodies: for all parts that are not executed, it
+    broke `missing?.unknownMethod()` of the `?.` example.
+  - A variable created after compiling hid a field of the same name in the compiled text, while the construct report still named the
+    field.
+  - The argument information counted a comma in a comment, and did not work for the call nodes of extensions.
+  - Smaller errors: keywords were rated with swapped arguments (also in Zenodot 1); inherited member classes were not suggested;
+    `for (…; i < 2; i + 1)` was accepted; `CodeCompletionType.register()` lost entries if several threads called it.
+  - Class index: an evaluation such as `text.length()` or the completion of a member does not wait for the scan of
+    the class path (1.1 to 2 s), the completion of a name, a qualified class name and an import do. A daemon thread makes no
+    difference. `Parsers.preloadClasses()` stays synchronous, because a host can call it in a thread of its own, but could not
+    wait for a hidden one. In Zenodot 1, every completion waits, because the scan is in a static initializer.
+- Test counts of the last full run: `zenodot-core` 76, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
+  23,141 (4 skipped as in the old suite), `zenodot-documentation` 29, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.
