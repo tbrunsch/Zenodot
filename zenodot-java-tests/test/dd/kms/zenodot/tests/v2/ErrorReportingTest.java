@@ -9,6 +9,7 @@ import dd.kms.zenodot.v2.java.api.ParseException;
 import dd.kms.zenodot.v2.java.api.Parsers;
 import dd.kms.zenodot.v2.java.api.SemanticException;
 import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
+import dd.kms.zenodot.v2.java.api.SyntaxException;
 import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
 import org.junit.jupiter.api.Test;
@@ -211,6 +212,14 @@ public class ErrorReportingTest
 			}
 			assertFalse(deepParser.getConstructs(text).isComplete());
 		}
+	}
+
+	@Test
+	public void testArgumentInfoInTooDeeplyNestedText() {
+		JavaParser parser = Parsers.createExpressionParser(ParserSettingsBuilder.create().build());
+		String text = repeat("Math.abs(", 100_000) + "1";
+		SyntaxException e = assertThrows(SyntaxException.class, () -> parser.getExecutableArgumentInfo(text, text.length()));
+		assertTrue(e.getMessage().contains("nested too deeply"), e.getMessage());
 	}
 
 	private static String repeat(String text, int count) {

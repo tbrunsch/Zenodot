@@ -260,6 +260,10 @@ public final class Interpreter
 			}
 		}
 		if (call == null) {
+			if (parseResult.getSyntaxErrors().stream().anyMatch(error -> error.getMessage().equals(Diagnostics.NESTED_TOO_DEEPLY))) {
+				// there is no tree in which a call could be found
+				throwIfErrors(source.text, parseResult.getSyntaxErrors());
+			}
 			return Optional.empty();
 		}
 		Signals.CompletionFound result = runForCompletion(parseResult, source, thisValue, expectation, null, caretPosition, call, argumentIndex);
