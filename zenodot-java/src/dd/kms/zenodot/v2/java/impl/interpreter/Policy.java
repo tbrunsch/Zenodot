@@ -87,6 +87,13 @@ final class Policy
 	}
 
 	/**
+	 * Like {@link #typesOnly()}, but members that cannot be found in declared types are resolved at runtime
+	 */
+	Policy lenientTypesOnly() {
+		return new Policy(false, false, false, true, false, setVariables && !execution);
+	}
+
+	/**
 	 * Like {@link #typesOnly()}, but for a part that is known not to be executed
 	 */
 	Policy skipped() {

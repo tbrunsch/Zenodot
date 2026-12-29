@@ -53,7 +53,7 @@ final class RunState
 	final ScriptMethods				scriptMethods			= new ScriptMethods();
 
 	/**
-	 * The result types of lambda bodies, determined during analysis
+	 * The result types of lambda bodies, only determined during an analysis
 	 */
 	final Map<Node, Class<?>>		lambdaResultTypes		= new IdentityHashMap<>();
 

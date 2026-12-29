@@ -7,6 +7,7 @@ import dd.kms.zenodot.v2.java.api.LambdaExecutionException;
 import dd.kms.zenodot.v2.java.api.eval.Expectation;
 import dd.kms.zenodot.v2.java.api.eval.NodeException;
 import dd.kms.zenodot.v2.java.api.eval.Value;
+import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.v2.java.common.ReflectionUtils;
 import dd.kms.zenodot.v2.java.impl.common.Conversions;
 import dd.kms.zenodot.v2.java.syntax.nodes.BlockNode;
@@ -64,7 +65,14 @@ final class Lambdas
 
 		boolean isOpen = TypeInference.isOpen(functionalInterface);
 		if (!ctx.isExecution() || isOpen || !ctx.run.cache.contains(node, TypeInference.getType(functionalInterface))) {
-			analyseBody(ctx, node, parameterTypes, returnType);
+			try {
+				analyseBody(ctx, node, parameterTypes, returnType);
+			} catch (Signals.UnresolvableUntilRuntime e) {
+				if (!ctx.isExecution()) {
+					throw e;
+				}
+				// dynamic typing: the call of the lambda resolves the member
+			}
 			if (ctx.isExecution() && !isOpen) {
 				// the analysis succeeded, so it need not be repeated for the next lambda created at this node
 				ctx.run.cache.put(node, TypeInference.getType(functionalInterface), Boolean.TRUE);
@@ -199,10 +207,15 @@ final class Lambdas
 	}
 
 	/**
-	 * Analyses the body once types-only to detect errors and to allow code completion within the body
+	 * Analyses the body once types-only to detect errors and to allow code completion within the body. When a lambda is
+	 * created under dynamic typing, the runtime types of the values in its body are not known yet, so a member that the declared
+	 * types do not have is no error.
+	 *
+	 * @throws Signals.UnresolvableUntilRuntime if the body contains such a member
 	 */
 	private static void analyseBody(Context ctx, LambdaNode node, List<JavaType> parameterTypes, JavaType returnType) {
-		Context bodyCtx = ctx.withNewScope().typesOnly();
+		boolean dynamicTyping = ctx.isExecution() && ctx.getSettings().getEvaluationMode() == EvaluationMode.DYNAMIC_TYPING;
+		Context bodyCtx = ctx.withNewScope().withPolicy(dynamicTyping ? ctx.policy.lenientTypesOnly() : ctx.policy.typesOnly());
 		List<LambdaParameterNode> parameters = node.getParameters();
 		for (int i = 0; i < parameters.size(); i++) {
 			bodyCtx.declareVariable(parameters.get(i), parameters.get(i).getName().getName(), Value.indeterminate(parameterTypes.get(i)), false);
@@ -223,7 +236,10 @@ final class Lambdas
 			return;
 		}
 		Value result = bodyCtx.evaluate(body, getReturnExpectation(returnType));
-		ctx.run.lambdaResultTypes.put(node, !isVoid && result.getKind() == Value.Kind.OBJECT ? bodyCtx.getEffectiveType(result).toClass() : void.class);
+		if (ctx.run.tolerant) {
+			// an execution does not need the type, and lambdas may be created in several threads
+			ctx.run.lambdaResultTypes.put(node, !isVoid && result.getKind() == Value.Kind.OBJECT ? bodyCtx.getEffectiveType(result).toClass() : void.class);
+		}
 		if (isVoid) {
 			return;
 		}

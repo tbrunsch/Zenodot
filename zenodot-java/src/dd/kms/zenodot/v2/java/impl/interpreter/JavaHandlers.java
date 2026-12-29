@@ -703,7 +703,7 @@ final class JavaHandlers
 		}
 		Class<?> type = NumericOperations.unbox(ctx.getEffectiveType(operand).toClass());
 		if (!NumericOperations.isNumericType(type)) {
-			throw ctx.error(node, "Operator '" + operator + "' cannot be applied to '" + JavaTypes.of(operand.getDeclaredClass()).getName() + "'");
+			throw ctx.typeError(node, "Operator '" + operator + "' cannot be applied to '" + JavaTypes.of(operand.getDeclaredClass()).getName() + "'", operand);
 		}
 		Value one = Value.of(1, JavaTypes.of(int.class));
 		Value result = Operators.binary(ctx, node, operator.equals("++") ? "+" : "-", operand, one);
@@ -740,12 +740,12 @@ final class JavaHandlers
 			if (!ctx.isExecution() || ctx.containsCompletionTarget(node.getRight())) {
 				// check the skipped operand, e.g. for errors and code completion
 				Value right = ctx.skipped().evaluateObject(node.getRight(), Expectation.hint(boolean.class));
-				Operators.getBinaryResultType(ctx, node, operator, ctx.getEffectiveType(left).toClass(), ctx.getEffectiveType(right).toClass());
+				checkShortCircuitOperands(node, ctx, left, right);
 			}
 			return Value.of(knownLeft, booleanType);
 		}
 		Value right = ctx.evaluateObject(node.getRight(), Expectation.hint(boolean.class));
-		Operators.getBinaryResultType(ctx, node, operator, ctx.getEffectiveType(left).toClass(), ctx.getEffectiveType(right).toClass());
+		checkShortCircuitOperands(node, ctx, left, right);
 		if (knownLeft == null || right.isIndeterminate() || !ctx.isEvaluateValues()) {
 			return Value.indeterminate(booleanType);
 		}
@@ -757,6 +757,14 @@ final class JavaHandlers
 			throw new Signals.ScriptException(node.getRight(), new NullPointerException("Unboxing of null"));
 		}
 		return Value.of(rightObject, booleanType);
+	}
+
+	private static void checkShortCircuitOperands(BinaryOperationNode node, Context ctx, Value left, Value right) {
+		try {
+			Operators.getBinaryResultType(ctx, node, node.getOperator(), ctx.getEffectiveType(left).toClass(), ctx.getEffectiveType(right).toClass());
+		} catch (NodeException e) {
+			throw ctx.typeError(node, e.getMessage(), left, right);
+		}
 	}
 
 	private static Value assignment(BinaryOperationNode node, Context ctx) {
@@ -1069,10 +1077,10 @@ final class JavaHandlers
 		Class<?> iterableClass = iterableType.toClass();
 		JavaType elementType = getElementType(iterableType);
 		if (elementType == null) {
-			throw ctx.error(node.getIterable(), "Expected an array or an Iterable, but found '" + iterableType.getName() + "'");
+			throw ctx.typeError(node.getIterable(), "Expected an array or an Iterable, but found '" + iterableType.getName() + "'", iterable);
 		}
 		if (!isVar && !Conversions.isAssignable(elementType.toClass(), declaredVariableType.toClass())) {
-			throw ctx.error(node.getType(), "Cannot assign elements of type '" + elementType.getName() + "' to '" + declaredVariableType.getName() + "'");
+			throw ctx.typeError(node.getType(), "Cannot assign elements of type '" + elementType.getName() + "' to '" + declaredVariableType.getName() + "'", iterable);
 		}
 		ctx.checkIsInstanceOfDeclaredType(node.getIterable(), iterable);
 		JavaType variableType = declaredVariableType;
@@ -1189,7 +1197,7 @@ final class JavaHandlers
 		Value value = ctx.evaluateObject(node.getExpression(), Expectation.hint(Throwable.class));
 		Class<?> type = ctx.getEffectiveType(value).toClass();
 		if (type != null && !Throwable.class.isAssignableFrom(type)) {
-			throw ctx.error(node.getExpression(), "Expected a Throwable, but found '" + JavaTypes.of(type).getName() + "'");
+			throw ctx.typeError(node.getExpression(), "Expected a Throwable, but found '" + JavaTypes.of(type).getName() + "'", value);
 		}
 		ctx.checkIsInstanceOfDeclaredType(node.getExpression(), value);
 		if (ctx.isExecution()) {
