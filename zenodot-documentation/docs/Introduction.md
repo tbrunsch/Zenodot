@@ -10,7 +10,8 @@ was built this way. It needs no knowledge about parsers.
 4. [The way of a method call](#4-the-way-of-a-method-call) through all classes
 5. [Extensions](#5-extensions)
 
-The [Architecture](Architecture.md) describes the details, and the [Extension Guide](ExtensionGuide.md) shows step by step
+The [Introduction to the Core](IntroductionCore.md) shows in more depth how to build a language with the core. The
+[Architecture](Architecture.md) describes the details, and the [Extension Guide](ExtensionGuide.md) shows step by step
 how to write an extension.
 
 ## 1. Overview

@@ -98,6 +98,17 @@ parse operands with `parseExpression(bindingPower)`, which keeps the restriction
 parentheses, arguments, lambda bodies) with `parseExpression()`, which lifts it, as does `parseStatement`. Java parses
 the label of a `case` with `NO_LAMBDA`, so that in `case 1 + B -> 10;` the `->` ends the label.
 
+### Looking ahead and reading differently
+
+A parselet that declines need not go back itself. Two other cases need help of the parser:
+
+- **`mark` and `reset`**: a parselet tries to read the text in one way, and goes back if that fails. `Parser.mark()` returns the state,
+  and `Parser.reset(mark)` restores it, including the errors: what has been reported in between is discarded. `continueList` uses this
+  to look for the closing bracket before it skips anything.
+- **`TokenContext`**: `peek` and `next` can read a token with other rules than those of the grammar. In `List<List<String>>`, the
+  longest match at the end is the operator `>>`. The Java layer reads type arguments with a context in which `>` is always a token of
+  its own.
+
 ### Errors in the parser
 
 - A missing expression becomes an empty `ErrorNode`; a missing token is reported and not consumed.
