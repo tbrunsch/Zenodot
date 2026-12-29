@@ -234,10 +234,12 @@ The budget remembers what has stopped the run: an abort, or an access that a lis
 Each further step and the end of the run throw it again. So it does not matter if a `finally` block, a `CompletableFuture` or
 an iterator swallows the exception.
 
-A lambda whose
-budget is finished gets a new one for each call from outside (`Lambdas.invoke`). The core `Evaluator` does the
-same for DSLs: each `evaluate` call is an `EvaluationRun` with its own budget, and `EvaluationRun.evaluate` takes a step
-before each node.
+A lambda or method reference that is called after its run gets a new budget for each call from outside (`Lambdas.invoke`), so that
+a denied access ends this call, but no later one. This budget has no timeout: the timeout limits the script, not what it returns.
+A host can limit such calls itself with `ExecutionBudget.run`.
+
+In the core `Evaluator`, each `evaluate` call is an `EvaluationRun` with its own budget, and `EvaluationRun.evaluate` takes a
+step before each node.
 
 ### Imports
 

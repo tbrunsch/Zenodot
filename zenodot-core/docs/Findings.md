@@ -554,5 +554,8 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   - The first run that needs the class index scans the class path. An interrupt ended the scan with a `ClassGraphException` at the host,
     and the next run started again from the beginning, so with a timeout of 300 ms three runs in a row failed. Now the run waits
     for the index and ends at its next step (after 1.7 s in the experiment). `Parsers.preloadClasses()` avoids this.
+- Lambdas after their run (2026-12-29): with the budget of the script instead of one per call, a denied access was remembered forever,
+  so every later call of the lambda failed. If a host limits calls with `ExecutionBudget.run`, the lambda reports `INTERRUPTED`, and an
+  `InterruptedException` in a lambda whose method does not declare it reaches the host as `UndeclaredThrowableException`.
 - Test counts of the last full run: `zenodot-core` 57, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
   23,102 (4 skipped as in the old suite), `zenodot-documentation` 13, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.

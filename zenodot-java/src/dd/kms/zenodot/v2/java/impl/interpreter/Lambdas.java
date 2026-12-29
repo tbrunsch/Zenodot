@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
@@ -244,7 +245,7 @@ final class Lambdas
 		assert ResolutionCache.isClosed(parameterTypes) && ResolutionCache.isClosed(returnType) : "Open type in a lambda";
 		Context captureCtx = ctx;
 		return createProxy(functionalInterface, functionalMethod, "Lambda (" + functionalInterface.getName() + ")",
-			arguments -> invoke(captureCtx, node, bodyCtx -> evaluateBody(bodyCtx, node, parameterTypes, returnType, arguments)));
+			arguments -> invoke(captureCtx, bodyCtx -> evaluateBody(bodyCtx, node, parameterTypes, returnType, arguments)));
 	}
 
 	/**
@@ -308,13 +309,12 @@ final class Lambdas
 
 	/**
 	 * Evaluates the body of a lambda or method reference. While the run that created it is active, the body counts against the
-	 * budget of that run. A call after the run gets its own budget with the same timeout. Lambdas it calls, directly or through
-	 * Java code, share that budget, so nested lambdas cannot multiply the timeout.
-	 *
-	 * @param node	the lambda or method reference
+	 * budget of that run. A call after the run gets its own budget, so that a denied access ends this call, but no later one. It has
+	 * no timeout, because the timeout only limits the run of the script. Lambdas it calls, directly or through Java code, share
+	 * the budget, so a denied access in one of them ends the whole call.
 	 */
 	@Nullable
-	static Object invoke(Context captureCtx, Node node, FunctionBody body) throws Throwable {
+	static Object invoke(Context captureCtx, FunctionBody body) throws Throwable {
 		if (!captureCtx.budget.isFinished()) {
 			return body.evaluate(captureCtx);
 		}
@@ -322,10 +322,10 @@ final class Lambdas
 		if (callBudget != null) {
 			return body.evaluate(captureCtx.withBudget(callBudget));
 		}
-		return ExecutionBudget.run(captureCtx.run.settings.getTimeout(), budget -> {
+		return ExecutionBudget.run(Optional.empty(), budget -> {
 			CALL_BUDGET.set(budget);
 			try {
-				return evaluateAfterRun(captureCtx.withBudget(budget), node, body);
+				return evaluateAfterRun(captureCtx.withBudget(budget), body);
 			} catch (NodeException e) {
 				throw new LambdaExecutionException(Interpreter.toParseException(captureCtx.run.text, e));
 			} finally {
@@ -335,12 +335,12 @@ final class Lambdas
 	}
 
 	@Nullable
-	private static Object evaluateAfterRun(Context ctx, Node node, FunctionBody body) throws Throwable {
+	private static Object evaluateAfterRun(Context ctx, FunctionBody body) throws Throwable {
 		try {
 			return body.evaluate(ctx);
 		} finally {
 			// like at the end of a run
-			ctx.budget.checkTimeout(ctx.run.text, node);
+			ctx.budget.throwIfStopped();
 		}
 	}
 

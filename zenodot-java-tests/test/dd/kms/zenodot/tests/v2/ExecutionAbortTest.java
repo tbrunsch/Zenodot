@@ -2,6 +2,7 @@ package dd.kms.zenodot.tests.v2;
 
 import dd.kms.zenodot.v2.core.eval.AbortReason;
 import dd.kms.zenodot.v2.core.eval.ExecutionAbortedError;
+import dd.kms.zenodot.v2.core.eval.ExecutionBudget;
 import dd.kms.zenodot.v2.java.api.*;
 import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
@@ -13,9 +14,9 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -64,11 +65,6 @@ public class ExecutionAbortTest
 			ExecutionAbortedException e = assertThrows(ExecutionAbortedException.class, () -> parser.evaluate(code, new TestClass()), code);
 			assertEquals(AbortReason.TIMEOUT, e.getReason(), code);
 			assertFalse(Thread.interrupted(), code);
-		}
-		for (String lambda : new String[]{ "() -> block()", "() -> \"\" + blocking", "this::block" }) {
-			Supplier<?> supplier = (Supplier<?>) parser.evaluate("java.util.function.Supplier<Object> s = " + lambda + "; return s;", new TestClass());
-			assertEquals(AbortReason.TIMEOUT, assertThrows(ExecutionAbortedError.class, supplier::get, lambda).getReason());
-			assertFalse(Thread.interrupted(), lambda);
 		}
 	}
 
@@ -168,30 +164,31 @@ public class ExecutionAbortTest
 	}
 
 	/**
-	 * Each call of a lambda after its run gets its own budget: 100 calls together take longer than the timeout,
-	 * but each call stays below it.
+	 * The timeout limits the script, but not what the script returns
 	 */
 	@Test
-	@SuppressWarnings("unchecked")
-	public void testLambdaParserLambdaGetsBudgetPerCall() throws ParseException {
+	public void testNoTimeoutAfterRun() throws ParseException {
 		ParserSettings settings = ParserSettingsBuilder.create().timeout(TIMEOUT).build();
-		Predicate<String> finite = Parsers.createParserBuilder(settings).createLambdaParser(Predicate.class)
-			.evaluate("s -> { Thread.sleep(10); return true; }", null);
-		for (int i = 0; i < 100; i++) {
-			assertTrue(finite.test("x"));
-		}
-		Predicate<String> endless = Parsers.createParserBuilder(settings).createLambdaParser(Predicate.class)
-			.evaluate("s -> { " + ENDLESS_LOOP + " }", null);
-		ExecutionAbortedError e = assertThrows(ExecutionAbortedError.class, () -> endless.test("x"));
-		assertEquals(AbortReason.TIMEOUT, e.getReason());
+		String lambda = "s -> { Thread.sleep(" + 2 * TIMEOUT.toMillis() + "); return true; }";
+		Predicate<String> predicate = Parsers.createParserBuilder(settings).createLambdaParser(Predicate.class).evaluate(lambda, null);
+		assertTrue(predicate.test("x"));
+		predicate = (Predicate<String>) createParser(settings).evaluate("java.util.function.Predicate<String> p = " + lambda + "; return p;", null);
+		assertTrue(predicate.test("x"));
 	}
 
+	/**
+	 * A host can limit the calls of a lambda after its run. For the lambda, this is an interruption by the host.
+	 */
 	@Test
-	public void testScriptLambdaCalledAfterRun() throws ParseException {
-		CodeParser parser = createParser(ParserSettingsBuilder.create().timeout(TIMEOUT).build());
+	public void testHostLimitsLambda() throws ParseException {
+		CodeParser parser = createParser(ParserSettingsBuilder.create().build());
 		Runnable runnable = (Runnable) parser.evaluate("Runnable r = () -> { " + ENDLESS_LOOP + " }; return r;", new TestClass());
-		ExecutionAbortedError e = assertThrows(ExecutionAbortedError.class, runnable::run);
-		assertEquals(AbortReason.TIMEOUT, e.getReason());
+		ExecutionAbortedError e = assertThrows(ExecutionAbortedError.class, () -> ExecutionBudget.run(Optional.of(TIMEOUT), budget -> {
+			runnable.run();
+			return null;
+		}));
+		assertEquals(AbortReason.INTERRUPTED, e.getReason());
+		assertFalse(Thread.interrupted());
 	}
 
 	@Test

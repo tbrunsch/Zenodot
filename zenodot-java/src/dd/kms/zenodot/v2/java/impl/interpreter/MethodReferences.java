@@ -275,7 +275,7 @@ final class MethodReferences
 		Class<?>[] finalParameterTypes = parameterTypes;
 		String description = "Method reference (" + functionalInterface.getName() + ": " + target.describe() + ")";
 		Object proxy = Lambdas.createProxy(functionalInterface.toClass(), functionalMethod, description, arguments -> {
-			return Lambdas.invoke(captureCtx, node, callCtx -> {
+			return Lambdas.invoke(captureCtx, callCtx -> {
 				Match match = selected != null ? selected : selectForArguments(callCtx, target, finalFunctionalInterface, finalParameterTypes, returnType, arguments);
 				return invoke(callCtx, target, match, receiver, finalParameterTypes, returnType, arguments);
 			});

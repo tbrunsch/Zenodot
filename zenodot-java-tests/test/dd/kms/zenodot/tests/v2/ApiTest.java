@@ -1,6 +1,5 @@
 package dd.kms.zenodot.tests.v2;
 
-import dd.kms.zenodot.v2.core.eval.ExecutionAbortedError;
 import dd.kms.zenodot.v2.java.api.CodeParser;
 import dd.kms.zenodot.v2.java.api.CompiledExpression;
 import dd.kms.zenodot.v2.java.api.EvaluationException;
@@ -17,8 +16,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.List;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -143,14 +144,22 @@ public class ApiTest
 	}
 
 	/**
-	 * All lambdas that a method reference calls share its limits, so 1000 calls of at least 1 ms each exceed them
+	 * The inner lambda belongs to the call of the outer one, so the script cannot catch the denied access. A later call is not
+	 * affected.
 	 */
 	@Test
-	public void testMethodReferenceAfterRunIsLimited() throws ParseException {
-		ParserSettings settings = ParserSettingsBuilder.create().timeout(Duration.ofMillis(500)).build();
-		Parsers.preloadClasses();
-		Runnable runnable = (Runnable) Parsers.createCodeParser(settings).evaluate("setTask(() -> Thread.sleep(1)); Runnable r = this::runOften; return r;", new Device());
-		assertThrows(ExecutionAbortedError.class, runnable::run);
+	public void testDeniedAccessInNestedLambdaAfterRun() throws ParseException {
+		ParserSettings settings = ParserSettingsBuilder.create().importPackages("java.util", "java.util.function").accessListener(access -> {
+			if (access.getConstruct() instanceof Method && ((Method) access.getConstruct()).getName().equals("gc")) {
+				throw new SecurityException("denied");
+			}
+		}).build();
+		Function<Boolean, Object> function = (Function<Boolean, Object>) Parsers.createCodeParser(settings).evaluate("Runnable inner = () -> System.gc(); Function<Boolean, Object> f = b -> {"
+			+ " try { if (b) { inner.run(); } } catch (Throwable t) { }"
+			+ " return \"ok\"; }; return f;", null);
+		assertEquals("ok", function.apply(false));
+		assertThrows(LambdaExecutionException.class, () -> function.apply(true));
+		assertEquals("ok", function.apply(false));
 	}
 
 	/*
@@ -172,8 +181,7 @@ public class ApiTest
 
 	public static class Device
 	{
-		private int			value;
-		private Runnable	task;
+		private int	value;
 
 		public int getValue() {
 			return value;
@@ -185,16 +193,6 @@ public class ApiTest
 
 		public int fail() {
 			throw new IllegalStateException("failed");
-		}
-
-		public void setTask(Runnable task) {
-			this.task = task;
-		}
-
-		public void runOften() {
-			for (int i = 0; i < 1000; i++) {
-				task.run();
-			}
 		}
 	}
 }

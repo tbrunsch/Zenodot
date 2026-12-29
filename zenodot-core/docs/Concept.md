@@ -580,8 +580,21 @@ Decided on 2026-12-22. An agent script must not be able to block the host, e.g. 
   expressions under dynamic typing executes them. `evaluate` runs an analysis before the execution (except for
   expressions under dynamic typing), so in theory it can take twice the timeout; in practice the analysis evaluates each
   node about once and takes little time. A common budget for both runs was implemented first and dropped: it needed a budget for the
-  whole call, which the interpreter does not model. A script lambda called after the run that created it gets its
-  own budget per call; while the run is active, it counts against the run.
+  whole call, which the interpreter does not model. While the run is active, the calls of its lambdas count against it.
+- **After the run** (decided on 2026-12-29): the timeout does not apply to a lambda that is called after the run that created it. It
+  limits the script, and what the script returns is called at the host's own risk. A script can also return a `Runnable` of the
+  host that no timeout would cover, and a timeout could not be switched off for a task that is meant to run long. A host that wants a
+  limit wraps the calls:
+
+  ```java
+  ExecutionBudget.run(Optional.of(Duration.ofSeconds(1)), budget -> {
+      list.sort(comparator);
+      return null;
+  });
+  ```
+
+  The access listeners still apply, since a script could otherwise return a lambda with the forbidden call. Each call from outside
+  has its own budget without a timeout, which remembers a denied access until the call ends.
 - **Report**: `ExecutionAbortedException` (subclass of `EvaluationException`) with the reason `TIMEOUT`
   or `INTERRUPTED` and the position of the node about to be evaluated. A lambda called after its run throws the
   unchecked `ExecutionAbortedError` instead, because its functional method cannot throw a checked exception. This also
