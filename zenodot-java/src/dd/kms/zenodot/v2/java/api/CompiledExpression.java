@@ -31,7 +31,8 @@ public class CompiledExpression
 	}
 
 	/**
-	 * Evaluates the text with the variables of the parser
+	 * Evaluates the text with the variables of the parser. Variables created after the text has been compiled are ignored, also if
+	 * the text contains their name.
 	 *
 	 * @throws IllegalArgumentException if {@code thisValue} does not have the type the text has been compiled for
 	 */
@@ -43,10 +44,10 @@ public class CompiledExpression
 	/**
 	 * Evaluates the text with other variables than those of the parser
 	 *
-	 * @param variables	variables with the same names, types and {@code final} flags as those of the parser when the text was
-	 *					compiled
-	 * @throws IllegalArgumentException if {@code thisValue} does not have the type the text has been compiled for, or if the
-	 * variables differ in more than their values
+	 * @param variables	must contain all variables the parser had when the text was compiled, with the same types and {@code final}
+	 *					flags. Additional variables are ignored.
+	 * @throws IllegalArgumentException if {@code thisValue} does not have the type the text has been compiled for, or if a
+	 * variable is missing or declared differently
 	 */
 	@Nullable
 	public Object evaluate(@Nullable Object thisValue, Variables variables) throws ParseException {

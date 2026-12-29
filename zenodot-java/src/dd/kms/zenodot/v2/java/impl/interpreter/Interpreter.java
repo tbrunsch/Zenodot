@@ -157,11 +157,15 @@ public final class Interpreter
 
 	/**
 	 * What the analysis of a text depends on: the type of each variable and whether it is final
+	 *
+	 * @param names	the variables the text knows, others do not matter
 	 */
-	private static Map<String, List<Object>> describe(Variables variables) {
+	private static Map<String, List<Object>> describe(Variables variables, Set<String> names) {
 		Map<String, List<Object>> declarations = new TreeMap<>();
 		for (String name : variables.getNames()) {
-			declarations.put(name, Arrays.asList(variables.getJavaType(name), variables.isFinal(name) ? "final" : "not final"));
+			if (names.contains(name)) {
+				declarations.put(name, Arrays.asList(variables.getJavaType(name), variables.isFinal(name) ? "final" : "not final"));
+			}
 		}
 		return declarations;
 	}
@@ -182,7 +186,7 @@ public final class Interpreter
 			this.resultType = analysis.resultType;
 			this.lambdaResultType = analysis.lambdaResultTypes.get(text.getRoot());
 			this.constructs = createConstructReport(analysis, ImmutableList.of());
-			this.variableDeclarations = describe(text.variables);
+			this.variableDeclarations = describe(text.variables, text.variableNames);
 		}
 
 		/**
@@ -190,8 +194,8 @@ public final class Interpreter
 		 * than the analysis, whose accesses {@link #getConstructs()} reports.
 		 *
 		 * @param otherVariables	{@code null} for the variables of the parser
-		 * @throws IllegalArgumentException if {@code thisObject} does not have that type or if {@code otherVariables} are
-		 * declared differently
+		 * @throws IllegalArgumentException if {@code thisObject} does not have that type or if a variable of the
+		 * text is missing in {@code otherVariables} or declared differently
 		 */
 		@Nullable
 		public Object execute(@Nullable Object thisObject, @Nullable Variables otherVariables) throws ParseException {
@@ -200,8 +204,11 @@ public final class Interpreter
 			if (thisObject != null && thisClass != null && !Primitives.wrap(thisClass).isInstance(thisObject)) {
 				throw new IllegalArgumentException("The text has been compiled for '" + thisType.getName() + "', but 'this' is a '" + thisObject.getClass().getName() + "'");
 			}
-			if (otherVariables != null && !describe(otherVariables).equals(variableDeclarations)) {
-				throw new IllegalArgumentException("The text has been compiled for other variables: expected " + variableDeclarations + ", but got " + describe(otherVariables));
+			if (otherVariables != null) {
+				Map<String, List<Object>> otherDeclarations = describe(otherVariables, text.variableNames);
+				if (!otherDeclarations.equals(variableDeclarations)) {
+					throw new IllegalArgumentException("The text has been compiled for other variables: expected " + variableDeclarations + ", but got " + otherDeclarations);
+				}
 			}
 			return Interpreter.this.execute(text.withValues(Value.of(thisObject, thisType), otherVariables != null ? otherVariables : text.variables));
 		}
@@ -410,7 +417,7 @@ public final class Interpreter
 
 	private static Context createRootContext(RunState run, Policy policy, ParsedText text) {
 		Scope<LocalVariable> scope = new Scope<>();
-		for (String name : text.variables.getNames()) {
+		for (String name : text.variableNames) {
 			scope.declare(name, LocalVariable.userVariable(name, text.variables, policy.executeSideEffects));
 		}
 		// the code gets its own scope so that its variables may shadow the user variables, but not each other

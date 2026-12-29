@@ -16,6 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.awt.Point;
 import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.List;
@@ -67,7 +68,24 @@ public class ApiTest
 		assertThrows(IllegalArgumentException.class, () -> compiled.evaluate(null, Variables.create()));
 		assertThrows(IllegalArgumentException.class, () -> compiled.evaluate(null, Variables.create().createVariable("x", "a", false)));
 		assertThrows(IllegalArgumentException.class, () -> compiled.evaluate(null, Variables.create().createVariable("x", int.class, 1, true)));
-		assertThrows(IllegalArgumentException.class, () -> compiled.evaluate(null, createVariables(1).createVariable("y", 1, false)));
+	}
+
+	/**
+	 * A variable that did not exist when the text was compiled must not change its meaning
+	 */
+	@ParameterizedTest
+	@EnumSource(EvaluationMode.class)
+	public void testAdditionalVariables(EvaluationMode mode) throws ParseException {
+		Variables variables = createVariables(1);
+		ExpressionParser parser = Parsers.createParserBuilder(ParserSettingsBuilder.create().evaluationMode(mode).build()).variables(variables).createExpressionParser();
+		Point point = new Point(10, 20);
+		CompiledExpression compiled = parser.compile("x + y", point);
+		assertEquals(21, compiled.evaluate(point));
+		variables.createVariable("y", 500, false);
+		assertEquals(21, compiled.evaluate(point));
+		assertEquals(22, compiled.evaluate(point, createVariables(2).createVariable("y", "a", true)));
+		// a text that is compiled now knows it
+		assertEquals(501, parser.compile("x + y", point).evaluate(point));
 	}
 
 	private static Variables createVariables(int x) {
