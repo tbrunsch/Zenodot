@@ -64,7 +64,7 @@ public class FormulaTest
 			.prefix(StandardTokens.IDENTIFIER, Parselets.name())
 			.prefix("(", Parselets.parentheses(")"))
 			.prefix("-", OperatorParselets.prefix(SIGN))
-			.prefix("if", Parselets.keywordCall("(", ";", ")"))
+			.prefix("if", FormulaTest::parseIf)
 			.infix("(", CALL, Parselets.call(",", ")"))
 			.infix("=", ASSIGNMENT, FormulaTest::parseAssignment)
 			.infix("<", COMPARISON, OperatorParselets.binary())
@@ -75,6 +75,13 @@ public class FormulaTest
 	}
 
 	private static final Grammar	GRAMMAR	= createGrammarBuilder().build();
+
+	private static Node parseIf(Parser parser, Token token) {
+		parser.expect("(");
+		List<Node> arguments = Parselets.parseList(parser, ";", ")");
+		NameNode callee = new NameNode(token.getStart(), token.getEnd(), token.getText());
+		return new CallNode(token.getStart(), parser.getPosition(), callee, arguments);
+	}
 
 	private static Node parseAssignment(Parser parser, Node left, Token token, int bindingPower) {
 		if (!(left instanceof NameNode || left instanceof ErrorNode)) {

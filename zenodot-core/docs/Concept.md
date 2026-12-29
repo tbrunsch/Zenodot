@@ -629,7 +629,7 @@ Grammar g = Grammar.builder()
     .tokens(StandardTokens.identifiers(), StandardTokens.decimalNumbers())
     .prefix(Parselets.literal()).prefix(Parselets.name())
     .infix("+", 10, Parselets.binary()).infix("*", 20, Parselets.binary())
-    .prefix("if", Parselets.keywordCall("(", ";", ")"))   // if(c;e1;e2)
+    .prefix("if", MyLanguage::parseIf)   // if(c;e1;e2), a parselet of the language
     .build();
 ```
 

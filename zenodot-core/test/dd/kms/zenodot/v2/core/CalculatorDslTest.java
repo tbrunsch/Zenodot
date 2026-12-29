@@ -20,6 +20,7 @@ import dd.kms.zenodot.v2.core.parser.Diagnostics;
 import dd.kms.zenodot.v2.core.parser.ParseResult;
 import dd.kms.zenodot.v2.core.parser.Parser;
 import dd.kms.zenodot.v2.core.tokens.StandardTokens;
+import dd.kms.zenodot.v2.core.tokens.Token;
 import dd.kms.zenodot.v2.core.tokens.TokenRules;
 import org.junit.jupiter.api.Test;
 
@@ -45,7 +46,7 @@ class CalculatorDslTest
 		.prefix(StandardTokens.IDENTIFIER, Parselets.name())
 		.prefix("(", Parselets.parentheses(")"))
 		.prefix("-", OperatorParselets.prefix(30))
-		.prefix("if", Parselets.keywordCall("(", ";", ")"))
+		.prefix("if", CalculatorDslTest::parseIf)
 		.infix("(", 50, Parselets.call(",", ")"))
 		.infix("=", 1, OperatorParselets.binaryRightAssociative())
 		.infix("<", 5, OperatorParselets.binary())
@@ -55,6 +56,13 @@ class CalculatorDslTest
 		.infix("/", 20, OperatorParselets.binary())
 		.defaultStatement(Parselets.expressionStatement(";"))
 		.build();
+
+	private static Node parseIf(Parser parser, Token token) {
+		parser.expect("(");
+		List<Node> arguments = Parselets.parseList(parser, ";", ")");
+		NameNode callee = new NameNode(token.getStart(), token.getEnd(), token.getText());
+		return new CallNode(token.getStart(), parser.getPosition(), callee, arguments);
+	}
 
 	private static final Evaluator<Scope<Object>>	EVALUATOR	= evaluatorBuilder().build();
 

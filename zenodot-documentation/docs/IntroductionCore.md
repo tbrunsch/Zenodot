@@ -6,7 +6,7 @@ calculator. The core works the same way for Java, so the document also helps to 
 
 1. [The language](#1-the-language)
 2. [Who gets the operand?](#2-who-gets-the-operand)
-3. [An own infix parselet](#3-an-own-infix-parselet)
+3. [Own parselets](#3-own-parselets)
 4. [Tokens](#4-tokens)
 5. [Errors in the text](#5-errors-in-the-text)
 6. [Evaluation](#6-evaluation)
@@ -34,7 +34,7 @@ GrammarBuilder builder = Grammar.builder()
     .prefix(StandardTokens.IDENTIFIER, Parselets.name())
     .prefix("(", Parselets.parentheses(")"))
     .prefix("-", OperatorParselets.prefix(SIGN))
-    .prefix("if", Parselets.keywordCall("(", ";", ")"))
+    .prefix("if", FormulaTest::parseIf)
     .infix("(", CALL, Parselets.call(",", ")"))
     .infix("=", ASSIGNMENT, FormulaTest::parseAssignment)
     .infix("<", COMPARISON, OperatorParselets.binary())
@@ -49,10 +49,8 @@ The first four calls and `binary()` are known from the calculator of the introdu
 
 - `Parselets.parentheses(")")` parses an expression and the closing parenthesis.
 - `OperatorParselets.prefix(SIGN)` parses the operand of a sign, as in `-x`.
-- `Parselets.keywordCall("(", ";", ")")` parses the arguments of `if(…; …; …)`: the opening symbol, the separator and the closing
-  symbol. It creates a `CallNode` with the name `if`.
-- `Parselets.call(",", ")")` parses the arguments of a function, as in `sqrt(x)`, and creates a `CallNode`, too.
-- `parseAssignment` is a method of the language, see [chapter 3](#3-an-own-infix-parselet).
+- `Parselets.call(",", ")")` parses the arguments of a function, as in `sqrt(x)`, and creates a `CallNode`.
+- `parseIf` and `parseAssignment` are methods of the language, see [chapter 3](#3-own-parselets).
 - `defaultStatement` says what a statement is if it does not start with a token that has its own statement parselet. Here, this is
   every statement: an expression followed by `;`.
 
@@ -104,7 +102,29 @@ an operand and then continues as long as the next operator binds *more strongly*
 **Signs** have only one operand, and the number says where it ends. In `-2 + 3`, it must end before the `+`. So `SIGN` is higher
 than all binary operators. With `OperatorParselets.prefix(0)`, the text would mean `-(2 + 3)`.
 
-## 3. An own infix parselet
+## 3. Own parselets
+
+### `if`
+
+**For syntax that `Parselets` does not offer, the language writes a parselet itself.** `if(x < y; sqrt(y - x); x - y)` looks like a call, but
+its arguments are separated by `;`, and `if` is a keyword:
+
+```java
+private static Node parseIf(Parser parser, Token token) {
+    parser.expect("(");
+    List<Node> arguments = Parselets.parseList(parser, ";", ")");
+    NameNode callee = new NameNode(token.getStart(), token.getEnd(), token.getText());
+    return new CallNode(token.getStart(), parser.getPosition(), callee, arguments);
+}
+```
+
+- A prefix parselet gets the `parser` and the `token` it is registered for, here `if`. The parser has already read this token.
+- `expect("(")` reads the opening parenthesis, or reports an error if something else follows.
+- `Parselets.parseList` parses expressions separated by `;`, up to and including the closing parenthesis.
+- The result is a `CallNode`, as for `sqrt(x)`. Its callee is the name `if`. `parser.getPosition()` is the end of what has been read so
+  far, i.e. the position after the `)`.
+
+### Assignment
 
 **`OperatorParselets` creates parselets for ordinary operators. If the operands have to be checked, the language writes the
 parselet itself.** An assignment looks like an operator, but only a variable can get a value: `5 = 3` is an error.
@@ -428,7 +448,7 @@ cannot fix it.
 | There is no function for a node class. | when such a node is evaluated |
 
 The parselets from `Parselets` register their symbols themselves. An own parselet needs `builder.symbol("->")` for symbols that it
-only uses inside.
+only uses inside. `parseIf` does not need this, because `(`, `)` and `;` are registered by other parselets.
 
 Some mistakes are not detected:
 
@@ -441,7 +461,7 @@ Some mistakes are not detected:
   to find such mistakes, e.g. for `1 + 2 * 3` and `2 * 3 + 1`.
 
 It is also worth testing a language with wrong texts: does each text give exactly the errors a user would expect? This is how the
-check for `ErrorNode` got into the [assignment](#3-an-own-infix-parselet).
+check for `ErrorNode` got into the [assignment](#assignment).
 
 ## 11. If this is not enough
 

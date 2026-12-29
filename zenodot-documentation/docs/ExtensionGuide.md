@@ -383,7 +383,7 @@ Grammar grammar = Grammar.builder()
 	.prefix(StandardTokens.IDENTIFIER, Parselets.name())
 	.prefix("(", Parselets.parentheses(")"))
 	.prefix("-", OperatorParselets.prefix(30))
-	.prefix("if", Parselets.keywordCall("(", ";", ")"))
+	.prefix("if", CalculatorDslTest::parseIf)
 	.infix("(", 50, Parselets.call(",", ")"))
 	.infix("=", 1, OperatorParselets.binaryRightAssociative())
 	.infix("<", 5, OperatorParselets.binary())
@@ -396,6 +396,9 @@ Grammar grammar = Grammar.builder()
 
 ParseResult result = Parser.parseStatements(grammar, "x = 2; y = x * 3; if(x < y; y - x; x - y);");
 ```
+
+`parseIf` is a parselet of the DSL, because its arguments are separated by `;`. The introduction
+[explains it](IntroductionCore.md#3-own-parselets).
 
 `Evaluator` maps node classes to evaluation functions, `Scope` holds variables, and `NumericOperations` implements
 arithmetic and comparisons with Java's numeric promotion. If a node class has no function, evaluating it throws an

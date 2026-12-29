@@ -63,14 +63,6 @@ public final class Parselets
 	}
 
 	/**
-	 * Parses a call introduced by a keyword, e.g. {@code if(c;e1;e2)} with {@code open = "("},
-	 * {@code separator = ";"} and {@code close = ")"}. Register it for the keyword.
-	 */
-	public static PrefixParselet keywordCall(String open, String separator, String close) {
-		return new KeywordCallParselet(open, separator, close);
-	}
-
-	/**
 	 * Parses the arguments of a call {@code f(a, b)} after the callee. Register it for the opening bracket.
 	 */
 	public static InfixParselet call(String separator, String close) {
@@ -139,32 +131,6 @@ public final class Parselets
 		@Override
 		public Collection<String> getSymbols() {
 			return Arrays.asList(close);
-		}
-	}
-
-	private static class KeywordCallParselet implements PrefixParselet, SymbolProvider
-	{
-		private final String	open;
-		private final String	separator;
-		private final String	close;
-
-		KeywordCallParselet(String open, String separator, String close) {
-			this.open = open;
-			this.separator = separator;
-			this.close = close;
-		}
-
-		@Override
-		public Node parse(Parser parser, Token token) {
-			NameNode callee = new NameNode(token.getStart(), token.getEnd(), token.getText());
-			parser.expect(open);
-			List<Node> arguments = parseList(parser, separator, close);
-			return new CallNode(token.getStart(), parser.getPosition(), callee, arguments);
-		}
-
-		@Override
-		public Collection<String> getSymbols() {
-			return Arrays.asList(open, separator, close);
 		}
 	}
 
