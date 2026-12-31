@@ -528,7 +528,7 @@ of constructs (warn, ask for permission, block). Zenodot only delivers the infor
   package references only appear in the report: naming a class has no effect at runtime. A listener that cares only
   about some tags ignores the other accesses; a listener that blocks everything not on a list implements
   default-deny. There is no setting and no second kind of listener. The listener is not called during analysis: the
-  pre-check is the host's check of the report (the allow list of the tag file module will offer both, see Backlog).
+  pre-check is the host's check of the report. `AllowList` (module `tag-files-v2`) offers both.
 - **Nodes of extensions**: Zenodot records and reports the node class of every node whose handler is registered for
   a class without a Java handler, so an extension need not do it. An extension that replaces a Java handler does not
   turn the Java node into a construct. An extension may report details itself with `beforeAccess`. Its Java code is

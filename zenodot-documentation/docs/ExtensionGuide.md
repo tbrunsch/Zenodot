@@ -9,7 +9,7 @@ All examples are taken from tests, so they compile and work:
 |---|---|
 | Tags | `zenodot-java-tests/.../tests/v2/TagTest` |
 | Access listeners, allow list | `zenodot-java-tests/.../tests/v2/AccessListenerTest` |
-| Tag files | `tag-files-v2-tests/.../JavaTagFileTest` |
+| Tag files | `tag-files-v2-tests/.../JavaTagFileTest`, `AllowListTest` |
 | String literal completions | `zenodot-java-tests/.../tests/v2/StringLiteralExtensionTest` |
 | Operator `?.` | `zenodot-java-tests/.../tests/v2/SafeNavigationExtensionTest` |
 | Syntax with raw characters | module `custom-hierarchy-v2` |
@@ -170,6 +170,28 @@ ParserSettings settings = ParserSettingsBuilder.create()
 - Loading a file does not initialize the classes. They are found with the class loader of Zenodot, like the classes in a script.
 
 Several files can be used together: add one extension for each.
+
+`AllowList` is the listener for an allow list together with the check in advance. It works with all tags of the settings, no matter whether they come
+from a file:
+
+```java
+AllowList allowList = AllowList.forTag("allowed");
+ParserSettings settings = ParserSettingsBuilder.create()
+	.extension(file)
+	.extension(allowList)
+	.build();
+CodeParser parser = Parsers.createCodeParser(settings);
+
+List<Diagnostic> problems = allowList.check(parser, script);
+if (problems.isEmpty()) {
+	parser.evaluate(script);
+}
+```
+
+- As an extension, it denies every access to a construct that neither has the tag nor a tag that belongs to it.
+- `check` returns all errors of the script and all accesses that are not allowed, with their positions, e.g. to return them to an agent. A script with
+  an error is never accepted, because it could hide accesses. Nothing is executed.
+- The check does not replace the extension, because only the listener sees what really happens.
 
 Scripts that are not trusted need more care. The [Introduction to Security](IntroductionSecurity.md) explains this with examples:
 

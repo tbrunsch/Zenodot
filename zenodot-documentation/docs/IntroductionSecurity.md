@@ -116,6 +116,9 @@ itself.
 **What should be on the list?** Single methods, not whole classes. If all methods of a class were tagged in a loop, then a method
 that somebody adds to `Channel` next year would be allowed without a decision.
 
+**Is there something more convenient?** The module `tag-files-v2` reads the tags from a text file. Its class `AllowList` contains the listener and the
+check of [chapter 5](#5-checking-a-script-in-advance). See [Tag files](ExtensionGuide.md#tag-files) in the Extension Guide.
+
 ## 4. What an allow list does not see
 
 An allowed method may do anything. Before allowing one, these questions help:
