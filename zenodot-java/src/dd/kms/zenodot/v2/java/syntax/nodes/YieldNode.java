@@ -8,7 +8,7 @@ import java.util.List;
 /**
  * {@code yield expression;} in a switch expression
  */
-public final class YieldNode extends AbstractNode
+public final class YieldNode extends AbstractNode implements StatementNode
 {
 	private final Node	expression;
 
@@ -24,5 +24,10 @@ public final class YieldNode extends AbstractNode
 	@Override
 	public List<Node> getChildren() {
 		return children(expression);
+	}
+
+	@Override
+	public boolean canCompleteNormally() {
+		return false;
 	}
 }

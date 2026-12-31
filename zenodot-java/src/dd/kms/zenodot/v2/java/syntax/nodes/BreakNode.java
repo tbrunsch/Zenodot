@@ -9,7 +9,7 @@ import java.util.List;
 /**
  * {@code break;} (labels are not supported)
  */
-public final class BreakNode extends AbstractNode
+public final class BreakNode extends AbstractNode implements StatementNode
 {
 	public BreakNode(int start, int end) {
 		super(start, end);
@@ -18,5 +18,10 @@ public final class BreakNode extends AbstractNode
 	@Override
 	public List<Node> getChildren() {
 		return Collections.emptyList();
+	}
+
+	@Override
+	public boolean canCompleteNormally() {
+		return false;
 	}
 }

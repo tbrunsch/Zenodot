@@ -8,7 +8,7 @@ import java.util.List;
 /**
  * {@code throw expression;}
  */
-public final class ThrowNode extends AbstractNode
+public final class ThrowNode extends AbstractNode implements StatementNode
 {
 	private final Node	expression;
 
@@ -24,5 +24,10 @@ public final class ThrowNode extends AbstractNode
 	@Override
 	public List<Node> getChildren() {
 		return children(expression);
+	}
+
+	@Override
+	public boolean canCompleteNormally() {
+		return false;
 	}
 }

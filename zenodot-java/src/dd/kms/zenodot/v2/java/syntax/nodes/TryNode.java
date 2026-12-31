@@ -11,7 +11,7 @@ import java.util.List;
 /**
  * {@code try [(resources)] body catchClauses [finally finallyBlock]}
  */
-public final class TryNode extends AbstractNode
+public final class TryNode extends AbstractNode implements StatementNode
 {
 	private final List<Node>	resources;
 	private final BlockNode	body;
@@ -50,5 +50,13 @@ public final class TryNode extends AbstractNode
 	@Override
 	public List<Node> getChildren() {
 		return children(resources, body, catchClauses, finallyBlock);
+	}
+
+	@Override
+	public boolean canCompleteNormally() {
+		if (finallyBlock != null && !StatementNode.canCompleteNormally(finallyBlock)) {
+			return false;
+		}
+		return StatementNode.canCompleteNormally(body) || catchClauses.stream().anyMatch(catchClause -> StatementNode.canCompleteNormally(catchClause.getBody()));
 	}
 }

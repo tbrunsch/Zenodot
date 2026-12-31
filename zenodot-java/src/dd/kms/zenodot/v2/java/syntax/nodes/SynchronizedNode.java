@@ -8,7 +8,7 @@ import java.util.List;
 /**
  * {@code synchronized (lock) body}
  */
-public final class SynchronizedNode extends AbstractNode
+public final class SynchronizedNode extends AbstractNode implements StatementNode
 {
 	private final Node		lock;
 	private final BlockNode	body;
@@ -30,5 +30,10 @@ public final class SynchronizedNode extends AbstractNode
 	@Override
 	public List<Node> getChildren() {
 		return children(lock, body);
+	}
+
+	@Override
+	public boolean canCompleteNormally() {
+		return StatementNode.canCompleteNormally(body);
 	}
 }

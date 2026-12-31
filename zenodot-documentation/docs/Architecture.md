@@ -134,7 +134,7 @@ A parselet that declines need not go back itself. The other cases need help of t
 | Package | Content |
 |---|---|
 | `api` | Public API: `Parsers`, `ExpressionParser` and `CodeParser` with their common base class `JavaParser`, `CompiledExpression`, settings, results, and the extension API (`ZenodotExtension`, `ResolverBuilder`, `NodeHandler`, `EvaluationContext`, `CompletionProvider`), and `PackageRef` and `JavaConstructs` for the constructs of Java scripts. |
-| `syntax` | `JavaGrammar` (binding powers, all parselets), `Declarations` (methods, modifiers, unsupported declarations), `JavaTokens`, `JavaLiterals`, and the Java node classes in `syntax.nodes`. |
+| `syntax` | `JavaGrammar` (binding powers, all parselets), `Declarations` (methods, modifiers, unsupported declarations), `JavaTokens`, `JavaLiterals`, and the Java node classes in `syntax.nodes`. Statements after which the execution may not continue implement `StatementNode`. |
 | `impl.interpreter` | The run step: `Interpreter`, `ParsedText`, `Context`, `Policy`, `JavaHandlers`, `Completions`, `Members`, `Executables`, `Operators`, `Types`, `Lambdas`, `LambdaBodies`, `PatternVariables`, `DefaultMethods`, `MethodReferences`, `ScriptMethods`, `ImportDeclarations`, `Constants`, `ResolverConfiguration`. |
 | `impl.*`, `common` | `impl.common.Conversions`: which types can be converted, and the conversion of values. Also class lookup, overload resolution, match ratings, reflection utilities, code completion classes. |
 

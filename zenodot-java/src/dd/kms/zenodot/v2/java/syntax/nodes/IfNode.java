@@ -9,7 +9,7 @@ import java.util.List;
 /**
  * {@code if (condition) thenStatement [else elseStatement]}
  */
-public final class IfNode extends AbstractNode
+public final class IfNode extends AbstractNode implements StatementNode
 {
 	private final Node	condition;
 	private final Node	thenStatement;
@@ -39,5 +39,10 @@ public final class IfNode extends AbstractNode
 	@Override
 	public List<Node> getChildren() {
 		return children(condition, thenStatement, elseStatement);
+	}
+
+	@Override
+	public boolean canCompleteNormally() {
+		return elseStatement == null || StatementNode.canCompleteNormally(thenStatement) || StatementNode.canCompleteNormally(elseStatement);
 	}
 }

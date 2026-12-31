@@ -9,7 +9,7 @@ import java.util.List;
 /**
  * {@code return [expression];}
  */
-public final class ReturnNode extends AbstractNode
+public final class ReturnNode extends AbstractNode implements StatementNode
 {
 	@Nullable
 	private final Node	expression;
@@ -27,5 +27,10 @@ public final class ReturnNode extends AbstractNode
 	@Override
 	public List<Node> getChildren() {
 		return children(expression);
+	}
+
+	@Override
+	public boolean canCompleteNormally() {
+		return false;
 	}
 }

@@ -10,7 +10,7 @@ import java.util.List;
 /**
  * {@code { statements }}
  */
-public final class BlockNode extends AbstractNode
+public final class BlockNode extends AbstractNode implements StatementNode
 {
 	private final List<Node>	statements;
 
@@ -26,5 +26,10 @@ public final class BlockNode extends AbstractNode
 	@Override
 	public List<Node> getChildren() {
 		return children(statements);
+	}
+
+	@Override
+	public boolean canCompleteNormally() {
+		return StatementNode.canCompleteNormally(statements);
 	}
 }

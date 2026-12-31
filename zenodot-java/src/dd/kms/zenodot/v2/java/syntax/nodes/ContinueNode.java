@@ -9,7 +9,7 @@ import java.util.List;
 /**
  * {@code continue;} (labels are not supported)
  */
-public final class ContinueNode extends AbstractNode
+public final class ContinueNode extends AbstractNode implements StatementNode
 {
 	public ContinueNode(int start, int end) {
 		super(start, end);
@@ -18,5 +18,10 @@ public final class ContinueNode extends AbstractNode
 	@Override
 	public List<Node> getChildren() {
 		return Collections.emptyList();
+	}
+
+	@Override
+	public boolean canCompleteNormally() {
+		return false;
 	}
 }

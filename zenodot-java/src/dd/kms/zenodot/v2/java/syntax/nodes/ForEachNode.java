@@ -9,7 +9,7 @@ import java.util.List;
 /**
  * {@code for (Type name : iterable) body}
  */
-public final class ForEachNode extends AbstractNode
+public final class ForEachNode extends AbstractNode implements LoopNode
 {
 	private final boolean	isFinal;
 	private final TypeNode	type;
@@ -42,6 +42,7 @@ public final class ForEachNode extends AbstractNode
 		return iterable;
 	}
 
+	@Override
 	public Node getBody() {
 		return body;
 	}
@@ -49,5 +50,10 @@ public final class ForEachNode extends AbstractNode
 	@Override
 	public List<Node> getChildren() {
 		return children(type, name, iterable, body);
+	}
+
+	@Override
+	public boolean canCompleteNormally() {
+		return true;
 	}
 }

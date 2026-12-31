@@ -8,7 +8,7 @@ import java.util.List;
 /**
  * {@code do body while (condition);}
  */
-public final class DoWhileNode extends AbstractNode
+public final class DoWhileNode extends AbstractNode implements LoopNode
 {
 	private final Node	body;
 	private final Node	condition;
@@ -19,6 +19,7 @@ public final class DoWhileNode extends AbstractNode
 		this.condition = condition;
 	}
 
+	@Override
 	public Node getBody() {
 		return body;
 	}
@@ -30,5 +31,10 @@ public final class DoWhileNode extends AbstractNode
 	@Override
 	public List<Node> getChildren() {
 		return children(body, condition);
+	}
+
+	@Override
+	public boolean canCompleteNormally() {
+		return !Jumps.isTrue(condition) && (StatementNode.canCompleteNormally(body) || Jumps.containsContinue(body)) || Jumps.containsBreak(body);
 	}
 }

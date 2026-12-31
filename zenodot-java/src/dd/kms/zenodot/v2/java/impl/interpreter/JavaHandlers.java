@@ -995,8 +995,8 @@ final class JavaHandlers
 		if (PatternVariables.getMatchingPatterns(condition, true).isEmpty() && PatternVariables.getMatchingPatterns(condition, false).isEmpty()) {
 			return;
 		}
-		boolean continuesAfterThen = LambdaBodies.canCompleteNormally(node.getThenStatement());
-		boolean continuesAfterElse = node.getElseStatement() == null || LambdaBodies.canCompleteNormally(node.getElseStatement());
+		boolean continuesAfterThen = StatementNode.canCompleteNormally(node.getThenStatement());
+		boolean continuesAfterElse = node.getElseStatement() == null || StatementNode.canCompleteNormally(node.getElseStatement());
 		if (continuesAfterThen != continuesAfterElse) {
 			ctx.declarePatternVariables(condition, continuesAfterThen);
 		}
@@ -1006,7 +1006,7 @@ final class JavaHandlers
 	 * After a loop without {@code break}, its condition is false
 	 */
 	private static void declarePatternVariablesAfterLoop(Context ctx, @Nullable Node condition, Node body) {
-		if (condition != null && !PatternVariables.getMatchingPatterns(condition, false).isEmpty() && !LambdaBodies.containsBreak(body)) {
+		if (condition != null && !PatternVariables.getMatchingPatterns(condition, false).isEmpty() && !Jumps.containsBreak(body)) {
 			ctx.declarePatternVariables(condition, false);
 		}
 	}

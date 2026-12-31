@@ -11,7 +11,7 @@ import java.util.List;
 /**
  * {@code for (initializers; condition; updates) body}
  */
-public final class ForNode extends AbstractNode
+public final class ForNode extends AbstractNode implements LoopNode
 {
 	private final List<Node>	initializers;
 	@Nullable
@@ -40,6 +40,7 @@ public final class ForNode extends AbstractNode
 		return updates;
 	}
 
+	@Override
 	public Node getBody() {
 		return body;
 	}
@@ -47,5 +48,10 @@ public final class ForNode extends AbstractNode
 	@Override
 	public List<Node> getChildren() {
 		return children(initializers, condition, updates, body);
+	}
+
+	@Override
+	public boolean canCompleteNormally() {
+		return condition != null && !Jumps.isTrue(condition) || Jumps.containsBreak(body);
 	}
 }

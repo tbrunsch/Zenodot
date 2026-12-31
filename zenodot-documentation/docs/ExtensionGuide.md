@@ -196,6 +196,9 @@ private static Node parse(Parser parser, Node left, Token operator, int bindingP
   infix parselet parses its right operand with `parser.parseExpression(bindingPower)` for left associativity and
   `bindingPower - 1` for right associativity; `OperatorParselets.binary()` and `binaryRightAssociative()` do that. The levels
   are 10 apart, so an extension can add a level in between, e.g. `JavaGrammar.ADDITIVE + 5`.
+- If the execution never continues after a statement (like after `throw`), or if the statement contains other statements, its node should
+  implement `StatementNode`. Otherwise, `() -> { fail; }` with an own statement `fail` is no lambda that can replace a method with a result.
+  `ExtensionStatementTest` shows this.
 - A prefix parselet (`grammar.prefix(...)`) starts an expression, a statement parselet (`grammar.statement(...)`) a
   statement. A token can have a prefix and an infix parselet at the same time (`-` in Java). A header statement
   (`grammar.headerStatement(...)`, e.g. Java's `import`) is only valid at the start of a text; its parselet checks

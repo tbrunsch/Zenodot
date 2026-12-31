@@ -469,7 +469,8 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     element for an `Object o` that holds a `String[]`.
   - The left side of `=` is not read anymore, so access listeners see one access for `r.f = 5` instead of two.
   - The body of a lambda decides between overloads such as `submit(Runnable)` and `submit(Callable)`
-    (`LambdaBodies`).
+    (`LambdaBodies`). Whether the end of the body can be reached is a property of the statements (`StatementNode`), so statements of
+    extensions can take part.
   - User variables are read and written directly in executions. Before, a script did not see changes by the Java code it
     called.
   - Differences that remain: the identity of boxed numbers (`Integer a = x, b = x; a == b` is true), static fields as
