@@ -9,7 +9,7 @@ All examples are taken from tests, so they compile and work:
 |---|---|
 | Tags | `zenodot-java-tests/.../tests/v2/TagTest` |
 | Access listeners, allow list | `zenodot-java-tests/.../tests/v2/AccessListenerTest` |
-| Tag files | `tag-files-v2-tests/.../JavaTagFileTest`, `AllowListTest` |
+| Tag files | `tag-files-v2-tests/.../JavaTagFileTest`, `AllowListTest`, `ApiDescriptionTest` |
 | String literal completions | `zenodot-java-tests/.../tests/v2/StringLiteralExtensionTest` |
 | Operator `?.` | `zenodot-java-tests/.../tests/v2/SafeNavigationExtensionTest` |
 | Syntax with raw characters | module `custom-hierarchy-v2` |
@@ -192,6 +192,26 @@ if (problems.isEmpty()) {
 - `check` returns all errors of the script and all accesses that are not allowed, with their positions, e.g. to return them to an agent. A script with
   an error is never accepted, because it could hide accesses. Nothing is executed.
 - The check does not replace the extension, because only the listener sees what really happens.
+
+An agent writes better scripts if it knows what is allowed. `ApiDescription.create(allowList, file)` creates a text for its prompt:
+
+```
+Tags:
+  read: Reads measurement data
+  write access: Changes channels
+
+class com.example.Channel
+  String getName()  // read
+  void rename(String)  // write access
+
+interface Iterable<T>
+  java.util.Iterator<T> iterator()  // read
+```
+
+- Classes of `java.lang` have no package name, all others are qualified. A field without `final` can be written. Parameters only have names if the class
+  has been compiled with `-parameters`.
+- The description contains the public members that the files allow, not what `ParserSettingsBuilder.tag` allows in addition. For `Channel#*`, it omits the
+  methods of `Object`, unless `Channel` overrides them.
 
 Scripts that are not trusted need more care. The [Introduction to Security](IntroductionSecurity.md) explains this with examples:
 
