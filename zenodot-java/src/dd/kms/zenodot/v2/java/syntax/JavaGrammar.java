@@ -102,7 +102,7 @@ public final class JavaGrammar
 		for (String keyword : OTHER_KEYWORDS) {
 			builder.prefix(keyword, JavaGrammar::parseKeywordAsName);
 		}
-		for (String symbol : Arrays.asList("->", "::", ":", ";",",", ")", "]", "{", "}", "|", "?", ">", "...")) {
+		for (String symbol : Arrays.asList("->", "::", ":", ";",",", ")", "]", "{", "}", "|", "?", ">", "...", "@")) {
 			builder.symbol(symbol);
 		}
 
@@ -281,6 +281,10 @@ public final class JavaGrammar
 		Parser.Mark mark = parser.mark();
 		try {
 			while (true) {
+				if (Declarations.isAtAnnotation(parser)) {
+					// its arguments are in parentheses
+					Declarations.skipAnnotation(parser);
+				}
 				Token token = parser.next();
 				if (token.is(TokenType.END_OF_TEXT)) {
 					return false;
@@ -308,7 +312,7 @@ public final class JavaGrammar
 			do {
 				int start = parser.peek().getStart();
 				Parser.Mark mark = parser.mark();
-				parser.accept("final");
+				Declarations.parseVariableModifiers(parser);
 				TypeNode type = tryParseType(parser, true);
 				if (type == null || !parser.isAt(JavaTokens.IDENTIFIER)) {
 					parser.reset(mark);
@@ -744,22 +748,23 @@ public final class JavaGrammar
 		}
 		int start = parser.peek().getStart();
 		Parser.Mark mark = parser.mark();
-		boolean isFinal = parser.accept("final");
+		boolean hasModifiers = parser.isAt("final") || Declarations.isAtAnnotation(parser);
+		boolean isFinal = Declarations.parseVariableModifiers(parser);
 		TypeNode type = tryParseType(parser, true);
 		if (type != null && parser.isAt(JavaTokens.IDENTIFIER)) {
 			Parser.Mark afterType = parser.mark();
 			parser.next();
 			Token afterName = parser.peek();
 			parser.reset(afterType);
-			if (isFinal || afterName.is(TokenType.END_OF_TEXT) || afterName.is(TokenType.CARET) || Arrays.asList("=", ";", ",", "[").contains(afterName.getText())) {
+			if (hasModifiers || afterName.is(TokenType.END_OF_TEXT) || afterName.is(TokenType.CARET) || Arrays.asList("=", ";", ",", "[").contains(afterName.getText())) {
 				LocalVariableDeclarationNode declaration = parseDeclarators(parser, start, isFinal, type);
 				parser.expect(";");
 				return new LocalVariableDeclarationNode(start, parser.getPosition(), declaration.isFinal(), declaration.getType(), declaration.getDeclarators());
 			}
 		}
-		if (isFinal) {
-			TypeNode missingType = parseType(parser, true);
-			LocalVariableDeclarationNode declaration = parseDeclarators(parser, start, true, missingType);
+		if (hasModifiers) {
+			TypeNode missingType = type != null ? type : parseType(parser, true);
+			LocalVariableDeclarationNode declaration = parseDeclarators(parser, start, isFinal, missingType);
 			parser.expect(";");
 			return declaration;
 		}
@@ -962,7 +967,7 @@ public final class JavaGrammar
 		if (!parser.isAt(";")) {
 			int start = parser.peek().getStart();
 			Parser.Mark mark = parser.mark();
-			boolean isFinal = parser.accept("final");
+			boolean isFinal = Declarations.parseVariableModifiers(parser);
 			TypeNode type = tryParseType(parser, true);
 			if (type != null && parser.isAt(JavaTokens.IDENTIFIER)) {
 				Parser.Mark afterType = parser.mark();
@@ -1017,7 +1022,7 @@ public final class JavaGrammar
 		while (parser.isAt("catch")) {
 			Token catchToken = parser.next();
 			parser.expect("(");
-			parser.accept("final");
+			Declarations.parseVariableModifiers(parser);
 			List<TypeNode> types = new ArrayList<>();
 			do {
 				types.add(parseType(parser, false));

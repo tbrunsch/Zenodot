@@ -53,7 +53,6 @@ than the introduction.
 | `assert` | Java 8 | Small, plus a setting (Java's default is off). |
 | Explicit type arguments of calls | Java 8 | `Collections.<String>emptyList()`; parse them and add them as conditions ("exactly") to the type variables. |
 | Several bounds | Java 8 | For `T extends Number & Comparable<T>` only the first bound is considered, so an unknown `T` has no `compareTo`. |
-| Annotations | Java 8 | Parse and ignore (locals, parameters). |
 | Lambda changes a captured local | Java 8 | Lambdas capture the live scope, so a lambda can change an outer local, which Java rejects. Reject assignments to outer locals inside a lambda body. |
 | Method references with type arguments | Java 8 | `ArrayList<String>::new` and `List::<String>of` need lookahead to tell `<` apart from the comparison. |
 | Labels for `break`/`continue` | Script | Additional statement parselet. |

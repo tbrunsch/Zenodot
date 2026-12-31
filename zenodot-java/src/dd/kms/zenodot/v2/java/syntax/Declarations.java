@@ -110,12 +110,38 @@ final class Declarations
 		return isLocalVariable ? null : parseVariableWithModifiers(parser);
 	}
 
+	/**
+	 * Parses the modifiers of a method or a variable. Annotations between them are ignored.
+	 */
 	private static List<Token> parseModifiers(Parser parser) {
 		List<Token> modifiers = new ArrayList<>();
-		while (isAtModifier(parser)) {
-			modifiers.add(parser.next());
+		while (true) {
+			if (isAtAnnotation(parser)) {
+				skipAnnotation(parser);
+			} else if (isAtModifier(parser)) {
+				modifiers.add(parser.next());
+			} else {
+				return modifiers;
+			}
 		}
-		return modifiers;
+	}
+
+	/**
+	 * Parses what may precede the type of a local variable or a parameter: {@code final} and annotations, which are ignored
+	 *
+	 * @return whether the variable is final
+	 */
+	static boolean parseVariableModifiers(Parser parser) {
+		boolean isFinal = false;
+		while (true) {
+			if (isAtAnnotation(parser)) {
+				skipAnnotation(parser);
+			} else if (!isFinal && parser.accept("final")) {
+				isFinal = true;
+			} else {
+				return isFinal;
+			}
+		}
 	}
 
 	/**
@@ -146,7 +172,7 @@ final class Declarations
 		if (parser.accept(")")) {
 			return parser.isAt("{") || parser.isAt("throws");
 		}
-		parser.accept("final");
+		parseVariableModifiers(parser);
 		return JavaGrammar.tryParseType(parser, true) != null && (parser.isAt(JavaTokens.IDENTIFIER) || parser.isAt("..."));
 	}
 
@@ -186,7 +212,7 @@ final class Declarations
 
 	private static MethodParameterNode parseParameter(Parser parser) {
 		int start = parser.peek().getStart();
-		boolean isFinal = parser.accept("final");
+		boolean isFinal = parseVariableModifiers(parser);
 		TypeNode type = JavaGrammar.parseType(parser, true);
 		boolean isVarArgs = parser.accept("...");
 		NameNode name = toName(parser.expect(JavaTokens.IDENTIFIER, "a parameter name"));
@@ -282,22 +308,38 @@ final class Declarations
 				parser.next();
 				continue;
 			}
-			if (!parser.isAt("@")) {
+			if (!isAtAnnotation(parser)) {
 				return;
 			}
-			Parser.Mark mark = parser.mark();
+			skipAnnotation(parser);
+		}
+	}
+
+	/**
+	 * Returns false for the declaration of an annotation ({@code @interface})
+	 */
+	static boolean isAtAnnotation(Parser parser) {
+		if (!parser.isAt("@")) {
+			return false;
+		}
+		Parser.Mark mark = parser.mark();
+		parser.next();
+		boolean isAnnotation = parser.isAt(JavaTokens.IDENTIFIER);
+		parser.reset(mark);
+		return isAnnotation;
+	}
+
+	/**
+	 * Skips an annotation with its arguments. Neither its name nor its arguments are checked, because annotations have no effect
+	 * in a script.
+	 */
+	static void skipAnnotation(Parser parser) {
+		parser.next();
+		do {
 			parser.next();
-			if (!parser.isAt(JavaTokens.IDENTIFIER)) {
-				// "@interface"
-				parser.reset(mark);
-				return;
-			}
-			do {
-				parser.next();
-			} while (parser.accept(".") && parser.isAt(JavaTokens.IDENTIFIER));
-			if (parser.isAt("(")) {
-				skipParentheses(parser);
-			}
+		} while (parser.accept(".") && parser.isAt(JavaTokens.IDENTIFIER));
+		if (parser.isAt("(")) {
+			skipParentheses(parser);
 		}
 	}
 
@@ -306,6 +348,7 @@ final class Declarations
 		do {
 			Token token = parser.next();
 			if (token.is(TokenType.END_OF_TEXT)) {
+				parser.reportUnexpected(token, "')'");
 				return;
 			}
 			if (token.getText().equals("(")) {

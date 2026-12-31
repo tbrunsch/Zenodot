@@ -123,6 +123,8 @@ Reported: "`a.b` does not exist".
 - Statements: expression statements, local variable declarations, `if`/`else`, `while`, `do`, `for`, for-each,
   `break`/`continue` without labels, `return`, `throw`, `try`/`catch`/`finally`, `synchronized`, blocks, lambdas with block bodies.
 
+Annotations of variables, parameters and methods are parsed and ignored, without checking that they exist.
+
 Further statements are additional parselets (see Backlog).
 
 ### Language level and scope of scripts
