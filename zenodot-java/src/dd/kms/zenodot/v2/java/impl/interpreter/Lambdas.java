@@ -365,7 +365,7 @@ final class Lambdas
 	}
 
 	private static Object evaluateBody(Context ctx, LambdaNode node, List<JavaType> parameterTypes, JavaType returnType, Object[] arguments) throws Throwable {
-		Context bodyCtx = ctx.withNewScope();
+		Context bodyCtx = ctx.forBody(ctx.scope.createChild());
 		List<LambdaParameterNode> parameters = node.getParameters();
 		for (int i = 0; i < parameters.size(); i++) {
 			bodyCtx.declareVariable(parameters.get(i), parameters.get(i).getName().getName(), Value.of(arguments[i], parameterTypes.get(i)), false);

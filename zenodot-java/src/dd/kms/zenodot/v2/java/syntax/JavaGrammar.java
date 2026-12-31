@@ -543,8 +543,14 @@ public final class JavaGrammar
 	}
 
 	private static Node parseInstanceOf(Parser parser, Node left, Token token, int bindingPower) {
+		boolean isFinal = Declarations.parseVariableModifiers(parser);
 		TypeNode type = parseType(parser, true);
-		return new InstanceOfNode(left.getStart(), Math.max(parser.getPosition(), type.getEnd()), left, type);
+		NameNode variable = null;
+		if (parser.isAt(JavaTokens.IDENTIFIER)) {
+			Token nameToken = parser.next();
+			variable = new NameNode(nameToken.getStart(), nameToken.getEnd(), nameToken.getText());
+		}
+		return new InstanceOfNode(left.getStart(), Math.max(parser.getPosition(), type.getEnd()), left, type, variable, isFinal);
 	}
 
 	private static Node parseConditional(Parser parser, Node condition, Token token, int bindingPower) {

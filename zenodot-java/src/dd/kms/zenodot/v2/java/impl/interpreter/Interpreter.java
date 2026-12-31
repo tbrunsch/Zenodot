@@ -421,7 +421,7 @@ public final class Interpreter
 			scope.declare(name, LocalVariable.userVariable(name, text.variables, policy.executeSideEffects));
 		}
 		// the code gets its own scope so that its variables may shadow the user variables, but not each other
-		return new Context(run, run.guard, policy, scope.createChild(), text.thisValue, Expectation.NONE, JumpTargets.SCRIPT);
+		return new Context(run, run.guard, policy, scope.createChild(), text.thisValue, Expectation.NONE, JumpTargets.SCRIPT, new PatternVariables());
 	}
 
 	/**

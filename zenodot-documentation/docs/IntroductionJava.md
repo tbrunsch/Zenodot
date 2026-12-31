@@ -317,7 +317,6 @@ Java layer relies on something that holds for all types or calls.** The features
 | Feature | What is needed |
 |---|---|
 | Labels for `break` and `continue` | The signals and `JumpTargets` have to contain the label. |
-| Patterns, e.g. `x instanceof Channel c` | Here, an expression declares a variable, and where it is visible depends on `!`, `&&` and `if`. |
 | Extension methods, e.g. `channel.mean()` for a static method | The search for methods has to find them. Calls are prepared for this: `GeneralizedExecutable` need not be a method of the target. |
 | Loops in extensions | `EvaluationContext` has to offer jump targets. So far, only the Java layer can use them. |
 | Own class loader | Classes are loaded in one place, but this place does not know the settings. |

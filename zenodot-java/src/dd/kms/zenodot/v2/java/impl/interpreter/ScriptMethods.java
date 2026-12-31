@@ -276,7 +276,7 @@ final class ScriptMethods
 				visibleVariables.declare(name, variable);
 			}
 		}
-		return ctx.withScope(visibleVariables.createChild());
+		return ctx.forBody(visibleVariables.createChild());
 	}
 
 	/*

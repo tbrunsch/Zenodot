@@ -124,6 +124,9 @@ Reported: "`a.b` does not exist".
   `break`/`continue` without labels, `return`, `throw`, `try`/`catch`/`finally` (also with resources), `synchronized`, blocks,
   lambdas with block bodies.
 
+Patterns are possible after `instanceof` (`o instanceof String s`, Java 16). Their variables are visible where Java makes them visible,
+e.g. after `if (!(o instanceof String s)) { return; }`.
+
 Annotations of variables, parameters and methods are parsed and ignored, without checking that they exist.
 
 Further statements are additional parselets (see Backlog).

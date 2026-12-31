@@ -28,8 +28,8 @@ import java.lang.reflect.Array;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Iterator;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Callable;
@@ -478,16 +478,18 @@ final class JavaHandlers
 
 	private static Value instanceOf(InstanceOfNode node, Context ctx) {
 		Value operand = ctx.evaluateObject(node.getOperand());
-		Class<?> targetClass = Types.resolve(ctx, node.getType()).toClass();
+		JavaType targetType = Types.resolve(ctx, node.getType());
+		Class<?> targetClass = targetType.toClass();
 		Class<?> sourceClass = ctx.getEffectiveType(operand).toClass();
 		if (targetClass.isPrimitive() || sourceClass != null && sourceClass.isPrimitive()) {
 			throw ctx.error(node, "Inconvertible types: '" + JavaTypes.of(sourceClass).getName() + "' cannot be checked against '" + JavaTypes.of(targetClass).getName() + "'");
 		}
 		JavaType booleanType = JavaTypes.of(boolean.class);
-		if (operand.isIndeterminate()) {
-			return Value.indeterminate(booleanType);
+		boolean matches = !operand.isIndeterminate() && targetClass.isInstance(operand.getObject());
+		if (node.getVariable() != null) {
+			ctx.createPatternVariable(node, targetType, matches ? operand.getObject() : Value.INDETERMINATE);
 		}
-		return Value.of(targetClass.isInstance(operand.getObject()), booleanType);
+		return operand.isIndeterminate() ? Value.indeterminate(booleanType) : Value.of(matches, booleanType);
 	}
 
 	/*
@@ -532,18 +534,20 @@ final class JavaHandlers
 	private static Value conditional(ConditionalNode node, Context ctx) {
 		Value condition = evaluateCondition(ctx, node.getCondition());
 		Boolean knownCondition = getKnownCondition(ctx, node.getCondition(), condition);
-		Expectation expectation = getOperandExpectation(node, ctx);
+		Context thenCtx = ctx.withPatternVariables(node.getCondition(), true);
+		Context elseCtx = ctx.withPatternVariables(node.getCondition(), false);
+		Expectation expectation = getOperandExpectation(node, thenCtx, elseCtx);
 		Value thenValue;
 		Value elseValue;
 		if (knownCondition == null) {
-			thenValue = ctx.evaluateObject(node.getThenExpression(), expectation);
-			elseValue = ctx.evaluateObject(node.getElseExpression(), expectation);
+			thenValue = thenCtx.evaluateObject(node.getThenExpression(), expectation);
+			elseValue = elseCtx.evaluateObject(node.getElseExpression(), expectation);
 		} else if (knownCondition) {
-			thenValue = ctx.evaluateObject(node.getThenExpression(), expectation);
-			elseValue = ctx.skipped().evaluateObject(node.getElseExpression(), expectation);
+			thenValue = thenCtx.evaluateObject(node.getThenExpression(), expectation);
+			elseValue = elseCtx.skipped().evaluateObject(node.getElseExpression(), expectation);
 		} else {
-			thenValue = ctx.skipped().evaluateObject(node.getThenExpression(), expectation);
-			elseValue = ctx.evaluateObject(node.getElseExpression(), expectation);
+			thenValue = thenCtx.skipped().evaluateObject(node.getThenExpression(), expectation);
+			elseValue = elseCtx.evaluateObject(node.getElseExpression(), expectation);
 		}
 		JavaType resultType = getResultType(ctx, Arrays.asList(node.getThenExpression(), node.getElseExpression()), Arrays.asList(thenValue, elseValue));
 		if (TypeInference.isOpen(thenValue.getDeclaredType()) || TypeInference.isOpen(elseValue.getDeclaredType())) {
@@ -587,16 +591,15 @@ final class JavaHandlers
 	 * beforehand if one of them is a switch expression. A lambda or method reference makes the conditional
 	 * non-numeric anyway.
 	 */
-	private static Expectation getOperandExpectation(ConditionalNode node, Context ctx) {
-		Expectation expectation = ctx.getExpectation();
+	private static Expectation getOperandExpectation(ConditionalNode node, Context thenCtx, Context elseCtx) {
+		Expectation expectation = thenCtx.getExpectation();
 		if (expectation.getKind() != Expectation.Kind.ASSIGNMENT_OR_INVOCATION
 			|| !isSwitchExpression(node.getThenExpression()) && !isSwitchExpression(node.getElseExpression())) {
 			return expectation;
 		}
-		Context typesCtx = ctx.typesOnly();
 		try {
-			Class<?> thenType = typesCtx.getEffectiveType(typesCtx.evaluateObject(node.getThenExpression(), expectation.asHint())).toClass();
-			Class<?> elseType = typesCtx.getEffectiveType(typesCtx.evaluateObject(node.getElseExpression(), expectation.asHint())).toClass();
+			Class<?> thenType = getStaticType(thenCtx, node.getThenExpression(), expectation.asHint());
+			Class<?> elseType = getStaticType(elseCtx, node.getElseExpression(), expectation.asHint());
 			boolean numeric = thenType != null && elseType != null
 				&& NumericOperations.isNumericType(Primitives.unwrap(thenType)) && NumericOperations.isNumericType(Primitives.unwrap(elseType));
 			return numeric ? expectation.asHint() : expectation;
@@ -604,6 +607,12 @@ final class JavaHandlers
 			// the evaluation of the operands reports the error
 			return expectation;
 		}
+	}
+
+	@Nullable
+	private static Class<?> getStaticType(Context ctx, Node node, Expectation expectation) {
+		Context typesCtx = ctx.typesOnly();
+		return typesCtx.getEffectiveType(typesCtx.evaluateObject(node, expectation)).toClass();
 	}
 
 	private static boolean isSwitchExpression(Node node) {
@@ -737,17 +746,18 @@ final class JavaHandlers
 		if (ctx.isExecution() && left.getObject() == null && NumericOperations.unbox(ctx.getEffectiveType(left).toClass()) == boolean.class) {
 			throw new Signals.ScriptException(node.getLeft(), new NullPointerException("Unboxing of null"));
 		}
+		Context rightCtx = ctx.withPatternVariables(node.getLeft(), isAnd);
 		boolean shortCircuit = knownLeft != null && knownLeft != isAnd;
 		JavaType booleanType = JavaTypes.of(boolean.class);
 		if (shortCircuit) {
 			if (!ctx.isExecution() || ctx.containsCompletionTarget(node.getRight())) {
 				// check the skipped operand, e.g. for errors and code completion
-				Value right = ctx.skipped().evaluateObject(node.getRight(), Expectation.hint(boolean.class));
+				Value right = rightCtx.skipped().evaluateObject(node.getRight(), Expectation.hint(boolean.class));
 				checkShortCircuitOperands(node, ctx, left, right);
 			}
 			return Value.of(knownLeft, booleanType);
 		}
-		Value right = ctx.evaluateObject(node.getRight(), Expectation.hint(boolean.class));
+		Value right = rightCtx.evaluateObject(node.getRight(), Expectation.hint(boolean.class));
 		checkShortCircuitOperands(node, ctx, left, right);
 		if (knownLeft == null || right.isIndeterminate() || !ctx.isEvaluateValues()) {
 			return Value.indeterminate(booleanType);
@@ -956,21 +966,49 @@ final class JavaHandlers
 		Boolean knownCondition = getKnownCondition(ctx, node.getCondition(), condition);
 		Node thenStatement = node.getThenStatement();
 		Node elseStatement = node.getElseStatement();
+		Context thenCtx = ctx.withPatternVariables(node.getCondition(), true);
+		Context elseCtx = ctx.withPatternVariables(node.getCondition(), false);
 		if (ctx.isExecution() && knownCondition != null) {
 			Node chosen = knownCondition ? thenStatement : elseStatement;
 			Node other = knownCondition ? elseStatement : thenStatement;
 			if (chosen != null) {
-				ctx.withNewScope().evaluate(chosen);
+				(knownCondition ? thenCtx : elseCtx).withNewScope().evaluate(chosen);
 			}
-			analyseIfContainsCompletionTarget(ctx, other);
+			analyseIfContainsCompletionTarget(knownCondition ? elseCtx : thenCtx, other);
+			declarePatternVariablesAfterIf(ctx, node);
 			return Value.VOID;
 		}
 		// analysis: a branch that is known to be taken is analysed normally, other branches types-only
-		evaluateBranch(ctx, thenStatement, knownCondition != null && knownCondition);
+		evaluateBranch(thenCtx, thenStatement, knownCondition != null && knownCondition);
 		if (elseStatement != null) {
-			evaluateBranch(ctx, elseStatement, knownCondition != null && !knownCondition);
+			evaluateBranch(elseCtx, elseStatement, knownCondition != null && !knownCondition);
 		}
+		declarePatternVariablesAfterIf(ctx, node);
 		return Value.VOID;
+	}
+
+	/**
+	 * If the execution can only continue after one of the branches, then the value of the condition is known there
+	 */
+	private static void declarePatternVariablesAfterIf(Context ctx, IfNode node) {
+		Node condition = node.getCondition();
+		if (PatternVariables.getMatchingPatterns(condition, true).isEmpty() && PatternVariables.getMatchingPatterns(condition, false).isEmpty()) {
+			return;
+		}
+		boolean continuesAfterThen = LambdaBodies.canCompleteNormally(node.getThenStatement());
+		boolean continuesAfterElse = node.getElseStatement() == null || LambdaBodies.canCompleteNormally(node.getElseStatement());
+		if (continuesAfterThen != continuesAfterElse) {
+			ctx.declarePatternVariables(condition, continuesAfterThen);
+		}
+	}
+
+	/**
+	 * After a loop without {@code break}, its condition is false
+	 */
+	private static void declarePatternVariablesAfterLoop(Context ctx, @Nullable Node condition, Node body) {
+		if (condition != null && !PatternVariables.getMatchingPatterns(condition, false).isEmpty() && !LambdaBodies.containsBreak(body)) {
+			ctx.declarePatternVariables(condition, false);
+		}
 	}
 
 	private static void evaluateBranch(Context ctx, Node branch, boolean taken) {
@@ -988,15 +1026,17 @@ final class JavaHandlers
 		if (!ctx.isExecution()) {
 			Context loopCtx = ctx.withNewScope().typesOnly();
 			evaluateCondition(loopCtx, node.getCondition());
-			inLoop(loopCtx).evaluate(node.getBody());
+			inLoop(loopCtx.withPatternVariables(node.getCondition(), true)).evaluate(node.getBody());
+			declarePatternVariablesAfterLoop(ctx, node.getCondition(), node.getBody());
 			return Value.VOID;
 		}
 		while (isTrue(ctx, node.getCondition())) {
-			if (!executeIteration(ctx, node.getBody())) {
+			if (!executeIteration(ctx.withPatternVariables(node.getCondition(), true), node.getBody())) {
 				break;
 			}
 		}
-		analyseIfContainsCompletionTarget(inLoop(ctx), node.getBody());
+		analyseIfContainsCompletionTarget(inLoop(ctx.withPatternVariables(node.getCondition(), true)), node.getBody());
+		declarePatternVariablesAfterLoop(ctx, node.getCondition(), node.getBody());
 		return Value.VOID;
 	}
 
@@ -1005,6 +1045,7 @@ final class JavaHandlers
 			Context loopCtx = ctx.withNewScope().typesOnly();
 			inLoop(loopCtx).evaluate(node.getBody());
 			evaluateCondition(loopCtx, node.getCondition());
+			declarePatternVariablesAfterLoop(ctx, node.getCondition(), node.getBody());
 			return Value.VOID;
 		}
 		do {
@@ -1012,6 +1053,7 @@ final class JavaHandlers
 				break;
 			}
 		} while (isTrue(ctx, node.getCondition()));
+		declarePatternVariablesAfterLoop(ctx, node.getCondition(), node.getBody());
 		return Value.VOID;
 	}
 
@@ -1046,22 +1088,26 @@ final class JavaHandlers
 			Context loopCtx = forCtx.typesOnly();
 			if (condition != null) {
 				evaluateCondition(loopCtx, condition);
+				loopCtx = loopCtx.withPatternVariables(condition, true);
 			}
 			inLoop(loopCtx.withNewScope()).evaluate(node.getBody());
 			for (Node update : node.getUpdates()) {
 				loopCtx.evaluate(update);
 			}
+			declarePatternVariablesAfterLoop(ctx, condition, node.getBody());
 			return Value.VOID;
 		}
 		while (condition == null || isTrue(forCtx, condition)) {
-			if (!executeIteration(forCtx, node.getBody())) {
+			Context iterationCtx = condition == null ? forCtx : forCtx.withPatternVariables(condition, true);
+			if (!executeIteration(iterationCtx, node.getBody())) {
 				break;
 			}
 			for (Node update : node.getUpdates()) {
-				forCtx.evaluate(update);
+				iterationCtx.evaluate(update);
 			}
 		}
-		analyseIfContainsCompletionTarget(inLoop(forCtx), node.getBody());
+		analyseIfContainsCompletionTarget(inLoop(condition == null ? forCtx : forCtx.withPatternVariables(condition, true)), node.getBody());
+		declarePatternVariablesAfterLoop(ctx, condition, node.getBody());
 		return Value.VOID;
 	}
 

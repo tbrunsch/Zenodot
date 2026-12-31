@@ -13,7 +13,8 @@ import java.util.function.Predicate;
 
 /**
  * Whether the body of a lambda fits a functional method with or without a result (JLS 15.27.2). This only depends on the
- * syntax, so it selects overloads like {@code submit(Runnable)} and {@code submit(Callable)} before any type is known.
+ * syntax, so it selects overloads like {@code submit(Runnable)} and {@code submit(Callable)} before any type is known. The rules
+ * for the end of a statement also decide where the variables of patterns are visible.
  */
 final class LambdaBodies
 {
@@ -46,7 +47,7 @@ final class LambdaBodies
 	/**
 	 * Returns whether the execution can continue after the statement (JLS 14.22). Statements of extensions can.
 	 */
-	private static boolean canCompleteNormally(Node statement) {
+	static boolean canCompleteNormally(Node statement) {
 		if (statement instanceof BlockNode) {
 			return canCompleteNormally(((BlockNode) statement).getStatements());
 		}
@@ -109,7 +110,7 @@ final class LambdaBodies
 	/**
 	 * Returns whether the statement contains a {@code break} that leaves the enclosing statement
 	 */
-	private static boolean containsBreak(Node node) {
+	static boolean containsBreak(Node node) {
 		if (node instanceof BreakNode) {
 			return true;
 		}

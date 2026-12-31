@@ -613,5 +613,9 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   - An extension that called two methods for the same node with `EvaluationContext.accessMember` got the first method twice, because
     the overloads were cached without the name (`MethodLookupTest`). An error since the cache exists, found by reviewing the cache of
     the method lookup.
+  - `instanceof` patterns needed no change of the scopes: which patterns match if a condition is true or false follows from the syntax
+    (`PatternVariables`). `instanceof` creates the variable, and the statement or operator with the condition declares it in the scope of
+    the branch. Statements of extensions do not do this, so the variables are not visible in their bodies. In contrast to Java 17, but like
+    Java 21, the type of the operand may be a subtype of that of the pattern. Loops did not become slower (measured).
 - Test counts of the last full run: `zenodot-core` 76, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
   23,141 (4 skipped as in the old suite), `zenodot-documentation` 40, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.

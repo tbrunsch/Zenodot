@@ -17,6 +17,7 @@ import dd.kms.zenodot.v2.java.api.eval.*;
 import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
 import dd.kms.zenodot.v2.java.common.ReflectionUtils;
+import dd.kms.zenodot.v2.java.syntax.nodes.InstanceOfNode;
 import dd.kms.zenodot.v2.java.types.JavaType;
 import dd.kms.zenodot.v2.java.types.JavaTypes;
 import dd.kms.zenodot.v2.java.types.TypeInference;
@@ -38,17 +39,18 @@ final class Context implements EvaluationContext
 	private final Expectation			expectation;
 
 	private final JumpTargets			jumpTargets;
+	private final PatternVariables		patternVariables;
 
 	/**
 	 * See {@link #evaluateAssignmentTarget}
 	 */
 	private final boolean				assignmentTarget;
 
-	Context(RunState run, RunGuard guard, Policy policy, Scope<LocalVariable> scope, Value thisValue, Expectation expectation, JumpTargets jumpTargets) {
-		this(run, guard, policy, scope, thisValue, expectation, jumpTargets, false);
+	Context(RunState run, RunGuard guard, Policy policy, Scope<LocalVariable> scope, Value thisValue, Expectation expectation, JumpTargets jumpTargets, PatternVariables patternVariables) {
+		this(run, guard, policy, scope, thisValue, expectation, jumpTargets, patternVariables, false);
 	}
 
-	private Context(RunState run, RunGuard guard, Policy policy, Scope<LocalVariable> scope, Value thisValue, Expectation expectation, JumpTargets jumpTargets, boolean assignmentTarget) {
+	private Context(RunState run, RunGuard guard, Policy policy, Scope<LocalVariable> scope, Value thisValue, Expectation expectation, JumpTargets jumpTargets, PatternVariables patternVariables, boolean assignmentTarget) {
 		this.run = run;
 		this.guard = guard;
 		this.policy = policy;
@@ -56,27 +58,35 @@ final class Context implements EvaluationContext
 		this.thisValue = thisValue;
 		this.expectation = expectation;
 		this.jumpTargets = jumpTargets;
+		this.patternVariables = patternVariables;
 		this.assignmentTarget = assignmentTarget;
 	}
 
 	Context withPolicy(Policy policy) {
-		return policy == this.policy ? this : new Context(run, guard, policy, scope, thisValue, expectation, jumpTargets);
+		return policy == this.policy ? this : new Context(run, guard, policy, scope, thisValue, expectation, jumpTargets, patternVariables);
 	}
 
 	Context withExpectation(Expectation expectation) {
-		return expectation == this.expectation && !assignmentTarget ? this : new Context(run, guard, policy, scope, thisValue, expectation, jumpTargets);
+		return expectation == this.expectation && !assignmentTarget ? this : new Context(run, guard, policy, scope, thisValue, expectation, jumpTargets, patternVariables);
 	}
 
 	Context withScope(Scope<LocalVariable> scope) {
-		return new Context(run, guard, policy, scope, thisValue, expectation, jumpTargets);
+		return new Context(run, guard, policy, scope, thisValue, expectation, jumpTargets, patternVariables);
 	}
 
 	Context withGuard(RunGuard guard) {
-		return new Context(run, guard, policy, scope, thisValue, expectation, jumpTargets);
+		return new Context(run, guard, policy, scope, thisValue, expectation, jumpTargets, patternVariables);
 	}
 
 	Context withJumpTargets(JumpTargets jumpTargets) {
-		return new Context(run, guard, policy, scope, thisValue, expectation, jumpTargets);
+		return new Context(run, guard, policy, scope, thisValue, expectation, jumpTargets, patternVariables);
+	}
+
+	/**
+	 * Returns a context for one execution of the body of a lambda or method
+	 */
+	Context forBody(Scope<LocalVariable> scope) {
+		return new Context(run, guard, policy, scope, thisValue, expectation, jumpTargets, new PatternVariables());
 	}
 
 	JumpTargets getJumpTargets() {
@@ -102,7 +112,7 @@ final class Context implements EvaluationContext
 	 * has been evaluated (JLS 15.26.1).
 	 */
 	Value evaluateAssignmentTarget(Node node) {
-		Value value = evaluateWith(node, new Context(run, guard, policy, scope, thisValue, Expectation.NONE, jumpTargets, true));
+		Value value = evaluateWith(node, new Context(run, guard, policy, scope, thisValue, Expectation.NONE, jumpTargets, patternVariables, true));
 		return checkIsObject(node, value);
 	}
 
@@ -320,11 +330,49 @@ final class Context implements EvaluationContext
 	}
 
 	private void declareVariable(Node node, LocalVariable variable) {
-		String name = variable.name;
+		checkIsNotDeclared(node, variable.name);
+		scope.declare(variable.name, variable);
+	}
+
+	private void checkIsNotDeclared(Node node, String name) {
 		if (scope.lookup(name) != null && isLocalVariableName(name)) {
 			throw error(node, "Variable '" + name + "' is already defined");
 		}
-		scope.declare(name, variable);
+	}
+
+	/**
+	 * Creates the variable of a pattern. It gets visible where the condition is known to be true, see {@link PatternVariables}.
+	 */
+	void createPatternVariable(InstanceOfNode node, JavaType type, @Nullable Object value) {
+		NameNode variable = Objects.requireNonNull(node.getVariable());
+		checkIsNotDeclared(variable, variable.getName());
+		Object object = policy.evaluateValues ? value : Value.INDETERMINATE;
+		patternVariables.put(node, LocalVariable.local(variable.getName(), type, object, node.isVariableFinal(), variable.getStart(), null));
+	}
+
+	/**
+	 * Returns a context for a part of the text that is only executed if {@code condition} has the given value
+	 */
+	Context withPatternVariables(Node condition, boolean value) {
+		if (PatternVariables.getMatchingPatterns(condition, value).isEmpty()) {
+			return this;
+		}
+		Context ctx = withNewScope();
+		ctx.declarePatternVariables(condition, value);
+		return ctx;
+	}
+
+	/**
+	 * Declares the variables of the patterns that match if {@code condition} has the given value
+	 */
+	void declarePatternVariables(Node condition, boolean value) {
+		for (InstanceOfNode node : PatternVariables.getMatchingPatterns(condition, value)) {
+			if (patternVariables.get(node) == null) {
+				// only possible for a part of the text that is analysed, but not executed
+				createPatternVariable(node, Types.resolve(typesOnly(), node.getType()), Value.INDETERMINATE);
+			}
+			declareVariable(node.getVariable(), patternVariables.get(node));
+		}
 	}
 
 	private boolean isLocalVariableName(String name) {
