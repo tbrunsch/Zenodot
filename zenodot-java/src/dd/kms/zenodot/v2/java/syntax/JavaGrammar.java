@@ -85,6 +85,12 @@ public final class JavaGrammar
 	 */
 	private static final ParseRestriction	NO_LAMBDA	= new ParseRestriction("no lambda");
 
+	/**
+	 * Attempts to parse type arguments, see {@link Parser#setFailed(Object, int)}
+	 */
+	private static final Object				TYPE_ARGUMENTS			= "type arguments";
+	private static final Object				METHOD_REFERENCE_TYPE	= "type of a method reference";
+
 	private static final Map<Grammar, TokenContext>	TYPE_ARGUMENT_CONTEXTS	= Collections.synchronizedMap(new WeakHashMap<>());
 
 	public static Grammar create() {
@@ -251,16 +257,21 @@ public final class JavaGrammar
 	 */
 	private static Node parseTypeOfMethodReference(Parser parser, Node name) {
 		TypeNode rawType = toTypeNode(name, 0);
-		if (rawType == null) {
+		int argumentsStart = parser.peek().getStart();
+		if (rawType == null || parser.hasFailed(METHOD_REFERENCE_TYPE, argumentsStart)) {
 			return name;
 		}
 		Parser.Mark mark = parser.mark();
-		List<Node> typeArguments = parseTypeArguments(parser, true);
+		List<Node> typeArguments = tryParseTypeArguments(parser);
 		if (typeArguments != null && !typeArguments.isEmpty()) {
 			int dimensions = parseDimensions(parser);
 			if (parser.isAt("::")) {
 				// the infix parselet of "::" continues with the type
 				return new TypeNode(name.getStart(), parser.getPosition(), rawType.getNameParts(), typeArguments, dimensions);
+			}
+			// type arguments inside of these ones are not followed by "::" either
+			for (int position = argumentsStart; position < parser.getPosition(); position++) {
+				parser.setFailed(METHOD_REFERENCE_TYPE, position);
 			}
 		}
 		parser.reset(mark);
@@ -635,7 +646,7 @@ public final class JavaGrammar
 			nameParts.add(new NameNode(first.getStart(), first.getEnd(), first.getText()));
 			while (true) {
 				if (parser.isAt("<")) {
-					List<Node> arguments = parseTypeArguments(parser, tentative);
+					List<Node> arguments = tentative ? tryParseTypeArguments(parser) : parseTypeArguments(parser, false);
 					if (arguments == null) {
 						return null;
 					}
@@ -670,6 +681,25 @@ public final class JavaGrammar
 		}
 		int dimensions = allowDimensions ? parseDimensions(parser) : 0;
 		return new TypeNode(start, parser.getPosition(), nameParts, typeArguments, dimensions, diamond);
+	}
+
+	/**
+	 * Like {@link #parseTypeArguments(Parser, boolean)}, but without errors. In {@code a < b < c < d}, each name starts an attempt that
+	 * reads the rest of the text. If one fails, then the nested ones have failed as well and are not repeated.
+	 *
+	 * @return	{@code null} if there are no type arguments. The parser is then somewhere behind {@code '<'}.
+	 */
+	@Nullable
+	private static List<Node> tryParseTypeArguments(Parser parser) {
+		int start = parser.peek().getStart();
+		if (parser.hasFailed(TYPE_ARGUMENTS, start)) {
+			return null;
+		}
+		List<Node> typeArguments = parseTypeArguments(parser, true);
+		if (typeArguments == null) {
+			parser.setFailed(TYPE_ARGUMENTS, start);
+		}
+		return typeArguments;
 	}
 
 	@Nullable

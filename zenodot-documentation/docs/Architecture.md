@@ -101,11 +101,13 @@ the label of a `case` with `NO_LAMBDA`, so that in `case 1 + B -> 10;` the `->` 
 
 ### Looking ahead and reading differently
 
-A parselet that declines need not go back itself. Two other cases need help of the parser:
+A parselet that declines need not go back itself. The other cases need help of the parser:
 
 - **`mark` and `reset`**: a parselet tries to read the text in one way, and goes back if that fails. `Parser.mark()` returns the state,
   and `Parser.reset(mark)` restores it, including the errors: what has been reported in between is discarded. `continueList` uses this
   to look for the closing bracket before it skips anything.
+- **`setFailed` and `hasFailed`**: attempts can be nested, e.g. in `a < b < c < d`, where type arguments could start at each `<`. The parser
+  remembers which ones have failed, so that they are not repeated. This is important because the timeout does not apply to the parser.
 - **`TokenContext`**: `peek` and `next` can read a token with other rules than those of the grammar. In `List<List<String>>`, the
   longest match at the end is the operator `>>`. The Java layer reads type arguments with a context in which `>` is always a token of
   its own.

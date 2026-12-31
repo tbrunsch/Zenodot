@@ -170,6 +170,27 @@ public class ProtectionTest
 		assertTrue(host.numSleepCalls <= 6, host.numSleepCalls + " calls");
 	}
 
+	/**
+	 * The timeout does not apply to the parser, so its effort must not explode. Each {@code '<'} could start type arguments.
+	 */
+	@ParameterizedTest
+	@ValueSource(strings = {"a<", "a.<", "a<b,", "a<b[", "(a<"})
+	public void testManyPossibleTypeArguments(String part) {
+		CodeParser parser = Parsers.createCodeParser(ParserSettingsBuilder.create().build());
+		String condition = String.join("", Collections.nCopies(700, part)) + "a";
+		if (part.equals("a<")) {
+			// now, all type arguments are complete, and only "::" is missing
+			String closedCondition = condition + String.join("", Collections.nCopies(700, ">")) + "a";
+			assertParsedQuickly(parser, closedCondition);
+		}
+		assertParsedQuickly(parser, condition);
+	}
+
+	private static void assertParsedQuickly(CodeParser parser, String condition) {
+		String code = String.join("", Collections.nCopies(15, "b = " + condition + "; "));
+		assertTimeoutPreemptively(Duration.ofSeconds(10), () -> assertThrows(ParseException.class, () -> parser.evaluate(code, null)));
+	}
+
 	@Test
 	public void testTypesThatGrowExponentially() throws ParseException {
 		StringBuilder code = new StringBuilder("import java.util.*; var a0 = Collections.singletonMap(1, 1);");

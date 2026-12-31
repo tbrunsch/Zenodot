@@ -130,6 +130,11 @@ public final class Parser
 	private int						statementDepth;
 
 	/**
+	 * See {@link #setFailed(Object, int)}
+	 */
+	private final Map<Object, Set<Integer>>	failedAttempts	= new HashMap<>();
+
+	/**
 	 * The restriction of the expression being parsed and its operands, see {@link ParseRestriction}
 	 */
 	@Nullable
@@ -868,6 +873,24 @@ public final class Parser
 		caretPassed = mark.caretPassed;
 		lastToken = mark.lastToken;
 		setPosition(mark.position);
+	}
+
+	/**
+	 * Remembers that the text at {@code position} cannot be parsed in a certain way, so that a parselet need not try it again, see
+	 * {@link #hasFailed(Object, int)}. This limits the effort if such attempts are nested in each other. {@link #reset(Mark)} keeps
+	 * this information, so the failure must only depend on the text and the position.
+	 *
+	 * @param attempt	identifies what has been tried, e.g. a constant of the grammar
+	 */
+	public void setFailed(Object attempt, int position) {
+		failedAttempts.computeIfAbsent(attempt, key -> new HashSet<>()).add(position);
+	}
+
+	/**
+	 * Returns whether {@link #setFailed(Object, int)} has been called with these arguments
+	 */
+	public boolean hasFailed(Object attempt, int position) {
+		return failedAttempts.getOrDefault(attempt, Collections.emptySet()).contains(position);
 	}
 
 	/**
