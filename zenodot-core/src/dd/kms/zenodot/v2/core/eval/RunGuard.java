@@ -10,7 +10,7 @@ import java.util.concurrent.Future;
 /**
  * Ends a run when its timeout is exceeded or its thread is interrupted. A run is e.g. a run of the {@link Evaluator} or of the Java
  * interpreter, or one call of a script lambda after its run. The evaluation calls {@link #step(String, Node)}
- * before every node of the syntax tree.<br>
+ * before every node of the syntax tree, and the parser {@link #step(String, int)} before every token.<br>
  * <br>
  * The guard remembers what has stopped the run: an abort, or a failure the evaluation passes to {@link #stop}, e.g. a
  * denied access. Every further step throws it again, and {@link #throwIfStopped()} does so at the end of the run. So
@@ -126,10 +126,17 @@ public final class RunGuard
 	 * the thread has been interrupted.
 	 */
 	public void step(String text, Node node) {
+		step(text, node.getStart());
+	}
+
+	/**
+	 * Like {@link #step(String, Node)}, but for work without a node, e.g. that of the parser
+	 */
+	public void step(String text, int position) {
 		throwIfStopped();
 		AbortReason reason = findAbortReason();
 		if (reason != null) {
-			throw abort(reason, text, node);
+			throw abort(reason, text, position);
 		}
 	}
 
@@ -140,12 +147,12 @@ public final class RunGuard
 	public void checkTimeout(String text, Node node) {
 		throwIfStopped();
 		if (timeoutExceeded) {
-			throw abort(AbortReason.TIMEOUT, text, node);
+			throw abort(AbortReason.TIMEOUT, text, node.getStart());
 		}
 	}
 
-	private ExecutionAbortedError abort(AbortReason reason, String text, Node node) {
-		return stop(new ExecutionAbortedError(reason, text, node.getStart(), describe(reason)));
+	private ExecutionAbortedError abort(AbortReason reason, String text, int position) {
+		return stop(new ExecutionAbortedError(reason, text, position, describe(reason)));
 	}
 
 	/**

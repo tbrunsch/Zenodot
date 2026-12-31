@@ -92,18 +92,22 @@ public final class Interpreter
 		return Value.indeterminate(thisType);
 	}
 
-	private ParsedText parse(Source source, Value thisValue, Expectation expectation) {
+	private ParsedText parse(Source source, Value thisValue, Expectation expectation) throws ExecutionAbortedException {
 		return parse(source, -1, thisValue, expectation);
 	}
 
 	/**
 	 * @param caretPosition	the position at which the text is to be completed, otherwise -1
 	 */
-	private ParsedText parse(Source source, int caretPosition, Value thisValue, Expectation expectation) {
-		ParseResult parseResult = source.code
-			? Parser.parseStatements(config.getGrammar(), source.text, caretPosition)
-			: Parser.parseExpression(config.getGrammar(), source.text, caretPosition);
-		return new ParsedText(parseResult, source.code, thisValue, variables, expectation);
+	private ParsedText parse(Source source, int caretPosition, Value thisValue, Expectation expectation) throws ExecutionAbortedException {
+		try {
+			ParseResult parseResult = RunGuard.run(settings.getTimeout(), guard -> source.code
+				? Parser.parseStatements(config.getGrammar(), source.text, caretPosition, guard)
+				: Parser.parseExpression(config.getGrammar(), source.text, caretPosition, guard));
+			return new ParsedText(parseResult, source.code, thisValue, variables, expectation);
+		} catch (ExecutionAbortedError e) {
+			throw new ExecutionAbortedException(e);
+		}
 	}
 
 	/**
@@ -320,7 +324,7 @@ public final class Interpreter
 	}
 
 	/**
-	 * Executes a run over the tree. All runs of the interpreter start here, so each of them gets a guard that ends with it.
+	 * Executes a run over the tree. All of them start here, so each one gets a guard that ends with it, like the parser.
 	 */
 	private <T, E extends Exception> T run(ParsedText text, boolean tolerant, boolean collectConstructUses, @Nullable Node completionTarget, int caretPosition, RunBody<T, E> body) throws E {
 		return RunGuard.run(settings.getTimeout(), guard ->
@@ -502,7 +506,7 @@ public final class Interpreter
 	/**
 	 * A name is resolved without {@code this}
 	 */
-	private ParsedText parseName(String name) {
+	private ParsedText parseName(String name) throws ExecutionAbortedException {
 		return parse(new Source(name, false), thisType(JavaTypes.NULL_TYPE), Expectation.NONE);
 	}
 

@@ -107,7 +107,7 @@ A parselet that declines need not go back itself. The other cases need help of t
   and `Parser.reset(mark)` restores it, including the errors: what has been reported in between is discarded. `continueList` uses this
   to look for the closing bracket before it skips anything.
 - **`setFailed` and `hasFailed`**: attempts can be nested, e.g. in `a < b < c < d`, where type arguments could start at each `<`. The parser
-  remembers which ones have failed, so that they are not repeated. This is important because the timeout does not apply to the parser.
+  remembers which ones have failed, so that they are not repeated.
 - **`TokenContext`**: `peek` and `next` can read a token with other rules than those of the grammar. In `List<List<String>>`, the
   longest match at the end is the operator `>>`. The Java layer reads type arguments with a context in which `>` is always a token of
   its own.
@@ -231,11 +231,14 @@ sequenceDiagram
 ### Execution limits
 
 Each run gets a `RunGuard` (`zenodot-core`) with the timeout of the settings from `RunGuard.run(timeout, body)`. This
-is the only way to get a guard, and it is finished when the body ends. There are three callers: `Interpreter.run`, through which
-all runs of the interpreter go, `Lambdas.invoke` for calls after the run, and the core `Evaluator`. The `RunState` holds the guard, and
+is the only way to get a guard, and it is finished when the body ends. There are four callers: `Interpreter.run`, through which
+all runs of the interpreter go, `Interpreter.parse`, `Lambdas.invoke` for calls after the run, and the core `Evaluator`. The `RunState` holds the guard, and
 the root context of the run gets it. `Context.evaluate` calls `guard.step(...)` before it looks up the handler, so every node is a
 step, including nodes of extensions. If the timeout has been exceeded or the thread has been interrupted, the step throws an
 `ExecutionAbortedError`; `Interpreter` turns it into an `ExecutionAbortedException` at the end of the run.
+
+The parser takes a step whenever it reads a token (`Parser.peek`). So the guard also ends its loops and repeated attempts, including those
+of parselets of extensions. Without a guard, e.g. in tests, the parser is not limited.
 
 **Watchdog:** if there is a timeout, the guard registers an alarm at the `Watchdog`, a daemon thread that all runs share and
 that ends when it has not been needed for some seconds. The alarm first marks the guard (`timeoutExceeded`) and then interrupts

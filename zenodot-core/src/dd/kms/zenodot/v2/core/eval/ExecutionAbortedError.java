@@ -32,7 +32,7 @@ public class ExecutionAbortedError extends Error
 	}
 
 	/**
-	 * The start of the node that was about to be evaluated when the abort happened
+	 * The start of the node that was about to be evaluated or of the text that was about to be parsed when the abort happened
 	 */
 	public int getPosition() {
 		return position;

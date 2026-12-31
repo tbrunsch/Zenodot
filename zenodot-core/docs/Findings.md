@@ -618,6 +618,6 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     the branch. Statements of extensions do not do this, so the variables are not visible in their bodies. In contrast to Java 17, but like
     Java 21, the type of the operand may be a subtype of that of the pattern. Loops did not become slower (measured).
   - Attempts to read type arguments can be nested (`a < b < c < d`). Without a memory of failed attempts, a chain of 800 took seconds, and
-    `a<b, a<b, …` did so even before type arguments of method references existed. The timeout does not apply to the parser.
+    `a<b, a<b, …` did so even before type arguments of method references existed.
 - Test counts of the last full run: `zenodot-core` 76, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
   23,198 (4 skipped as in the old suite), `zenodot-documentation` 40, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.

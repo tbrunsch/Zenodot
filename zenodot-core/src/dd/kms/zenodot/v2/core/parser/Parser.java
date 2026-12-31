@@ -1,6 +1,7 @@
 package dd.kms.zenodot.v2.core.parser;
 
 import dd.kms.zenodot.v2.core.common.Nullable;
+import dd.kms.zenodot.v2.core.eval.RunGuard;
 import dd.kms.zenodot.v2.core.grammar.Grammar;
 import dd.kms.zenodot.v2.core.grammar.InfixEntry;
 import dd.kms.zenodot.v2.core.grammar.PrefixParselet;
@@ -38,7 +39,17 @@ public final class Parser
 	 * Parses {@code text} as one expression to complete it at {@code caretPosition} (see {@link TokenType#CARET})
 	 */
 	public static ParseResult parseExpression(Grammar grammar, String text, int caretPosition) {
-		return parse(grammar, text, caretPosition, Parser::parseExpressionText);
+		return parse(grammar, text, caretPosition, null, Parser::parseExpressionText);
+	}
+
+	/**
+	 * Like {@link #parseExpression(Grammar, String, int)}, but {@code guard} is checked before each token, so that a timeout or an
+	 * interrupt also ends the parser: {@code RunGuard.run(timeout, guard -> Parser.parseExpression(grammar, text, -1, guard))}
+	 *
+	 * @param caretPosition	negative if the text is not to be completed
+	 */
+	public static ParseResult parseExpression(Grammar grammar, String text, int caretPosition, RunGuard guard) {
+		return parse(grammar, text, caretPosition, guard, Parser::parseExpressionText);
 	}
 
 	private static Node parseExpressionText(Parser parser) {
@@ -60,12 +71,26 @@ public final class Parser
 	 * Parses {@code text} as a sequence of statements to complete it at {@code caretPosition} (see {@link TokenType#CARET})
 	 */
 	public static ParseResult parseStatements(Grammar grammar, String text, int caretPosition) {
-		return parse(grammar, text, caretPosition, parser -> new SequenceNode(0, text.length(), parser.parseStatementsUntil()));
+		return parse(grammar, text, caretPosition, null, Parser::parseStatementsText);
 	}
 
-	private static ParseResult parse(Grammar grammar, String text, int caretPosition, Function<Parser, Node> parseFunction) {
+	/**
+	 * Like {@link #parseStatements(Grammar, String, int)}, but with a guard, see
+	 * {@link #parseExpression(Grammar, String, int, RunGuard)}
+	 *
+	 * @param caretPosition	negative if the text is not to be completed
+	 */
+	public static ParseResult parseStatements(Grammar grammar, String text, int caretPosition, RunGuard guard) {
+		return parse(grammar, text, caretPosition, guard, Parser::parseStatementsText);
+	}
+
+	private static Node parseStatementsText(Parser parser) {
+		return new SequenceNode(0, parser.text.length(), parser.parseStatementsUntil());
+	}
+
+	private static ParseResult parse(Grammar grammar, String text, int caretPosition, @Nullable RunGuard guard, Function<Parser, Node> parseFunction) {
 		try {
-			Parser parser = new Parser(grammar, text, caretPosition);
+			Parser parser = new Parser(grammar, text, caretPosition, guard);
 			Node root = parseFunction.apply(parser);
 			parser.expectEndOfText();
 			return new ParseResult(text, root, parser.getErrors());
@@ -109,6 +134,12 @@ public final class Parser
 	private final int				caretPosition;
 
 	/**
+	 * Ends the parser if its timeout is exceeded, {@code null} if it is not limited
+	 */
+	@Nullable
+	private final RunGuard			guard;
+
+	/**
 	 * Set as soon as the caret token has been consumed or skipped
 	 */
 	private boolean					caretPassed;
@@ -145,13 +176,14 @@ public final class Parser
 	private Token					cachedToken;
 
 	public Parser(Grammar grammar, String text) {
-		this(grammar, text, NO_CARET);
+		this(grammar, text, NO_CARET, null);
 	}
 
-	private Parser(Grammar grammar, String text, int caretPosition) {
+	private Parser(Grammar grammar, String text, int caretPosition, @Nullable RunGuard guard) {
 		this.grammar = grammar;
 		this.text = text;
 		this.caretPosition = caretPosition;
+		this.guard = guard;
 	}
 
 	public Grammar getGrammar() {
@@ -226,6 +258,10 @@ public final class Parser
 	public Token peek(TokenContext context) {
 		if (cachedPosition == position && cachedContext == context) {
 			return cachedToken;
+		}
+		if (guard != null) {
+			// all loops and all backtracking read tokens
+			guard.step(text, position);
 		}
 		List<Token> faultyTrivia = new ArrayList<>();
 		int tokenStart = Tokenizer.skipTrivia(text, position, context, faultyTrivia);

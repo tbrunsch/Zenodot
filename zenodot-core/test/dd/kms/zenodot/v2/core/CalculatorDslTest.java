@@ -7,6 +7,7 @@ import dd.kms.zenodot.v2.core.eval.EvaluationException;
 import dd.kms.zenodot.v2.core.eval.EvaluationRun;
 import dd.kms.zenodot.v2.core.eval.Evaluator;
 import dd.kms.zenodot.v2.core.eval.ExecutionAbortedError;
+import dd.kms.zenodot.v2.core.eval.RunGuard;
 import dd.kms.zenodot.v2.core.eval.Scope;
 import dd.kms.zenodot.v2.core.grammar.Grammar;
 import dd.kms.zenodot.v2.core.nodes.Node;
@@ -29,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -307,6 +309,19 @@ class CalculatorDslTest
 		ExecutionAbortedError e = assertThrows(ExecutionAbortedError.class, () -> evaluator.evaluate(Parser.parseExpression(GRAMMAR, "wait(1)"), new Scope<>()));
 		assertEquals(AbortReason.TIMEOUT, e.getReason());
 		assertFalse(Thread.interrupted());
+	}
+
+	/**
+	 * With a guard, an abort also ends the parser
+	 */
+	@Test
+	void testAbortOfParser() {
+		assertFalse(RunGuard.run(Optional.empty(), guard -> Parser.parseExpression(GRAMMAR, "1 + 2", -1, guard)).hasSyntaxErrors());
+		Thread.currentThread().interrupt();
+		ExecutionAbortedError e = assertThrows(ExecutionAbortedError.class, () -> RunGuard.run(Optional.empty(), guard -> Parser.parseStatements(GRAMMAR, "1 + 2;", -1, guard)));
+		assertTrue(Thread.interrupted());
+		assertEquals(AbortReason.INTERRUPTED, e.getReason());
+		assertEquals(0, e.getPosition());
 	}
 
 	@Test

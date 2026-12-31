@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
@@ -53,6 +54,25 @@ public class ExecutionAbortTest
 		ExecutionAbortedException e = assertThrows(ExecutionAbortedException.class, () -> parser.evaluate(ENDLESS_LOOP, new TestClass()));
 		assertEquals(AbortReason.TIMEOUT, e.getReason());
 		assertTrue(Duration.ofNanos(System.nanoTime() - start).compareTo(Duration.ofSeconds(5)) < 0, "The timeout fired too late");
+	}
+
+	/**
+	 * For each unclosed bracket, the parser looks for the closing one, so it would need about a minute for this text
+	 */
+	@Test
+	public void testTimeoutOfParser() {
+		CodeParser parser = createParser(ParserSettingsBuilder.create().timeout(TIMEOUT).build());
+		String statement = String.join("", Collections.nCopies(200, "a::b(")) + "; ";
+		String code = String.join("", Collections.nCopies(400, statement));
+		assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+			ExecutionAbortedException e = assertThrows(ExecutionAbortedException.class, () -> parser.evaluate(code, null));
+			assertEquals(AbortReason.TIMEOUT, e.getReason());
+			assertThrows(ExecutionAbortedException.class, () -> parser.compile(code, null));
+			assertThrows(ExecutionAbortedException.class, () -> parser.getCompletions(code, code.length(), null));
+			assertThrows(ExecutionAbortedError.class, () -> parser.getConstructs(code, null));
+			// the abort does not affect later runs
+			assertEquals(1, parser.evaluate("return 1;", null));
+		});
 	}
 
 	/**

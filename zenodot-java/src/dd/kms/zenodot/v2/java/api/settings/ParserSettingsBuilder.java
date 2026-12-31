@@ -134,9 +134,10 @@ public final class ParserSettingsBuilder
 	 * The timeout applies to every run of the interpreter. A call of a parser method (e.g. {@code getCompletions}) usually consists of one
 	 * run; {@code evaluate} runs an analysis before the execution, except for expressions
 	 * under {@link EvaluationMode#DYNAMIC_TYPING}. Each run gets the full time. The analysis evaluates each node about
-	 * once, so it is usually short compared to the execution. The first run that needs the class index also builds it, unless
+	 * once, so it is usually short compared to the execution. The parser also gets the full time, although it usually only needs
+	 * milliseconds. The first run that needs the class index also builds it, unless
 	 * {@link dd.kms.zenodot.v2.java.api.Parsers#preloadClasses()} has been called before.
-	 * When the timeout is exceeded, the run is aborted with an {@link dd.kms.zenodot.v2.java.api.ExecutionAbortedException}.<br>
+	 * When the timeout is exceeded, the run or the parser is aborted with an {@link dd.kms.zenodot.v2.java.api.ExecutionAbortedException}.<br>
 	 * <br>
 	 * The timeout does not apply to what a text returns, e.g. to calls of a lambda after the run that created it. This includes the
 	 * lambdas of a {@link dd.kms.zenodot.v2.java.api.LambdaExpressionParser}. To limit them, wrap the calls in
