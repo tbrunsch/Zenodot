@@ -48,7 +48,7 @@ than the introduction.
 | Loops in extension statements | Extras | `EvaluationContext` offers no targets for `break` and `continue`, no resolution of type nodes and no conversion for assignments, so an extension cannot add a statement like `repeat (3) { … }` with the behaviour of Java's loops. |
 | Helper classes in public packages | Docs | Some public packages contain classes that only the implementation uses. Move them. |
 | `assert` | Java 8 | Small, plus a setting (Java's default is off). |
-| Several bounds | Java 8 | For `T extends Number & Comparable<T>` only the first bound is considered, so an unknown `T` has no `compareTo`. |
+| Several bounds | Java 8 | For `T extends Number & Comparable<T>` only the first bound is considered, so an unknown `T` has no `compareTo`. Rare: in the public classes of the `java.*` packages of `java.base`, only 2 of 10,803 public methods (`Collections.min`, `Collections.max`) and no class have several bounds. Inferred types are not affected. |
 | Lambda changes a captured local | Java 8 | Lambdas capture the live scope, so a lambda can change an outer local, which Java rejects. Reject assignments to outer locals inside a lambda body. |
 | Labels for `break`/`continue` | Script | Additional statement parselet. |
 | Local and anonymous classes | Script | Needs types declared in the script (type model) and, for classes that are not interfaces, bytecode generation. |
