@@ -8,6 +8,9 @@ import dd.kms.zenodot.v2.java.api.ResolverBuilder;
 import dd.kms.zenodot.v2.java.api.ZenodotExtension;
 
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -80,6 +83,35 @@ public final class JavaTagFile implements ZenodotExtension
 			throw new TagFileException(errors);
 		}
 		return new JavaTagFile(file, tagsByConstruct, warnings);
+	}
+
+	/**
+	 * Security tags for the public API of the {@code java.*} modules of Java 8 to 25, e.g. "file modification" for
+	 * {@code Files.write}. The tags are described in the file {@code jdk-tags.txt}. Which members exist depends on the version of Java, so
+	 * {@link #getWarnings()} is usually not empty.<br>
+	 * <br>
+	 * The file names what is known to be dangerous. This helps to ask a user before an access or to find dangerous entries of an allow
+	 * list, but forbidding these members does not protect an application: other libraries are missing, and so are members nobody has thought of.
+	 */
+	public static JavaTagFile jdk() {
+		return loadResource("jdk-tags.txt");
+	}
+
+	/**
+	 * Security tags for the classes of Zenodot, with the same tags as {@link #jdk()}: a script can create its own parser and execute text that the
+	 * listeners of its own parser do not see. The file is {@code zenodot-tags.txt}. If an extension module is not on the class path, its
+	 * entries are listed in {@link #getWarnings()}.
+	 */
+	public static JavaTagFile zenodot() {
+		return loadResource("zenodot-tags.txt");
+	}
+
+	private static JavaTagFile loadResource(String name) {
+		try (Reader reader = new InputStreamReader(JavaTagFile.class.getResourceAsStream(name), StandardCharsets.UTF_8)) {
+			return load(TagFile.read(reader));
+		} catch (IOException | TagFileException e) {
+			throw new IllegalStateException("Error loading " + name, e);
+		}
 	}
 
 	/**

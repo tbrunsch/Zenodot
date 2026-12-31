@@ -640,6 +640,19 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     subclasses. All 21 scripts are rejected by the check and by the listener.
   - What a tag file cannot protect against (same test): an allowed method calls others (`Runnable.run()` of the application, `String.format` calls `toString()`),
     `Channel#*` includes inherited members, a field can be written, and the elements of a returned array can be changed. Neither does it limit time, memory or stack.
-- Test counts of the last full run: `zenodot-core` 98, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
+- Security tags (2027-01-01), `jdk-tags.txt` and `zenodot-tags.txt`:
+  - The members were selected by hand. To find forgotten ones, two lists of Java 17 were compared with the file: members with a parameter such as `File`, `Path`, `URL` or
+    `InputSource`, and members that reach a check of the `SecurityManager` within three calls. The rest was reviewed and is untagged on purpose, e.g.
+    `new InputStreamReader(…)`, which reads a property. For Java 18 to 25, only the list of new members was reviewed. The file is not complete.
+  - Each entry exists in at least one of the versions 8, 11, 17 and 25, so there are no typing errors. Ignored entries: 92 in Java 8, 50 in Java 11, 40 in Java 17 and 35 in
+    Java 25.
+  - With default settings, XML from a script loads an external entity in Java 8 and 17 (tested with a local server): `DocumentBuilder`, `SAXParser`, `XMLReader`,
+    `XMLInputFactory`, `Transformer`, `TransformerFactory`, `SchemaFactory`, `Validator`, `XPath` and `LSParser`. `Properties.loadFromXML`, `Preferences.importPreferences`,
+    `XMLDecoder` and (Java 8) `JAXB.unmarshal` did not request it.
+  - An XSLT stylesheet can call Java methods with default settings (tested with `System.getProperty` in Java 8 and 17), so it has the tag "code injection".
+  - `java.util.spi.ToolProvider` runs `javac` and `jar` within the process. No list contained it; it was found by chance.
+  - Loading the JDK file takes about 130 ms the first time and 25 ms afterwards. A script with three calls and a listener takes 132 instead of 66 µs with it (Java 17,
+    minimum of 12 rounds).
+- Test counts of the last full run: `zenodot-core` 99, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
   23,272 (4 skipped as in the old suite), `zenodot-documentation` 59, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196,
-  `tag-files-v2-tests` 96.
+  `tag-files-v2-tests` 129.

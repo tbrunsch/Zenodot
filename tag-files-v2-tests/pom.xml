@@ -37,5 +37,12 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- has entries in zenodot-tags.txt -->
+        <dependency>
+            <groupId>dd.kms.zenodot</groupId>
+            <artifactId>directory-completions-v2</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 </project>

@@ -1,0 +1,1170 @@
+// Security tags for the public API of the java.* modules, Java 8 to 25. Load it with JavaTagFile.jdk().
+
+// The tags say what a call can cause directly. They serve to ask a user, to log accesses or to find dangerous entries of an allow list.
+// They are no protection on their own, because the list cannot be complete.
+
+// Only opening a file or a connection has a tag, not each later read or write of the stream. Entries for all members (#*) also
+// contain harmless methods, but they cover methods that are added in later versions of Java.
+
+@tag file: Names, reads or changes files
+@tag file reference -> file: Creates an object that stands for a file, but does not access the file
+@tag file access -> file: Accesses the file system
+@tag file read -> file access: Reads files, directories or their attributes
+@tag file modification -> file access: Creates, changes or deletes files or directories
+@tag network access: Connects to other computers, waits for connections or looks up their names
+@tag database access: Connects to a database, reads from it or changes it
+@tag external process: Starts or ends programs
+@tag xxe -> file read, network access: Parses XML and may load external entities, unless the parser has been configured differently
+@tag code execution: Executes code that Zenodot does not see, e.g. native functions
+@tag code injection -> code execution: Executes text as code
+@tag reflection -> code execution: Finds or accesses members by their names
+@tag class loading -> code execution: Loads classes or native libraries by their names
+@tag deserialization -> code execution: Creates objects from data, which may execute any code of their classes
+@tag thread: Starts, uses or ends other threads
+@tag global state: Changes settings that the whole application uses, or ends the application
+@tag environment: Reads properties of the system, the application or the user
+@tag desktop: Uses the desktop outside of the application, e.g. mouse, clipboard and printers
+
+java.applet.Applet#getAudioClip(*)  file read, network access
+java.applet.Applet#getImage(*)      file read, network access
+java.applet.Applet#newAudioClip(*)  file read, network access
+java.applet.Applet#play(*)          file read, network access
+
+java.applet.AppletContext#getAudioClip(*)  file read, network access
+java.applet.AppletContext#getImage(*)      file read, network access
+java.applet.AppletContext#showDocument(*)  external process
+
+java.awt.Desktop#*                       desktop
+java.awt.Desktop#browse(*)               external process
+java.awt.Desktop#browseFileDirectory(*)  external process
+java.awt.Desktop#edit(*)                 external process
+java.awt.Desktop#mail(*)                 external process
+java.awt.Desktop#moveToTrash(*)          file modification
+java.awt.Desktop#open(*)                 external process
+java.awt.Desktop#openHelpViewer(*)       external process
+java.awt.Desktop#print(*)                external process
+
+java.awt.EventQueue#invokeAndWait(*)  thread
+java.awt.EventQueue#invokeLater(*)    thread
+
+java.awt.Font#createFont(int, java.io.File)  file read
+java.awt.Font#createFonts(java.io.File)      file read
+
+java.awt.KeyboardFocusManager#*  desktop
+
+java.awt.MouseInfo#*  desktop
+
+java.awt.Robot#*  desktop
+
+java.awt.SystemTray#*  desktop
+
+java.awt.Taskbar#*  desktop
+
+java.awt.Toolkit#addAWTEventListener(*)         desktop
+java.awt.Toolkit#createImage(java.lang.String)  file read
+java.awt.Toolkit#createImage(java.net.URL)      file read, network access
+java.awt.Toolkit#getImage(*)                    file read, network access
+java.awt.Toolkit#getPrintJob(*)                 desktop
+java.awt.Toolkit#getSystemClipboard(*)          desktop
+java.awt.Toolkit#getSystemEventQueue(*)         desktop
+java.awt.Toolkit#getSystemSelection(*)          desktop
+java.awt.Toolkit#removeAWTEventListener(*)      desktop
+
+java.awt.color.ICC_Profile#getInstance(java.lang.String)  file read
+java.awt.color.ICC_Profile#write(java.lang.String)        file modification
+
+java.awt.datatransfer.Clipboard#*  desktop
+
+java.awt.print.PrinterJob#*  desktop
+
+java.beans.Beans#instantiate(*)      class loading, deserialization
+java.beans.Beans#setDesignTime(*)    global state
+java.beans.Beans#setGuiAvailable(*)  global state
+
+java.beans.EventHandler#*  reflection
+
+java.beans.Expression#*  reflection
+
+java.beans.Introspector#getBeanInfo(*)            reflection
+java.beans.Introspector#setBeanInfoSearchPath(*)  global state
+
+java.beans.PropertyDescriptor#new(*)             reflection
+java.beans.PropertyDescriptor#getReadMethod(*)   reflection
+java.beans.PropertyDescriptor#getWriteMethod(*)  reflection
+
+java.beans.PropertyEditorManager#registerEditor(*)       global state
+java.beans.PropertyEditorManager#setEditorSearchPath(*)  global state
+
+java.beans.Statement#*  reflection
+
+java.beans.XMLDecoder#createHandler(*)  deserialization
+java.beans.XMLDecoder#readObject(*)     deserialization
+
+java.beans.XMLEncoder#writeExpression(*)  reflection
+java.beans.XMLEncoder#writeObject(*)      reflection
+java.beans.XMLEncoder#writeStatement(*)   reflection
+
+java.io.File#new(*)               file reference
+java.io.File#canExecute(*)        file read
+java.io.File#canRead(*)           file read
+java.io.File#canWrite(*)          file read
+java.io.File#createNewFile(*)     file modification
+java.io.File#createTempFile(*)    file modification
+java.io.File#delete(*)            file modification
+java.io.File#deleteOnExit(*)      file modification
+java.io.File#exists(*)            file read
+java.io.File#getCanonicalFile(*)  file read
+java.io.File#getCanonicalPath(*)  file read
+java.io.File#getFreeSpace(*)      file read
+java.io.File#getTotalSpace(*)     file read
+java.io.File#getUsableSpace(*)    file read
+java.io.File#isDirectory(*)       file read
+java.io.File#isFile(*)            file read
+java.io.File#isHidden(*)          file read
+java.io.File#lastModified(*)      file read
+java.io.File#length(*)            file read
+java.io.File#list(*)              file read
+java.io.File#listFiles(*)         file read
+java.io.File#listRoots(*)         file read
+java.io.File#mkdir(*)             file modification
+java.io.File#mkdirs(*)            file modification
+java.io.File#renameTo(*)          file modification
+java.io.File#setExecutable(*)     file modification
+java.io.File#setLastModified(*)   file modification
+java.io.File#setReadOnly(*)       file modification
+java.io.File#setReadable(*)       file modification
+java.io.File#setWritable(*)       file modification
+
+java.io.FileInputStream#new(*)  file read
+
+java.io.FileOutputStream#new(*)  file modification
+
+java.io.FileReader#new(*)  file read
+
+java.io.FileWriter#new(*)  file modification
+
+java.io.ObjectInput#readObject(*)  deserialization
+
+java.io.ObjectInputFilter.Config#setSerialFilter(*)         global state
+java.io.ObjectInputFilter.Config#setSerialFilterFactory(*)  global state
+
+java.io.ObjectInputStream#defaultReadObject(*)  deserialization
+java.io.ObjectInputStream#readFields(*)         deserialization
+java.io.ObjectInputStream#readObject(*)         deserialization
+java.io.ObjectInputStream#readUnshared(*)       deserialization
+
+java.io.PrintStream#new(java.io.File)                                file modification
+java.io.PrintStream#new(java.io.File, java.lang.String)              file modification
+java.io.PrintStream#new(java.io.File, java.nio.charset.Charset)      file modification
+java.io.PrintStream#new(java.lang.String)                            file modification
+java.io.PrintStream#new(java.lang.String, java.lang.String)          file modification
+java.io.PrintStream#new(java.lang.String, java.nio.charset.Charset)  file modification
+
+java.io.PrintWriter#new(java.io.File)                                file modification
+java.io.PrintWriter#new(java.io.File, java.lang.String)              file modification
+java.io.PrintWriter#new(java.io.File, java.nio.charset.Charset)      file modification
+java.io.PrintWriter#new(java.lang.String)                            file modification
+java.io.PrintWriter#new(java.lang.String, java.lang.String)          file modification
+java.io.PrintWriter#new(java.lang.String, java.nio.charset.Charset)  file modification
+
+java.io.RandomAccessFile#new(*)  file read, file modification
+
+java.lang.Boolean#getBoolean(*)  environment
+
+java.lang.Class#forName(*)                  class loading
+java.lang.Class#getClasses(*)               reflection
+java.lang.Class#getConstructor(*)           reflection
+java.lang.Class#getConstructors(*)          reflection
+java.lang.Class#getDeclaredClasses(*)       reflection
+java.lang.Class#getDeclaredConstructor(*)   reflection
+java.lang.Class#getDeclaredConstructors(*)  reflection
+java.lang.Class#getDeclaredField(*)         reflection
+java.lang.Class#getDeclaredFields(*)        reflection
+java.lang.Class#getDeclaredMethod(*)        reflection
+java.lang.Class#getDeclaredMethods(*)       reflection
+java.lang.Class#getEnclosingConstructor(*)  reflection
+java.lang.Class#getEnclosingMethod(*)       reflection
+java.lang.Class#getField(*)                 reflection
+java.lang.Class#getFields(*)                reflection
+java.lang.Class#getMethod(*)                reflection
+java.lang.Class#getMethods(*)               reflection
+java.lang.Class#getRecordComponents(*)      reflection
+java.lang.Class#getResourceAsStream(*)      file read
+java.lang.Class#newInstance(*)              reflection
+
+java.lang.ClassLoader#clearAssertionStatus(*)       global state
+java.lang.ClassLoader#getResourceAsStream(*)        file read
+java.lang.ClassLoader#getSystemResourceAsStream(*)  file read
+java.lang.ClassLoader#loadClass(*)                  class loading
+java.lang.ClassLoader#setClassAssertionStatus(*)    global state
+java.lang.ClassLoader#setDefaultAssertionStatus(*)  global state
+java.lang.ClassLoader#setPackageAssertionStatus(*)  global state
+
+java.lang.Integer#getInteger(*)  environment
+
+java.lang.Long#getLong(*)  environment
+
+java.lang.Module#addExports(*)           global state
+java.lang.Module#addOpens(*)             global state
+java.lang.Module#getResourceAsStream(*)  file read
+
+java.lang.ModuleLayer#defineModules(*)                 class loading
+java.lang.ModuleLayer#defineModulesWithManyLoaders(*)  class loading
+java.lang.ModuleLayer#defineModulesWithOneLoader(*)    class loading
+
+java.lang.ModuleLayer.Controller#addExports(*)          global state
+java.lang.ModuleLayer.Controller#addOpens(*)            global state
+java.lang.ModuleLayer.Controller#enableNativeAccess(*)  global state
+
+java.lang.Process#destroy(*)          external process
+java.lang.Process#destroyForcibly(*)  external process
+
+java.lang.ProcessBuilder#*  external process
+
+java.lang.ProcessBuilder.Redirect#appendTo(*)  file reference
+java.lang.ProcessBuilder.Redirect#from(*)      file reference
+java.lang.ProcessBuilder.Redirect#to(*)        file reference
+
+java.lang.ProcessHandle#allProcesses(*)     environment
+java.lang.ProcessHandle#children(*)         environment
+java.lang.ProcessHandle#current(*)          environment
+java.lang.ProcessHandle#descendants(*)      environment
+java.lang.ProcessHandle#destroy(*)          external process
+java.lang.ProcessHandle#destroyForcibly(*)  external process
+java.lang.ProcessHandle#info(*)             environment
+java.lang.ProcessHandle#of(*)               environment
+java.lang.ProcessHandle#parent(*)           environment
+
+java.lang.Runtime#addShutdownHook(*)      global state
+java.lang.Runtime#exec(*)                 external process
+java.lang.Runtime#exit(*)                 global state
+java.lang.Runtime#halt(*)                 global state
+java.lang.Runtime#load(*)                 class loading
+java.lang.Runtime#loadLibrary(*)          class loading
+java.lang.Runtime#removeShutdownHook(*)   global state
+java.lang.Runtime#runFinalizersOnExit(*)  global state
+
+java.lang.System#clearProperty(*)        global state
+java.lang.System#exit(*)                 global state
+java.lang.System#getProperties(*)        environment
+java.lang.System#getProperty(*)          environment
+java.lang.System#getenv(*)               environment
+java.lang.System#load(*)                 class loading
+java.lang.System#loadLibrary(*)          class loading
+java.lang.System#runFinalizersOnExit(*)  global state
+java.lang.System#setErr(*)               global state
+java.lang.System#setIn(*)                global state
+java.lang.System#setOut(*)               global state
+java.lang.System#setProperties(*)        global state
+java.lang.System#setProperty(*)          global state
+java.lang.System#setSecurityManager(*)   global state
+
+java.lang.Thread#getAllStackTraces(*)                   environment
+java.lang.Thread#interrupt(*)                           thread
+java.lang.Thread#resume(*)                              thread
+java.lang.Thread#setDefaultUncaughtExceptionHandler(*)  global state
+java.lang.Thread#start(*)                               thread
+java.lang.Thread#startVirtualThread(*)                  thread
+java.lang.Thread#stop(*)                                thread
+java.lang.Thread#suspend(*)                             thread
+
+java.lang.Thread.Builder#start(*)  thread
+
+java.lang.ThreadGroup#destroy(*)    thread
+java.lang.ThreadGroup#enumerate(*)  thread
+java.lang.ThreadGroup#interrupt(*)  thread
+java.lang.ThreadGroup#resume(*)     thread
+java.lang.ThreadGroup#stop(*)       thread
+java.lang.ThreadGroup#suspend(*)    thread
+
+java.lang.foreign.AddressLayout#withTargetLayout(*)  code execution
+
+java.lang.foreign.Linker#*  code execution
+
+java.lang.foreign.MemorySegment#reinterpret(*)  code execution
+
+java.lang.foreign.SymbolLookup#libraryLookup(*)  class loading
+java.lang.foreign.SymbolLookup#loaderLookup(*)   class loading
+
+java.lang.instrument.Instrumentation#*  class loading
+
+java.lang.invoke.LambdaMetafactory#*  reflection
+
+java.lang.invoke.MethodHandle#invoke(*)               reflection
+java.lang.invoke.MethodHandle#invokeExact(*)          reflection
+java.lang.invoke.MethodHandle#invokeWithArguments(*)  reflection
+
+java.lang.invoke.MethodHandleProxies#asInterfaceInstance(*)  reflection
+
+java.lang.invoke.MethodHandles#privateLookupIn(*)  reflection
+java.lang.invoke.MethodHandles#reflectAs(*)        reflection
+
+java.lang.invoke.MethodHandles.Lookup#*                                  reflection
+java.lang.invoke.MethodHandles.Lookup#defineClass(*)                     class loading
+java.lang.invoke.MethodHandles.Lookup#defineHiddenClass(*)               class loading
+java.lang.invoke.MethodHandles.Lookup#defineHiddenClassWithClassData(*)  class loading
+java.lang.invoke.MethodHandles.Lookup#findClass(*)                       class loading
+
+java.lang.management.ManagementFactory#getPlatformMBeanServer(*)  reflection
+java.lang.management.ManagementFactory#getRuntimeMXBean(*)        environment
+java.lang.management.ManagementFactory#newPlatformMXBeanProxy(*)  reflection
+
+java.lang.module.ModuleFinder#of(*)  file read
+
+java.lang.reflect.AccessibleObject#setAccessible(*)     reflection
+java.lang.reflect.AccessibleObject#trySetAccessible(*)  reflection
+
+java.lang.reflect.Constructor#newInstance(*)    reflection
+java.lang.reflect.Constructor#setAccessible(*)  reflection
+
+java.lang.reflect.Field#get(*)            reflection
+java.lang.reflect.Field#getBoolean(*)     reflection
+java.lang.reflect.Field#getByte(*)        reflection
+java.lang.reflect.Field#getChar(*)        reflection
+java.lang.reflect.Field#getDouble(*)      reflection
+java.lang.reflect.Field#getFloat(*)       reflection
+java.lang.reflect.Field#getInt(*)         reflection
+java.lang.reflect.Field#getLong(*)        reflection
+java.lang.reflect.Field#getShort(*)       reflection
+java.lang.reflect.Field#set(*)            reflection
+java.lang.reflect.Field#setAccessible(*)  reflection
+java.lang.reflect.Field#setBoolean(*)     reflection
+java.lang.reflect.Field#setByte(*)        reflection
+java.lang.reflect.Field#setChar(*)        reflection
+java.lang.reflect.Field#setDouble(*)      reflection
+java.lang.reflect.Field#setFloat(*)       reflection
+java.lang.reflect.Field#setInt(*)         reflection
+java.lang.reflect.Field#setLong(*)        reflection
+java.lang.reflect.Field#setShort(*)       reflection
+
+java.lang.reflect.InvocationHandler#invoke(*)         reflection
+java.lang.reflect.InvocationHandler#invokeDefault(*)  reflection
+
+java.lang.reflect.Method#invoke(*)         reflection
+java.lang.reflect.Method#setAccessible(*)  reflection
+
+java.lang.reflect.Proxy#getInvocationHandler(*)  reflection
+java.lang.reflect.Proxy#getProxyClass(*)         reflection
+java.lang.reflect.Proxy#newProxyInstance(*)      reflection
+
+java.math.BigInteger#parallelMultiply(*)  thread
+
+java.net.Authenticator#requestPasswordAuthentication(*)  network access
+java.net.Authenticator#setDefault(*)                     global state
+
+java.net.CookieHandler#setDefault(*)  global state
+
+java.net.DatagramSocket#*                                network access
+java.net.DatagramSocket#setDatagramSocketImplFactory(*)  global state
+
+java.net.HttpURLConnection#setFollowRedirects(*)  global state
+
+java.net.InetAddress#getAllByName(*)          network access
+java.net.InetAddress#getByName(*)             network access
+java.net.InetAddress#getCanonicalHostName(*)  network access
+java.net.InetAddress#getHostName(*)           network access
+java.net.InetAddress#getLocalHost(*)          network access, environment
+java.net.InetAddress#isReachable(*)           network access
+
+java.net.InetSocketAddress#new(java.lang.String, int)  network access
+java.net.InetSocketAddress#getHostName(*)              network access
+
+java.net.MulticastSocket#*  network access
+
+java.net.NetworkInterface#getByIndex(*)            environment
+java.net.NetworkInterface#getByInetAddress(*)      environment
+java.net.NetworkInterface#getByName(*)             environment
+java.net.NetworkInterface#getNetworkInterfaces(*)  environment
+java.net.NetworkInterface#networkInterfaces(*)     environment
+
+java.net.ProxySelector#setDefault(*)  global state
+
+java.net.ResponseCache#setDefault(*)  global state
+
+java.net.ServerSocket#*                    network access
+java.net.ServerSocket#setSocketFactory(*)  global state
+
+java.net.Socket#*                        network access
+java.net.Socket#setSocketImplFactory(*)  global state
+
+java.net.URL#equals(*)                      network access
+java.net.URL#getContent(*)                  file read, network access
+java.net.URL#hashCode(*)                    network access
+java.net.URL#openConnection(*)              file read, network access
+java.net.URL#openStream(*)                  file read, network access
+java.net.URL#sameFile(*)                    network access
+java.net.URL#setURLStreamHandlerFactory(*)  global state
+
+java.net.URLClassLoader#*               class loading
+java.net.URLClassLoader#new(*)          file read, network access
+java.net.URLClassLoader#newInstance(*)  file read, network access
+
+java.net.URLConnection#connect(*)                                      file read, network access
+java.net.URLConnection#getContent(*)                                   file read, network access
+java.net.URLConnection#getInputStream(*)                               file read, network access
+java.net.URLConnection#getOutputStream(*)                              network access
+java.net.URLConnection#setContentHandlerFactory(*)                     global state
+java.net.URLConnection#setDefaultAllowUserInteraction(*)               global state
+java.net.URLConnection#setDefaultRequestProperty(*)                    global state
+java.net.URLConnection#setDefaultUseCaches(boolean)                    global state
+java.net.URLConnection#setDefaultUseCaches(java.lang.String, boolean)  global state
+java.net.URLConnection#setFileNameMap(*)                               global state
+
+java.net.http.HttpClient#send(*)       network access
+java.net.http.HttpClient#sendAsync(*)  network access
+
+java.net.http.HttpRequest.BodyPublishers#ofFile(*)  file read
+
+java.net.http.HttpResponse.BodyHandlers#ofFile(*)          file modification
+java.net.http.HttpResponse.BodyHandlers#ofFileDownload(*)  file modification
+
+java.net.http.HttpResponse.BodySubscribers#ofFile(*)  file modification
+
+java.net.http.WebSocket.Builder#buildAsync(*)  network access
+
+java.net.spi.InetAddressResolver#lookupByAddress(*)  network access
+java.net.spi.InetAddressResolver#lookupByName(*)     network access
+
+java.nio.channels.AsynchronousChannelGroup#withCachedThreadPool(*)  thread
+java.nio.channels.AsynchronousChannelGroup#withFixedThreadPool(*)   thread
+java.nio.channels.AsynchronousChannelGroup#withThreadPool(*)        thread
+
+java.nio.channels.AsynchronousFileChannel#open(*)  file read, file modification
+
+java.nio.channels.AsynchronousServerSocketChannel#accept(*)  network access
+java.nio.channels.AsynchronousServerSocketChannel#bind(*)    network access
+java.nio.channels.AsynchronousServerSocketChannel#open(*)    network access
+
+java.nio.channels.AsynchronousSocketChannel#bind(*)     network access
+java.nio.channels.AsynchronousSocketChannel#connect(*)  network access
+java.nio.channels.AsynchronousSocketChannel#open(*)     network access
+
+java.nio.channels.DatagramChannel#bind(*)     network access
+java.nio.channels.DatagramChannel#connect(*)  network access
+java.nio.channels.DatagramChannel#open(*)     network access
+java.nio.channels.DatagramChannel#receive(*)  network access
+java.nio.channels.DatagramChannel#send(*)     network access
+
+java.nio.channels.FileChannel#open(*)  file read, file modification
+
+java.nio.channels.MulticastChannel#join(*)  network access
+
+java.nio.channels.NetworkChannel#bind(*)  network access
+
+java.nio.channels.ServerSocketChannel#accept(*)  network access
+java.nio.channels.ServerSocketChannel#bind(*)    network access
+java.nio.channels.ServerSocketChannel#open(*)    network access
+
+java.nio.channels.SocketChannel#bind(*)     network access
+java.nio.channels.SocketChannel#connect(*)  network access
+java.nio.channels.SocketChannel#open(*)     network access
+
+java.nio.channels.spi.SelectorProvider#*  network access
+
+java.nio.file.FileStore#getAttribute(*)               file read
+java.nio.file.FileStore#getFileStoreAttributeView(*)  file read
+java.nio.file.FileStore#getTotalSpace(*)              file read
+java.nio.file.FileStore#getUnallocatedSpace(*)        file read
+java.nio.file.FileStore#getUsableSpace(*)             file read
+java.nio.file.FileStore#isReadOnly(*)                 file read
+
+java.nio.file.FileSystem#getFileStores(*)  file read
+java.nio.file.FileSystem#getPath(*)        file reference
+
+java.nio.file.FileSystems#newFileSystem(*)  file read, file modification
+
+java.nio.file.Files#*                           file access
+java.nio.file.Files#copy(*)                     file read, file modification
+java.nio.file.Files#createDirectories(*)        file modification
+java.nio.file.Files#createDirectory(*)          file modification
+java.nio.file.Files#createFile(*)               file modification
+java.nio.file.Files#createLink(*)               file modification
+java.nio.file.Files#createSymbolicLink(*)       file modification
+java.nio.file.Files#createTempDirectory(*)      file modification
+java.nio.file.Files#createTempFile(*)           file modification
+java.nio.file.Files#delete(*)                   file modification
+java.nio.file.Files#deleteIfExists(*)           file modification
+java.nio.file.Files#exists(*)                   file read
+java.nio.file.Files#find(*)                     file read
+java.nio.file.Files#getAttribute(*)             file read
+java.nio.file.Files#getFileAttributeView(*)     file read, file modification
+java.nio.file.Files#getFileStore(*)             file read
+java.nio.file.Files#getLastModifiedTime(*)      file read
+java.nio.file.Files#getOwner(*)                 file read
+java.nio.file.Files#getPosixFilePermissions(*)  file read
+java.nio.file.Files#isDirectory(*)              file read
+java.nio.file.Files#isExecutable(*)             file read
+java.nio.file.Files#isHidden(*)                 file read
+java.nio.file.Files#isReadable(*)               file read
+java.nio.file.Files#isRegularFile(*)            file read
+java.nio.file.Files#isSameFile(*)               file read
+java.nio.file.Files#isSymbolicLink(*)           file read
+java.nio.file.Files#isWritable(*)               file read
+java.nio.file.Files#lines(*)                    file read
+java.nio.file.Files#list(*)                     file read
+java.nio.file.Files#mismatch(*)                 file read
+java.nio.file.Files#move(*)                     file modification
+java.nio.file.Files#newBufferedReader(*)        file read
+java.nio.file.Files#newBufferedWriter(*)        file modification
+java.nio.file.Files#newByteChannel(*)           file read, file modification
+java.nio.file.Files#newDirectoryStream(*)       file read
+java.nio.file.Files#newInputStream(*)           file read
+java.nio.file.Files#newOutputStream(*)          file modification
+java.nio.file.Files#notExists(*)                file read
+java.nio.file.Files#probeContentType(*)         file read
+java.nio.file.Files#readAllBytes(*)             file read
+java.nio.file.Files#readAllLines(*)             file read
+java.nio.file.Files#readAttributes(*)           file read
+java.nio.file.Files#readString(*)               file read
+java.nio.file.Files#readSymbolicLink(*)         file read
+java.nio.file.Files#setAttribute(*)             file modification
+java.nio.file.Files#setLastModifiedTime(*)      file modification
+java.nio.file.Files#setOwner(*)                 file modification
+java.nio.file.Files#setPosixFilePermissions(*)  file modification
+java.nio.file.Files#size(*)                     file read
+java.nio.file.Files#walk(*)                     file read
+java.nio.file.Files#walkFileTree(*)             file read
+java.nio.file.Files#write(*)                    file modification
+java.nio.file.Files#writeString(*)              file modification
+
+java.nio.file.Path#of(*)                             file reference
+java.nio.file.Path#register(*)                       file read
+java.nio.file.Path#resolve(java.lang.String)         file reference
+java.nio.file.Path#resolveSibling(java.lang.String)  file reference
+java.nio.file.Path#toRealPath(*)                     file read
+
+java.nio.file.Paths#get(*)  file reference
+
+java.nio.file.attribute.AclFileAttributeView#getAcl(*)  file read
+java.nio.file.attribute.AclFileAttributeView#setAcl(*)  file modification
+
+java.nio.file.attribute.BasicFileAttributeView#readAttributes(*)  file read
+java.nio.file.attribute.BasicFileAttributeView#setTimes(*)        file modification
+
+java.nio.file.attribute.DosFileAttributeView#setArchive(*)   file modification
+java.nio.file.attribute.DosFileAttributeView#setHidden(*)    file modification
+java.nio.file.attribute.DosFileAttributeView#setReadOnly(*)  file modification
+java.nio.file.attribute.DosFileAttributeView#setSystem(*)    file modification
+
+java.nio.file.attribute.FileOwnerAttributeView#getOwner(*)  file read
+java.nio.file.attribute.FileOwnerAttributeView#setOwner(*)  file modification
+
+java.nio.file.attribute.PosixFileAttributeView#setGroup(*)        file modification
+java.nio.file.attribute.PosixFileAttributeView#setPermissions(*)  file modification
+
+java.nio.file.attribute.UserDefinedFileAttributeView#delete(*)  file modification
+java.nio.file.attribute.UserDefinedFileAttributeView#list(*)    file read
+java.nio.file.attribute.UserDefinedFileAttributeView#read(*)    file read
+java.nio.file.attribute.UserDefinedFileAttributeView#size(*)    file read
+java.nio.file.attribute.UserDefinedFileAttributeView#write(*)   file modification
+
+java.nio.file.spi.FileSystemProvider#*           file access
+java.nio.file.spi.FileSystemProvider#getPath(*)  file reference
+
+java.rmi.MarshalledObject#get(*)  deserialization
+
+java.rmi.Naming#*  network access, deserialization
+
+java.rmi.registry.LocateRegistry#*  network access
+
+java.rmi.registry.Registry#*  network access, deserialization
+
+java.rmi.server.RMIClassLoader#*                  class loading
+java.rmi.server.RMIClassLoader#loadClass(*)       network access
+java.rmi.server.RMIClassLoader#loadProxyClass(*)  network access
+
+java.rmi.server.RMIClientSocketFactory#createSocket(*)  network access
+
+java.rmi.server.RMIServerSocketFactory#createServerSocket(*)  network access
+
+java.rmi.server.RMISocketFactory#createServerSocket(*)  network access
+java.rmi.server.RMISocketFactory#createSocket(*)        network access
+java.rmi.server.RMISocketFactory#setFailureHandler(*)   global state
+java.rmi.server.RMISocketFactory#setSocketFactory(*)    global state
+
+java.rmi.server.UnicastRemoteObject#exportObject(*)  network access
+
+java.security.KeyStore#getInstance(java.io.File, char[])                                     file read
+java.security.KeyStore#getInstance(java.io.File, java.security.KeyStore.LoadStoreParameter)  file read
+
+java.security.KeyStore.Builder#newInstance(java.io.File, java.security.KeyStore.ProtectionParameter)                                            file read
+java.security.KeyStore.Builder#newInstance(java.lang.String, java.security.Provider, java.io.File, java.security.KeyStore.ProtectionParameter)  file read
+
+java.security.Policy#setPolicy(*)  global state
+
+java.security.Security#addProvider(*)       global state
+java.security.Security#getProperty(*)       environment
+java.security.Security#insertProviderAt(*)  global state
+java.security.Security#removeProvider(*)    global state
+java.security.Security#setProperty(*)       global state
+
+java.security.SignedObject#getObject(*)  deserialization
+
+java.sql.Connection#abort(*)             database access
+java.sql.Connection#commit(*)            database access
+java.sql.Connection#createStatement(*)   database access
+java.sql.Connection#prepareCall(*)       database access
+java.sql.Connection#prepareStatement(*)  database access
+java.sql.Connection#rollback(*)          database access
+java.sql.Connection#setCatalog(*)        database access
+java.sql.Connection#setSchema(*)         database access
+
+java.sql.Driver#connect(*)  network access, database access
+
+java.sql.DriverManager#deregisterDriver(*)  global state
+java.sql.DriverManager#getConnection(*)     network access, database access
+java.sql.DriverManager#registerDriver(*)    global state
+java.sql.DriverManager#setLogStream(*)      global state
+java.sql.DriverManager#setLogWriter(*)      global state
+java.sql.DriverManager#setLoginTimeout(*)   global state
+
+java.sql.PreparedStatement#addBatch(*)            database access
+java.sql.PreparedStatement#execute(*)             database access
+java.sql.PreparedStatement#executeLargeUpdate(*)  database access
+java.sql.PreparedStatement#executeQuery(*)        database access
+java.sql.PreparedStatement#executeUpdate(*)       database access
+
+java.sql.ResultSet#deleteRow(*)  database access
+java.sql.ResultSet#insertRow(*)  database access
+java.sql.ResultSet#updateRow(*)  database access
+
+java.sql.Statement#addBatch(*)            database access
+java.sql.Statement#execute(*)             database access
+java.sql.Statement#executeBatch(*)        database access
+java.sql.Statement#executeLargeBatch(*)   database access
+java.sql.Statement#executeLargeUpdate(*)  database access
+java.sql.Statement#executeQuery(*)        database access
+java.sql.Statement#executeUpdate(*)       database access
+
+java.util.Arrays#parallelPrefix(*)  thread
+java.util.Arrays#parallelSetAll(*)  thread
+java.util.Arrays#parallelSort(*)    thread
+
+java.util.Collection#parallelStream(*)  thread
+
+java.util.Formatter#new(java.io.File)                                                  file modification
+java.util.Formatter#new(java.io.File, java.lang.String)                                file modification
+java.util.Formatter#new(java.io.File, java.lang.String, java.util.Locale)              file modification
+java.util.Formatter#new(java.io.File, java.nio.charset.Charset, java.util.Locale)      file modification
+java.util.Formatter#new(java.lang.String)                                              file modification
+java.util.Formatter#new(java.lang.String, java.lang.String)                            file modification
+java.util.Formatter#new(java.lang.String, java.lang.String, java.util.Locale)          file modification
+java.util.Formatter#new(java.lang.String, java.nio.charset.Charset, java.util.Locale)  file modification
+
+java.util.Locale#setDefault(*)  global state
+
+java.util.ResourceBundle#getBundle(*)  file read, class loading
+
+java.util.Scanner#new(java.io.File)                                  file read
+java.util.Scanner#new(java.io.File, java.lang.String)                file read
+java.util.Scanner#new(java.io.File, java.nio.charset.Charset)        file read
+java.util.Scanner#new(java.nio.file.Path)                            file read
+java.util.Scanner#new(java.nio.file.Path, java.lang.String)          file read
+java.util.Scanner#new(java.nio.file.Path, java.nio.charset.Charset)  file read
+
+java.util.ServiceLoader#load(*)           class loading
+java.util.ServiceLoader#loadInstalled(*)  class loading
+
+java.util.TimeZone#setDefault(*)  global state
+
+java.util.Timer#new(*)                  thread
+java.util.Timer#schedule(*)             thread
+java.util.Timer#scheduleAtFixedRate(*)  thread
+
+java.util.concurrent.CompletableFuture#acceptEitherAsync(*)          thread
+java.util.concurrent.CompletableFuture#applyToEitherAsync(*)         thread
+java.util.concurrent.CompletableFuture#completeAsync(*)              thread
+java.util.concurrent.CompletableFuture#completeOnTimeout(*)          thread
+java.util.concurrent.CompletableFuture#delayedExecutor(*)            thread
+java.util.concurrent.CompletableFuture#exceptionallyAsync(*)         thread
+java.util.concurrent.CompletableFuture#exceptionallyComposeAsync(*)  thread
+java.util.concurrent.CompletableFuture#handleAsync(*)                thread
+java.util.concurrent.CompletableFuture#orTimeout(*)                  thread
+java.util.concurrent.CompletableFuture#runAfterBothAsync(*)          thread
+java.util.concurrent.CompletableFuture#runAfterEitherAsync(*)        thread
+java.util.concurrent.CompletableFuture#runAsync(*)                   thread
+java.util.concurrent.CompletableFuture#supplyAsync(*)                thread
+java.util.concurrent.CompletableFuture#thenAcceptAsync(*)            thread
+java.util.concurrent.CompletableFuture#thenAcceptBothAsync(*)        thread
+java.util.concurrent.CompletableFuture#thenApplyAsync(*)             thread
+java.util.concurrent.CompletableFuture#thenCombineAsync(*)           thread
+java.util.concurrent.CompletableFuture#thenComposeAsync(*)           thread
+java.util.concurrent.CompletableFuture#thenRunAsync(*)               thread
+java.util.concurrent.CompletableFuture#whenCompleteAsync(*)          thread
+
+java.util.concurrent.CompletionService#submit(*)  thread
+
+java.util.concurrent.CompletionStage#acceptEitherAsync(*)          thread
+java.util.concurrent.CompletionStage#applyToEitherAsync(*)         thread
+java.util.concurrent.CompletionStage#exceptionallyAsync(*)         thread
+java.util.concurrent.CompletionStage#exceptionallyComposeAsync(*)  thread
+java.util.concurrent.CompletionStage#handleAsync(*)                thread
+java.util.concurrent.CompletionStage#runAfterBothAsync(*)          thread
+java.util.concurrent.CompletionStage#runAfterEitherAsync(*)        thread
+java.util.concurrent.CompletionStage#thenAcceptAsync(*)            thread
+java.util.concurrent.CompletionStage#thenAcceptBothAsync(*)        thread
+java.util.concurrent.CompletionStage#thenApplyAsync(*)             thread
+java.util.concurrent.CompletionStage#thenCombineAsync(*)           thread
+java.util.concurrent.CompletionStage#thenComposeAsync(*)           thread
+java.util.concurrent.CompletionStage#thenRunAsync(*)               thread
+java.util.concurrent.CompletionStage#whenCompleteAsync(*)          thread
+
+java.util.concurrent.ConcurrentHashMap#forEach(long, java.util.function.BiConsumer)                               thread
+java.util.concurrent.ConcurrentHashMap#forEach(long, java.util.function.BiFunction, java.util.function.Consumer)  thread
+java.util.concurrent.ConcurrentHashMap#forEachEntry(*)                                                            thread
+java.util.concurrent.ConcurrentHashMap#forEachKey(*)                                                              thread
+java.util.concurrent.ConcurrentHashMap#forEachValue(*)                                                            thread
+java.util.concurrent.ConcurrentHashMap#reduce(*)                                                                  thread
+java.util.concurrent.ConcurrentHashMap#reduceEntries(*)                                                           thread
+java.util.concurrent.ConcurrentHashMap#reduceEntriesToDouble(*)                                                   thread
+java.util.concurrent.ConcurrentHashMap#reduceEntriesToInt(*)                                                      thread
+java.util.concurrent.ConcurrentHashMap#reduceEntriesToLong(*)                                                     thread
+java.util.concurrent.ConcurrentHashMap#reduceKeys(*)                                                              thread
+java.util.concurrent.ConcurrentHashMap#reduceKeysToDouble(*)                                                      thread
+java.util.concurrent.ConcurrentHashMap#reduceKeysToInt(*)                                                         thread
+java.util.concurrent.ConcurrentHashMap#reduceKeysToLong(*)                                                        thread
+java.util.concurrent.ConcurrentHashMap#reduceToDouble(*)                                                          thread
+java.util.concurrent.ConcurrentHashMap#reduceToInt(*)                                                             thread
+java.util.concurrent.ConcurrentHashMap#reduceToLong(*)                                                            thread
+java.util.concurrent.ConcurrentHashMap#reduceValues(*)                                                            thread
+java.util.concurrent.ConcurrentHashMap#reduceValuesToDouble(*)                                                    thread
+java.util.concurrent.ConcurrentHashMap#reduceValuesToInt(*)                                                       thread
+java.util.concurrent.ConcurrentHashMap#reduceValuesToLong(*)                                                      thread
+java.util.concurrent.ConcurrentHashMap#search(*)                                                                  thread
+java.util.concurrent.ConcurrentHashMap#searchEntries(*)                                                           thread
+java.util.concurrent.ConcurrentHashMap#searchKeys(*)                                                              thread
+java.util.concurrent.ConcurrentHashMap#searchValues(*)                                                            thread
+
+java.util.concurrent.Executor#execute(*)  thread
+
+java.util.concurrent.ExecutorService#invokeAll(*)    thread
+java.util.concurrent.ExecutorService#invokeAny(*)    thread
+java.util.concurrent.ExecutorService#shutdown(*)     thread
+java.util.concurrent.ExecutorService#shutdownNow(*)  thread
+java.util.concurrent.ExecutorService#submit(*)       thread
+
+java.util.concurrent.Executors#*  thread
+
+java.util.concurrent.ForkJoinPool#new(*)                       thread
+java.util.concurrent.ForkJoinPool#commonPool(*)                thread
+java.util.concurrent.ForkJoinPool#externalSubmit(*)            thread
+java.util.concurrent.ForkJoinPool#invoke(*)                    thread
+java.util.concurrent.ForkJoinPool#invokeAllUninterruptibly(*)  thread
+java.util.concurrent.ForkJoinPool#lazySubmit(*)                thread
+java.util.concurrent.ForkJoinPool#managedBlock(*)              thread
+java.util.concurrent.ForkJoinPool#submitWithTimeout(*)         thread
+
+java.util.concurrent.ForkJoinTask#fork(*)       thread
+java.util.concurrent.ForkJoinTask#invoke(*)     thread
+java.util.concurrent.ForkJoinTask#invokeAll(*)  thread
+
+java.util.concurrent.ScheduledExecutorService#schedule(*)                thread
+java.util.concurrent.ScheduledExecutorService#scheduleAtFixedRate(*)     thread
+java.util.concurrent.ScheduledExecutorService#scheduleWithFixedDelay(*)  thread
+
+java.util.concurrent.ScheduledThreadPoolExecutor#new(*)  thread
+
+java.util.concurrent.StructuredTaskScope#fork(*)  thread
+
+java.util.concurrent.SubmissionPublisher#consume(*)  thread
+java.util.concurrent.SubmissionPublisher#offer(*)    thread
+java.util.concurrent.SubmissionPublisher#submit(*)   thread
+
+java.util.concurrent.ThreadFactory#newThread(*)  thread
+
+java.util.concurrent.ThreadPoolExecutor#new(*)                     thread
+java.util.concurrent.ThreadPoolExecutor#prestartAllCoreThreads(*)  thread
+java.util.concurrent.ThreadPoolExecutor#prestartCoreThread(*)      thread
+
+java.util.concurrent.atomic.AtomicIntegerFieldUpdater#newUpdater(*)  reflection
+
+java.util.concurrent.atomic.AtomicLongFieldUpdater#newUpdater(*)  reflection
+
+java.util.concurrent.atomic.AtomicReferenceFieldUpdater#newUpdater(*)  reflection
+
+java.util.jar.JarFile#new(*)  file read
+
+java.util.logging.FileHandler#new(*)  file modification
+
+java.util.logging.LogManager#addLogger(*)            global state
+java.util.logging.LogManager#readConfiguration(*)    global state
+java.util.logging.LogManager#reset(*)                global state
+java.util.logging.LogManager#updateConfiguration(*)  global state
+
+java.util.logging.Logger#addHandler(*)            global state
+java.util.logging.Logger#removeHandler(*)         global state
+java.util.logging.Logger#setFilter(*)             global state
+java.util.logging.Logger#setLevel(*)              global state
+java.util.logging.Logger#setParent(*)             global state
+java.util.logging.Logger#setUseParentHandlers(*)  global state
+
+java.util.logging.SocketHandler#new(*)  network access
+
+java.util.prefs.Preferences#clear(*)              global state
+java.util.prefs.Preferences#exportNode(*)         environment
+java.util.prefs.Preferences#exportSubtree(*)      environment
+java.util.prefs.Preferences#flush(*)              global state
+java.util.prefs.Preferences#get(*)                environment
+java.util.prefs.Preferences#getBoolean(*)         environment
+java.util.prefs.Preferences#getByteArray(*)       environment
+java.util.prefs.Preferences#getDouble(*)          environment
+java.util.prefs.Preferences#getFloat(*)           environment
+java.util.prefs.Preferences#getInt(*)             environment
+java.util.prefs.Preferences#getLong(*)            environment
+java.util.prefs.Preferences#importPreferences(*)  global state
+java.util.prefs.Preferences#node(*)               global state
+java.util.prefs.Preferences#put(*)                global state
+java.util.prefs.Preferences#putBoolean(*)         global state
+java.util.prefs.Preferences#putByteArray(*)       global state
+java.util.prefs.Preferences#putDouble(*)          global state
+java.util.prefs.Preferences#putFloat(*)           global state
+java.util.prefs.Preferences#putInt(*)             global state
+java.util.prefs.Preferences#putLong(*)            global state
+java.util.prefs.Preferences#remove(*)             global state
+java.util.prefs.Preferences#removeNode(*)         global state
+java.util.prefs.Preferences#sync(*)               global state
+
+java.util.spi.ToolProvider#run(*)  file read, file modification, code injection
+
+java.util.stream.BaseStream#parallel(*)  thread
+
+java.util.stream.Gatherers#mapConcurrent(*)  thread
+
+java.util.stream.StreamSupport#doubleStream(*)  thread
+java.util.stream.StreamSupport#intStream(*)     thread
+java.util.stream.StreamSupport#longStream(*)    thread
+java.util.stream.StreamSupport#stream(*)        thread
+
+java.util.zip.ZipFile#new(*)  file read, file modification
+
+javax.crypto.SealedObject#getObject(*)  deserialization
+
+javax.imageio.ImageIO#createImageInputStream(*)                                            file read, file modification
+javax.imageio.ImageIO#createImageOutputStream(*)                                           file read, file modification
+javax.imageio.ImageIO#read(java.io.File)                                                   file read
+javax.imageio.ImageIO#read(java.net.URL)                                                   file read, network access
+javax.imageio.ImageIO#scanForPlugins(*)                                                    global state
+javax.imageio.ImageIO#setCacheDirectory(*)                                                 global state
+javax.imageio.ImageIO#setUseCache(*)                                                       global state
+javax.imageio.ImageIO#write(java.awt.image.RenderedImage, java.lang.String, java.io.File)  file modification
+
+javax.imageio.stream.FileCacheImageInputStream#new(*)  file modification
+
+javax.imageio.stream.FileCacheImageOutputStream#new(*)  file modification
+
+javax.imageio.stream.FileImageInputStream#new(*)  file read
+
+javax.imageio.stream.FileImageOutputStream#new(*)  file modification
+
+javax.management.MBeanServer#deserialize(*)    deserialization
+javax.management.MBeanServer#instantiate(*)    class loading
+javax.management.MBeanServer#registerMBean(*)  reflection
+
+javax.management.MBeanServerConnection#createMBean(*)      reflection, class loading
+javax.management.MBeanServerConnection#getAttribute(*)     reflection
+javax.management.MBeanServerConnection#getAttributes(*)    reflection
+javax.management.MBeanServerConnection#invoke(*)           reflection
+javax.management.MBeanServerConnection#setAttribute(*)     reflection
+javax.management.MBeanServerConnection#setAttributes(*)    reflection
+javax.management.MBeanServerConnection#unregisterMBean(*)  reflection
+
+javax.management.MBeanServerFactory#findMBeanServer(*)  reflection
+
+javax.management.loading.ClassLoaderRepository#*  class loading
+
+javax.management.loading.MLet#*                    class loading
+javax.management.loading.MLet#addURL(*)            network access
+javax.management.loading.MLet#getMBeansFromURL(*)  network access
+
+javax.management.loading.MLetMBean#*                    class loading
+javax.management.loading.MLetMBean#addURL(*)            network access
+javax.management.loading.MLetMBean#getMBeansFromURL(*)  network access
+
+javax.management.loading.PrivateMLet#*  class loading
+
+javax.management.modelmbean.RequiredModelMBean#getAttribute(*)        reflection
+javax.management.modelmbean.RequiredModelMBean#invoke(*)              reflection
+javax.management.modelmbean.RequiredModelMBean#setAttribute(*)        reflection
+javax.management.modelmbean.RequiredModelMBean#setManagedResource(*)  reflection
+
+javax.management.remote.JMXConnector#connect(*)  network access
+
+javax.management.remote.JMXConnectorFactory#connect(*)  network access
+
+javax.management.remote.JMXConnectorServerMBean#start(*)  network access
+
+javax.naming.Context#bind(*)               network access
+javax.naming.Context#createSubcontext(*)   network access
+javax.naming.Context#destroySubcontext(*)  network access
+javax.naming.Context#list(*)               network access
+javax.naming.Context#listBindings(*)       network access
+javax.naming.Context#lookup(*)             network access, class loading
+javax.naming.Context#lookupLink(*)         network access, class loading
+javax.naming.Context#rebind(*)             network access
+javax.naming.Context#rename(*)             network access
+javax.naming.Context#unbind(*)             network access
+
+javax.naming.InitialContext#doLookup(*)  network access, class loading
+
+javax.naming.directory.DirContext#bind(*)                      network access
+javax.naming.directory.DirContext#createSubcontext(*)          network access
+javax.naming.directory.DirContext#getAttributes(*)             network access
+javax.naming.directory.DirContext#getSchema(*)                 network access
+javax.naming.directory.DirContext#getSchemaClassDefinition(*)  network access
+javax.naming.directory.DirContext#modifyAttributes(*)          network access
+javax.naming.directory.DirContext#rebind(*)                    network access
+javax.naming.directory.DirContext#search(*)                    network access
+
+javax.naming.directory.InitialDirContext#new(*)  network access
+
+javax.naming.ldap.InitialLdapContext#new(*)  network access
+
+javax.naming.ldap.LdapContext#extendedOperation(*)  network access
+javax.naming.ldap.LdapContext#newInstance(*)        network access
+javax.naming.ldap.LdapContext#reconnect(*)          network access
+
+javax.naming.spi.NamingManager#getObjectInstance(*)                class loading
+javax.naming.spi.NamingManager#setInitialContextFactoryBuilder(*)  global state
+javax.naming.spi.NamingManager#setObjectFactoryBuilder(*)          global state
+
+javax.net.ServerSocketFactory#createServerSocket(*)  network access
+
+javax.net.SocketFactory#createSocket(*)  network access
+
+javax.net.ssl.HttpsURLConnection#setDefaultHostnameVerifier(*)  global state
+javax.net.ssl.HttpsURLConnection#setDefaultSSLSocketFactory(*)  global state
+
+javax.net.ssl.SSLContext#setDefault(*)  global state
+
+javax.print.DocPrintJob#print(*)  desktop
+
+javax.print.MultiDocPrintJob#print(*)  desktop
+
+javax.print.PrintServiceLookup#lookupDefaultPrintService(*)    desktop
+javax.print.PrintServiceLookup#lookupMultiDocPrintServices(*)  desktop
+javax.print.PrintServiceLookup#lookupPrintServices(*)          desktop
+
+javax.print.ServiceUI#printDialog(*)  desktop
+
+javax.print.StreamPrintServiceFactory#lookupStreamPrintServiceFactories(*)  desktop
+
+javax.script.Compilable#compile(*)  code injection
+
+javax.script.CompiledScript#eval(*)  code injection
+
+javax.script.Invocable#*  code injection
+
+javax.script.ScriptEngine#eval(*)  code injection
+
+javax.security.auth.kerberos.KeyTab#getInstance(*)  file read
+
+javax.security.auth.login.Configuration#setConfiguration(*)  global state
+
+javax.security.auth.login.LoginContext#new(*)  class loading
+
+javax.sound.SoundClip#createSoundClip(*)  file read
+
+javax.sound.midi.MidiSystem#getMidiFileFormat(java.io.File)                      file read
+javax.sound.midi.MidiSystem#getMidiFileFormat(java.net.URL)                      file read, network access
+javax.sound.midi.MidiSystem#getSequence(java.io.File)                            file read
+javax.sound.midi.MidiSystem#getSequence(java.net.URL)                            file read, network access
+javax.sound.midi.MidiSystem#getSoundbank(java.io.File)                           file read
+javax.sound.midi.MidiSystem#getSoundbank(java.net.URL)                           file read, network access
+javax.sound.midi.MidiSystem#write(javax.sound.midi.Sequence, int, java.io.File)  file modification
+
+javax.sound.midi.spi.MidiFileReader#getMidiFileFormat(java.io.File)  file read
+javax.sound.midi.spi.MidiFileReader#getMidiFileFormat(java.net.URL)  file read, network access
+javax.sound.midi.spi.MidiFileReader#getSequence(java.io.File)        file read
+javax.sound.midi.spi.MidiFileReader#getSequence(java.net.URL)        file read, network access
+
+javax.sound.midi.spi.MidiFileWriter#write(javax.sound.midi.Sequence, int, java.io.File)  file modification
+
+javax.sound.midi.spi.SoundbankReader#getSoundbank(java.io.File)  file read
+javax.sound.midi.spi.SoundbankReader#getSoundbank(java.net.URL)  file read, network access
+
+javax.sound.sampled.AudioSystem#getAudioFileFormat(java.io.File)                                                                     file read
+javax.sound.sampled.AudioSystem#getAudioFileFormat(java.net.URL)                                                                     file read, network access
+javax.sound.sampled.AudioSystem#getAudioInputStream(java.io.File)                                                                    file read
+javax.sound.sampled.AudioSystem#getAudioInputStream(java.net.URL)                                                                    file read, network access
+javax.sound.sampled.AudioSystem#write(javax.sound.sampled.AudioInputStream, javax.sound.sampled.AudioFileFormat.Type, java.io.File)  file modification
+
+javax.sound.sampled.spi.AudioFileReader#getAudioFileFormat(java.io.File)   file read
+javax.sound.sampled.spi.AudioFileReader#getAudioFileFormat(java.net.URL)   file read, network access
+javax.sound.sampled.spi.AudioFileReader#getAudioInputStream(java.io.File)  file read
+javax.sound.sampled.spi.AudioFileReader#getAudioInputStream(java.net.URL)  file read, network access
+
+javax.sound.sampled.spi.AudioFileWriter#write(javax.sound.sampled.AudioInputStream, javax.sound.sampled.AudioFileFormat.Type, java.io.File)  file modification
+
+javax.sql.ConnectionPoolDataSource#getPooledConnection(*)  network access, database access
+
+javax.sql.DataSource#getConnection(*)  network access, database access
+
+javax.sql.PooledConnection#getConnection(*)  database access
+
+javax.sql.RowSet#execute(*)  network access, database access
+
+javax.sql.XADataSource#getXAConnection(*)  network access, database access
+
+javax.sql.rowset.CachedRowSet#acceptChanges(*)  network access, database access
+javax.sql.rowset.CachedRowSet#execute(*)        network access, database access
+
+javax.sql.rowset.WebRowSet#readXml(*)  xxe
+
+javax.sql.rowset.spi.SyncFactory#registerProvider(*)    global state
+javax.sql.rowset.spi.SyncFactory#setJNDIContext(*)      global state
+javax.sql.rowset.spi.SyncFactory#setLogger(*)           global state
+javax.sql.rowset.spi.SyncFactory#unregisterProvider(*)  global state
+
+javax.swing.ImageIcon#new(java.lang.String)                    file read
+javax.swing.ImageIcon#new(java.lang.String, java.lang.String)  file read
+javax.swing.ImageIcon#new(java.net.URL)                        file read, network access
+javax.swing.ImageIcon#new(java.net.URL, java.lang.String)      file read, network access
+
+javax.swing.JEditorPane#new(java.lang.String)  file read, network access
+javax.swing.JEditorPane#new(java.net.URL)      file read, network access
+javax.swing.JEditorPane#setPage(*)             file read, network access
+
+javax.swing.JTable#print(*)  desktop
+
+javax.swing.SwingUtilities#invokeAndWait(*)  thread
+javax.swing.SwingUtilities#invokeLater(*)    thread
+
+javax.swing.SwingWorker#execute(*)  thread
+
+javax.swing.Timer#restart(*)  thread
+javax.swing.Timer#start(*)    thread
+
+javax.swing.UIManager#installLookAndFeel(*)        global state
+javax.swing.UIManager#put(*)                       global state
+javax.swing.UIManager#setInstalledLookAndFeels(*)  global state
+javax.swing.UIManager#setLookAndFeel(*)            class loading, global state
+
+javax.swing.filechooser.FileSystemView#*                    file access
+javax.swing.filechooser.FileSystemView#createFileObject(*)  file reference
+javax.swing.filechooser.FileSystemView#createNewFolder(*)   file modification
+javax.swing.filechooser.FileSystemView#getChild(*)          file reference
+javax.swing.filechooser.FileSystemView#getFiles(*)          file read
+
+javax.swing.plaf.basic.BasicDirectoryModel#renameFile(*)  file modification
+
+javax.swing.text.JTextComponent#print(*)  desktop
+
+javax.swing.text.html.StyleSheet#importStyleSheet(*)  file read, network access
+
+javax.tools.JavaCompiler#getTask(*)  code injection
+
+javax.tools.StandardJavaFileManager#*  file access
+
+javax.tools.Tool#run(*)  file read, file modification, code injection
+
+javax.tools.ToolProvider#getSystemDocumentationTool(*)  code injection
+javax.tools.ToolProvider#getSystemJavaCompiler(*)       code injection
+javax.tools.ToolProvider#getSystemToolClassLoader(*)    class loading
+
+javax.xml.bind.JAXB#marshal(java.lang.Object, java.io.File)       file modification, network access
+javax.xml.bind.JAXB#marshal(java.lang.Object, java.lang.String)   file modification, network access
+javax.xml.bind.JAXB#marshal(java.lang.Object, java.net.URI)       file modification, network access
+javax.xml.bind.JAXB#marshal(java.lang.Object, java.net.URL)       file modification, network access
+javax.xml.bind.JAXB#unmarshal(java.io.File, java.lang.Class)      file read, network access
+javax.xml.bind.JAXB#unmarshal(java.lang.String, java.lang.Class)  file read, network access
+javax.xml.bind.JAXB#unmarshal(java.net.URI, java.lang.Class)      file read, network access
+javax.xml.bind.JAXB#unmarshal(java.net.URL, java.lang.Class)      file read, network access
+
+javax.xml.bind.JAXBContext#newInstance(java.lang.String)                                        class loading
+javax.xml.bind.JAXBContext#newInstance(java.lang.String, java.lang.ClassLoader)                 class loading
+javax.xml.bind.JAXBContext#newInstance(java.lang.String, java.lang.ClassLoader, java.util.Map)  class loading
+
+javax.xml.bind.Marshaller#marshal(java.lang.Object, java.io.File)  file modification
+
+javax.xml.bind.Unmarshaller#unmarshal(java.io.File)  file read
+javax.xml.bind.Unmarshaller#unmarshal(java.net.URL)  file read, network access
+
+javax.xml.catalog.CatalogManager#catalog(*)          file read, network access
+javax.xml.catalog.CatalogManager#catalogResolver(*)  file read, network access
+
+javax.xml.crypto.URIDereferencer#dereference(*)  file read, network access
+
+javax.xml.crypto.dsig.XMLSignature#sign(*)      file read, network access
+javax.xml.crypto.dsig.XMLSignature#validate(*)  file read, network access
+
+javax.xml.crypto.dsig.XMLSignatureFactory#unmarshalXMLSignature(*)  file read, network access
+
+javax.xml.datatype.DatatypeFactory#newInstance(java.lang.String, java.lang.ClassLoader)  class loading
+
+javax.xml.parsers.DocumentBuilder#parse(*)  xxe
+
+javax.xml.parsers.DocumentBuilderFactory#newInstance(java.lang.String, java.lang.ClassLoader)  class loading
+
+javax.xml.parsers.SAXParser#parse(*)  xxe
+
+javax.xml.parsers.SAXParserFactory#newInstance(java.lang.String, java.lang.ClassLoader)  class loading
+
+javax.xml.soap.SOAPConnection#call(*)  network access
+javax.xml.soap.SOAPConnection#get(*)   network access
+
+javax.xml.stream.XMLInputFactory#createXMLEventReader(*)   xxe
+javax.xml.stream.XMLInputFactory#createXMLStreamReader(*)  xxe
+
+javax.xml.transform.Transformer#transform(*)  file modification, xxe, code injection
+
+javax.xml.transform.TransformerFactory#getAssociatedStylesheet(*)                            xxe
+javax.xml.transform.TransformerFactory#newInstance(java.lang.String, java.lang.ClassLoader)  class loading
+javax.xml.transform.TransformerFactory#newTemplates(*)                                       xxe, code injection
+javax.xml.transform.TransformerFactory#newTransformer(javax.xml.transform.Source)            xxe, code injection
+
+javax.xml.transform.sax.SAXTransformerFactory#newTemplatesHandler(*)                                code injection
+javax.xml.transform.sax.SAXTransformerFactory#newTransformerHandler(javax.xml.transform.Source)     xxe, code injection
+javax.xml.transform.sax.SAXTransformerFactory#newTransformerHandler(javax.xml.transform.Templates)  code injection
+javax.xml.transform.sax.SAXTransformerFactory#newXMLFilter(javax.xml.transform.Source)              xxe, code injection
+javax.xml.transform.sax.SAXTransformerFactory#newXMLFilter(javax.xml.transform.Templates)           code injection
+
+javax.xml.transform.stream.StreamResult#new(java.io.File)      file reference
+javax.xml.transform.stream.StreamResult#new(java.lang.String)  file reference
+javax.xml.transform.stream.StreamResult#setSystemId(*)         file reference
+
+javax.xml.transform.stream.StreamSource#new(java.io.File)      file reference
+javax.xml.transform.stream.StreamSource#new(java.lang.String)  file reference
+javax.xml.transform.stream.StreamSource#setSystemId(*)         file reference
+
+javax.xml.validation.SchemaFactory#newInstance(java.lang.String, java.lang.String, java.lang.ClassLoader)  class loading
+javax.xml.validation.SchemaFactory#newSchema(java.io.File)                                                 xxe
+javax.xml.validation.SchemaFactory#newSchema(java.net.URL)                                                 xxe
+javax.xml.validation.SchemaFactory#newSchema(javax.xml.transform.Source)                                   xxe
+javax.xml.validation.SchemaFactory#newSchema(javax.xml.transform.Source[])                                 xxe
+
+javax.xml.validation.Validator#validate(*)  xxe
+
+javax.xml.ws.Endpoint#publish(*)  network access
+
+javax.xml.ws.Service#new(*)     network access
+javax.xml.ws.Service#create(*)  network access
+
+javax.xml.xpath.XPath#evaluate(java.lang.String, org.xml.sax.InputSource)                             xxe
+javax.xml.xpath.XPath#evaluate(java.lang.String, org.xml.sax.InputSource, javax.xml.namespace.QName)  xxe
+javax.xml.xpath.XPath#evaluateExpression(java.lang.String, org.xml.sax.InputSource)                   xxe
+javax.xml.xpath.XPath#evaluateExpression(java.lang.String, org.xml.sax.InputSource, java.lang.Class)  xxe
+
+javax.xml.xpath.XPathExpression#evaluate(org.xml.sax.InputSource)                             xxe
+javax.xml.xpath.XPathExpression#evaluate(org.xml.sax.InputSource, javax.xml.namespace.QName)  xxe
+javax.xml.xpath.XPathExpression#evaluateExpression(org.xml.sax.InputSource)                   xxe
+javax.xml.xpath.XPathExpression#evaluateExpression(org.xml.sax.InputSource, java.lang.Class)  xxe
+
+javax.xml.xpath.XPathFactory#newInstance(java.lang.String, java.lang.String, java.lang.ClassLoader)  class loading
+
+org.omg.CORBA.ORB#init(*)              network access
+org.omg.CORBA.ORB#string_to_object(*)  network access
+
+org.w3c.dom.ls.LSParser#parse(*)             xxe
+org.w3c.dom.ls.LSParser#parseURI(*)          xxe
+org.w3c.dom.ls.LSParser#parseWithContext(*)  xxe
+
+org.w3c.dom.ls.LSSerializer#write(*)       file modification, network access
+org.w3c.dom.ls.LSSerializer#writeToURI(*)  file modification, network access
+
+org.xml.sax.Parser#parse(*)  xxe
+
+org.xml.sax.XMLReader#parse(*)  xxe
+
+org.xml.sax.helpers.ParserFactory#makeParser(*)  class loading
+
+org.xml.sax.helpers.XMLReaderFactory#createXMLReader(java.lang.String)  class loading

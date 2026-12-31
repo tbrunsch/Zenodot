@@ -1,0 +1,162 @@
+package dd.kms.zenodot.tests.tagfiles;
+
+import dd.kms.zenodot.v2.core.access.TagFile;
+import dd.kms.zenodot.v2.java.api.CodeParser;
+import dd.kms.zenodot.v2.java.api.EvaluationException;
+import dd.kms.zenodot.v2.java.api.Parsers;
+import dd.kms.zenodot.v2.java.api.result.ConstructReport;
+import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
+import dd.kms.zenodot.v2.tagfiles.JavaTagFile;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+/**
+ * The tag files for the JDK and for Zenodot itself
+ */
+public class SecurityTagsTest
+{
+	private static final JavaTagFile	JDK		= JavaTagFile.jdk();
+	private static final JavaTagFile	ZENODOT	= JavaTagFile.zenodot();
+
+	/**
+	 * Each line contains a script and the tags of all its accesses, without those they belong to
+	 */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', value = {
+		"new java.io.File(\"a\").getName();                                         | file reference",
+		"new java.io.File(\"a\").length();                                          | file read, file reference",
+		"java.nio.file.Files.delete(null);                                          | file access, file modification",
+		"java.nio.file.Paths.get(\"a\").toRealPath();                               | file read, file reference",
+		"new java.io.PrintStream(\"a\");                                            | file modification",
+		"new java.io.PrintStream(new java.io.ByteArrayOutputStream());              | ''",
+		"new java.util.Scanner(\"a\");                                              | ''",
+		"new java.net.URL(\"http://localhost\").openStream();                       | file read, network access",
+		"Runtime.getRuntime().exec(\"a\");                                          | external process",
+		"new ProcessBuilder(\"a\").start();                                         | external process",
+		"System.exit(0);                                                            | global state",
+		"System.getenv();                                                           | environment",
+		"Class.forName(\"a\").getMethod(\"b\").invoke(null);                        | class loading, reflection",
+		"new java.beans.Expression(null, \"a\", null).getValue();                   | reflection",
+		"new Thread(() -> {}).start();                                              | thread",
+		"java.util.concurrent.Executors.newCachedThreadPool().submit(() -> 1);      | thread",
+		"new java.net.URLClassLoader(null).loadClass(\"a\");                         | class loading, file read, network access",
+		"new javax.script.ScriptEngineManager().getEngineByName(\"a\").eval(\"b\");   | code injection",
+		"java.util.Arrays.asList(1).parallelStream().count();                       | thread",
+		"javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(\"a\"); | xxe",
+		"javax.xml.transform.TransformerFactory.newInstance().newTransformer();     | ''",
+		"java.sql.DriverManager.getConnection(\"a\").createStatement().executeQuery(\"b\"); | database access, network access",
+		// tags of interfaces and super classes
+		"java.util.concurrent.ThreadPoolExecutor e = null; e.execute(null);         | thread",
+		"java.io.ObjectInputStream s = null; s.readObject();                        | deserialization",
+		"javax.naming.InitialContext c = null; c.lookup(\"a\");                     | class loading, network access",
+		"java.util.ArrayList<String> l = new java.util.ArrayList<>(); l.add(\"a\"); l.size(); l.toString(); | ''",
+		"dd.kms.zenodot.v2.java.api.CodeParser p = null; p.evaluate(\"a\");         | code injection",
+		"dd.kms.zenodot.v2.java.api.CompiledExpression e = null; e.evaluate();      | code injection"
+	})
+	public void testTags(String script, String expectedTags) {
+		CodeParser parser = Parsers.createCodeParser(ParserSettingsBuilder.create().extension(JDK).extension(ZENODOT).build());
+		ConstructReport report = parser.getConstructs(script);
+		assertTrue(report.isComplete(), () -> report.getErrors().toString());
+		Set<String> tags = report.getUses().stream().flatMap(use -> use.getTags().stream()).collect(Collectors.toCollection(TreeSet::new));
+		assertEquals(expectedTags, String.join(", ", tags));
+	}
+
+	/**
+	 * A host asks the user before a script changes files. Here, the user always refuses.
+	 */
+	@Test
+	public void testListener(@TempDir Path directory) throws Exception {
+		Path file = directory.resolve("a.txt");
+		Files.write(file, new byte[]{ 1, 2, 3 });
+		CodeParser parser = Parsers.createCodeParser(ParserSettingsBuilder.create()
+			.extension(JDK)
+			.accessListener(access -> {
+				if (access.getTags(true).contains("file modification")) {
+					throw new SecurityException("refused");
+				}
+			})
+			.build());
+		assertEquals(3L, parser.evaluate("return length();", file.toFile()));
+		EvaluationException e = assertThrows(EvaluationException.class, () -> parser.evaluate("delete();", file.toFile()));
+		assertInstanceOf(SecurityException.class, e.getCause());
+		assertTrue(Files.exists(file));
+	}
+
+	/**
+	 * Finds the members an allow list should not contain, see the Extension Guide
+	 */
+	@Test
+	public void testCheckAllowList() throws Exception {
+		JavaTagFile allowList = JavaTagFile.load(TagFile.parse("java.util.List#* allowed"));
+		CodeParser parser = Parsers.createCodeParser(ParserSettingsBuilder.create().extension(JDK).extension(allowList).build());
+		Set<String> dangerousMembers = new TreeSet<>();
+		for (Method method : List.class.getMethods()) {
+			Set<String> tags = parser.getTags().getTags(method, List.class, true);
+			if (tags.contains("allowed") && tags.size() > 1) {
+				dangerousMembers.add(method.getName() + " " + new TreeSet<>(tags));
+			}
+		}
+		assertEquals(Collections.singleton("parallelStream [allowed, thread]"), dangerousMembers);
+	}
+
+	/**
+	 * An entry with a typing error would be ignored
+	 */
+	@Test
+	public void testZenodotHasNoWarnings() {
+		assertEquals(Collections.emptyList(), ZENODOT.getWarnings());
+	}
+
+	/**
+	 * Only members that have been removed from Java may be missing. Older versions than Java 25 do not have all members of the file.
+	 */
+	@Test
+	public void testJdkWarnings() {
+		assumeTrue(!System.getProperty("java.specification.version").startsWith("1.") && Integer.parseInt(System.getProperty("java.specification.version")) >= 25);
+		String unexpectedWarnings = JDK.getWarnings().stream()
+			.map(Object::toString)
+			.filter(warning -> !warning.matches(".*('javax\\.xml\\.(bind|soap|ws)\\.|'org\\.omg\\.|'java\\.applet\\.|'javax\\.management\\.loading\\.\\w*MLet|'runFinalizersOnExit').*"))
+			.filter(warning -> !warning.matches(".*'java\\.lang\\.Thread(Group)?' has no method '(resume|stop|suspend)'"))
+			.collect(Collectors.joining("\n"));
+		assertEquals("", unexpectedWarnings);
+	}
+
+	@Test
+	public void testAllTagsAreDescribed() throws Exception {
+		TagFile jdk = read("jdk-tags.txt");
+		TagFile zenodot = read("zenodot-tags.txt");
+		for (TagFile file : new TagFile[]{ jdk, zenodot }) {
+			for (TagFile.Entry entry : file.getEntries()) {
+				assertTrue(file.getTagInfos().keySet().containsAll(entry.getTags()), entry::toString);
+			}
+			file.getTagInfos().values().forEach(info -> assertTrue(file.getTagInfos().keySet().containsAll(info.getParents())));
+		}
+		zenodot.getTagInfos().forEach((tag, info) -> {
+			assertEquals(jdk.getTagInfos().get(tag).getDescription(), info.getDescription());
+			assertEquals(jdk.getTagInfos().get(tag).getParents(), info.getParents());
+		});
+	}
+
+	private static TagFile read(String name) throws Exception {
+		try (Reader reader = new InputStreamReader(JavaTagFile.class.getResourceAsStream(name), StandardCharsets.UTF_8)) {
+			return TagFile.read(reader);
+		}
+	}
+}

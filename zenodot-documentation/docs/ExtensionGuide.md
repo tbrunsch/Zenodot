@@ -9,7 +9,7 @@ All examples are taken from tests, so they compile and work:
 |---|---|
 | Tags | `zenodot-java-tests/.../tests/v2/TagTest` |
 | Access listeners, allow list | `zenodot-java-tests/.../tests/v2/AccessListenerTest` |
-| Tag files | `tag-files-v2-tests/.../JavaTagFileTest`, `AllowListTest`, `ApiDescriptionTest` |
+| Tag files | `tag-files-v2-tests/.../JavaTagFileTest`, `AllowListTest`, `ApiDescriptionTest`, `SecurityTagsTest` |
 | String literal completions | `zenodot-java-tests/.../tests/v2/StringLiteralExtensionTest` |
 | Operator `?.` | `zenodot-java-tests/.../tests/v2/SafeNavigationExtensionTest` |
 | Syntax with raw characters | module `custom-hierarchy-v2` |
@@ -212,6 +212,61 @@ interface Iterable<T>
   has been compiled with `-parameters`.
 - The description contains the public members that the files allow, not what `ParserSettingsBuilder.tag` allows in addition. For `Channel#*`, it omits the
   methods of `Object`, unless `Channel` overrides them.
+
+#### Security tags for Java and Zenodot
+
+The module contains two finished files. `JavaTagFile.jdk()` has tags for the members of the `java.*` modules that need attention, `JavaTagFile.zenodot()`
+for those of Zenodot. For example, a host can ask the user before a script changes files:
+
+```java
+ParserSettings settings = ParserSettingsBuilder.create()
+	.extension(JavaTagFile.jdk())
+	.accessListener(access -> {
+		if (access.getTags(true).contains("file modification") && !askUser(access)) {
+			throw new SecurityException("The user has refused the access");
+		}
+	})
+	.build();
+```
+
+`askUser` stands for a method of the host.
+
+| Tag | Belongs to | Examples |
+|---|---|---|
+| `file reference` | `file` | `new File(…)`, `Path.of` |
+| `file access` | `file` | everything that touches the file system |
+| `file read` | `file access` | `Files.readAllBytes`, `File.exists` |
+| `file modification` | `file access` | `Files.write`, `new FileOutputStream(…)` |
+| `network access` | | `new Socket(…)`, `URL.openStream` |
+| `database access` | | `DriverManager.getConnection`, `Statement.execute` |
+| `external process` | | `Runtime.exec`, `ProcessBuilder.start` |
+| `xxe` | `file read`, `network access` | `DocumentBuilder.parse`: the XML text can load files and URLs |
+| `code injection` | `code execution` | `ScriptEngine.eval`, `CodeParser.evaluate`, XSLT |
+| `reflection` | `code execution` | `Method.invoke`, `java.beans.Expression` |
+| `class loading` | `code execution` | `Class.forName`, `System.load` |
+| `deserialization` | `code execution` | `ObjectInputStream.readObject` |
+| `thread` | | `Thread.start`, executors, parallel streams |
+| `global state` | | `System.exit`, `System.setProperty` |
+| `environment` | | `System.getenv`, `System.getProperty` |
+| `desktop` | | `Robot`, clipboard, printers |
+
+- **The files do not replace an allow list.** They name what is known to be dangerous. Other libraries are missing, and so are members nobody has thought of.
+  See [Why forbidding is not enough](IntroductionSecurity.md#2-why-forbidding-is-not-enough).
+- A tag says what a call can cause directly. Only opening a file or a connection has a tag, not each later `read` or `write` of the stream.
+- The JDK file covers Java 8 to 25. Members the running version does not have are listed in `getWarnings()`, so the list is usually not empty.
+
+They also help to check an allow list. This finds the members of `List` that need attention, although an entry such as `java.util.List#*` allows them:
+
+```java
+for (Method method : List.class.getMethods()) {
+	Set<String> tags = parser.getTags().getTags(method, List.class, true);
+	if (tags.contains("allowed") && tags.size() > 1) {
+		System.out.println(method + ": " + tags);
+	}
+}
+```
+
+If only the tag "allowed" and the JDK file are used, this prints `Collection.parallelStream()` with the tag `thread`.
 
 Scripts that are not trusted need more care. The [Introduction to Security](IntroductionSecurity.md) explains this with examples:
 

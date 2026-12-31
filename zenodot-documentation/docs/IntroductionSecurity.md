@@ -118,6 +118,7 @@ that somebody adds to `Channel` next year would be allowed without a decision.
 
 **Is there something more convenient?** The module `tag-files-v2` reads the tags from a text file. Its class `AllowList` contains the listener and the
 check of [chapter 5](#5-checking-a-script-in-advance). See [Tag files](ExtensionGuide.md#tag-files) in the Extension Guide.
+It also contains security tags for the JDK, which help to find dangerous members on an allow list.
 
 ## 4. What an allow list does not see
 
