@@ -525,7 +525,7 @@ final class Members
 	}
 
 	private static GeneralizedExecutable selectExecutable(Context ctx, Node callNode, Node nameNode, Arguments arguments, String noMatchMessage, String ambiguityMessage) {
-		List<Object> cacheKey = Arrays.asList(arguments.inference.getTargetKey(), Arrays.asList(arguments.argumentTypes), arguments.candidates.size());
+		List<Object> cacheKey = Arrays.asList(arguments.inference.getTargetKey(), Arrays.asList(arguments.argumentTypes), arguments.candidates);
 		List<GeneralizedExecutable> bestMatches = arguments.inference.isInferred()
 			? arguments.candidates
 			: ctx.run.cache.get(callNode, cacheKey, () -> Executables.getBestMatchingExecutables(arguments.candidates, arguments.argumentTypes));

@@ -83,7 +83,9 @@ final class CallInference
 		});
 		CallInference inference = new CallInference(ctx, callNode, executables, targetType, typeArguments, targetKey, cachedTypes);
 		if (cachedTypes.size() < executables.size() && ctx.isExecution() && !ctx.isUseRuntimeTypes() && !isResultOpen(ctx)) {
-			inference.inferredCall = ctx.run.cache.getIfPresent(callNode, getInferredCallKey(ctx, targetKey));
+			InferredCall inferredCall = ctx.run.cache.getIfPresent(callNode, getInferredCallKey(ctx, targetKey));
+			// an extension can call several methods for one node
+			inference.inferredCall = inferredCall != null && executables.contains(inferredCall.executable) ? inferredCall : null;
 		}
 		return inference;
 	}

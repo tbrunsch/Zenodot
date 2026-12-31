@@ -610,5 +610,8 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     each). Static typing: `Math.abs(i)` takes 2.0 to 2.3 instead of 4.5 to 7.7 µs, `s.length()` 0.5 instead of 3.7 to 4.3 µs,
     `Arrays.asList(i)` 1.9 instead of 8 µs, the call of a method of `this` 0.95 instead of 1.8 µs. Dynamic typing gains as much.
     Fields are still searched for each access, which takes 0.7 to 0.8 µs altogether.
+  - An extension that called two methods for the same node with `EvaluationContext.accessMember` got the first method twice, because
+    the overloads were cached without the name (`MethodLookupTest`). An error since the cache exists, found by reviewing the cache of
+    the method lookup.
 - Test counts of the last full run: `zenodot-core` 76, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
   23,141 (4 skipped as in the old suite), `zenodot-documentation` 40, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.
