@@ -115,7 +115,7 @@ typing, `list.size()` calls the method of the runtime class, e.g. `ArrayList.siz
 - Limits: Zenodot only sees what appears in the text. Code inside called methods and calls via reflection are not reported.
   Listeners are a protection layer, but no sandbox: an allowed method may itself do anything.
 
-Scripts that are not trusted need more care:
+Scripts that are not trusted need more care. The [Introduction to Security](IntroductionSecurity.md) explains this with examples:
 
 - **Threads**: do not allow `Thread`, `Timer`, executors, `CompletableFuture` and parallel streams. A thread that a script has started goes
   on after the script has ended, and the timeout does not apply to it.
@@ -123,6 +123,8 @@ Scripts that are not trusted need more care:
   can take minutes. See the Javadoc of `RunGuard`.
 - **Memory**: Zenodot does not limit it. A loop that fills an array needs no member at all, so an allow list does not help. The script
   gets an `OutOfMemoryError`, but other threads of the application can get one at the same time. Only a separate process protects against this.
+- **Stack**: a script can let the stack overflow within an allowed method, catch the error and continue. The method may have changed only
+  a part of its object.
 
 ## String literal completions
 

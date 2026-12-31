@@ -12,6 +12,7 @@ was built this way. It needs no knowledge about parsers.
 
 The [Introduction to the Core](IntroductionCore.md) shows in more depth how to build a language with the core, the
 [Introduction to the Java Layer](IntroductionJava.md) how Java code is checked, executed and completed. The
+[Introduction to Security](IntroductionSecurity.md) shows how to protect an application against harmful scripts. The
 [Architecture](Architecture.md) describes the details, and the [Extension Guide](ExtensionGuide.md) shows step by step
 how to write an extension.
 
@@ -471,7 +472,7 @@ constructor, or reads or writes a field, the context calls the access listeners.
 calls, and then `Channel.getName()` and `String.startsWith(String)` for each channel.
 
 Listeners only see what the script itself accesses, not what the called Java methods do. Hence, an application should allow what
-is harmless instead of forbidding what is dangerous.
+is harmless instead of forbidding what is dangerous. The [Introduction to Security](IntroductionSecurity.md) explains this.
 
 ## 4. The way of a method call
 

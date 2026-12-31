@@ -14,9 +14,8 @@ All items are implemented.
 The [Introduction](../../zenodot-documentation/docs/Introduction.md) is written. It explains the main classes of
 both layers. The [Introduction to the Core](../../zenodot-documentation/docs/IntroductionCore.md) shows how to build a language with
 the core, the [Introduction to the Java Layer](../../zenodot-documentation/docs/IntroductionJava.md) how Java code is checked,
-executed and completed. The next part is `IntroductionSecurity.md`, after a review of its area. It only covers what needs more depth
-than the introduction. It should show how a list of forbidden members is bypassed (reflection, `java.beans.Expression`, a new parser
-without listeners), so that the reason for an allow list is obvious.
+executed and completed, the [Introduction to Security](../../zenodot-documentation/docs/IntroductionSecurity.md) how to protect an
+application against scripts.
 
 ## P2: documentation and samples
 
