@@ -244,7 +244,7 @@ final class JavaHandlers
 				return Members.callScriptMethod(ctx, node, name, node.getArguments());
 			}
 			target = getThisTarget(ctx);
-			if (!name.isEmpty() && !hasMethod(ctx, target, name.getName())) {
+			if (!name.isEmpty() && !hasMethod(ctx, node, target, name.getName())) {
 				// static imports are only searched if the class of "this" has no method with that name (JLS 15.12.1)
 				List<Method> importedMethods = ImportDeclarations.findImportedMethods(ctx, name.getName());
 				if (!importedMethods.isEmpty()) {
@@ -256,7 +256,7 @@ final class JavaHandlers
 			}
 		} else {
 			target = evaluateQualifier(ctx, node.getTarget());
-			if (node.getTarget() instanceof ThisNode && ctx.run.scriptMethods.isDeclared(name.getName()) && !hasMethod(ctx, target, name.getName())) {
+			if (node.getTarget() instanceof ThisNode && ctx.run.scriptMethods.isDeclared(name.getName()) && !hasMethod(ctx, node, target, name.getName())) {
 				throw ctx.error(name, "'this' has no method '" + name.getName() + "'. Call the method of the script without 'this'.");
 			}
 			return accessMember(ctx, node, target, name, Types.resolveTypeArguments(ctx, node.getTypeArguments()), node.getArguments());
@@ -270,9 +270,9 @@ final class JavaHandlers
 	/**
 	 * Returns whether the class of the target has a method named {@code name}, regardless of its visibility
 	 */
-	private static boolean hasMethod(Context ctx, @Nullable Value target, String name) {
+	private static boolean hasMethod(Context ctx, Node callNode, @Nullable Value target, String name) {
 		Class<?> clazz = target == null ? null : Members.getTargetClass(ctx, target);
-		return clazz != null && !Members.getMethods(ctx, clazz, name, false, false).isEmpty();
+		return clazz != null && ctx.run.cache.get(callNode, Arrays.asList("has method", clazz, name), () -> !Members.getMethods(ctx, clazz, name, false, false).isEmpty());
 	}
 
 	private static Value classLiteral(ClassLiteralNode node, Context ctx) {

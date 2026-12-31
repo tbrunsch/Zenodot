@@ -42,7 +42,6 @@ than the introduction.
 | Item | Theme | Note |
 |---|---|---|
 | Memory limit | Security | Nothing limits the memory a script allocates, e.g. by a growing list. An `OutOfMemoryError` of an array creation is an exception of the script, but other threads of the host may run out of memory at the same time. |
-| Cache the method lookup | Extras | About half of the time of a method call is spent in `Members.getMethods` (sampled on 2026-12-23, see Findings). |
 | Typed results | Extras | `evaluate` returns `Object`. A variant with an expected type, e.g. `evaluate(text, thisValue, Double.class)`, could convert the result and report a wrong type as error. |
 | Lambda parser with type arguments | Extras | `createLambdaParser` takes the parameter types as classes. With a `JavaType` such as `Function<Channel, Double>`, the parameters and the result would have type arguments. |
 | Statement keywords in completions | Extras | In code, `retu` does not suggest `return`; the same holds for `for`, `while` etc. Only the keywords of expressions, e.g. `true` and `this`, are suggested. |

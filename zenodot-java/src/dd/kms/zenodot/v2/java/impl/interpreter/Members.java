@@ -201,6 +201,14 @@ final class Members
 	}
 
 	/**
+	 * Returns the visible methods with a name like {@link #getMethods(Context, Class, String, boolean, boolean)}. Searching them
+	 * takes longer than the rest of a call, so they are cached. An extension can call several methods for one node.
+	 */
+	private static List<Method> getMethods(Context ctx, Node callNode, Class<?> clazz, String name, boolean staticOnly) {
+		return ctx.run.cache.get(callNode, Arrays.asList("methods", clazz, name, staticOnly), () -> getMethods(ctx, clazz, name, staticOnly, true));
+	}
+
+	/**
 	 * Calls method {@code nameNode} on the target (an object or a type)
 	 */
 	static Value callMethod(Context ctx, Node callNode, NameNode nameNode, Value target, List<JavaType> typeArguments, List<Node> argumentNodes) {
@@ -213,7 +221,7 @@ final class Members
 		if (clazz.isArray() && !staticOnly && name.equals(ARRAY_CLONE.getName()) && argumentNodes.isEmpty()) {
 			return cloneArray(ctx, nameNode, target);
 		}
-		List<Method> methods = getMethods(ctx, clazz, name, staticOnly, true);
+		List<Method> methods = getMethods(ctx, callNode, clazz, name, staticOnly);
 		if (methods.isEmpty()) {
 			if (ctx.isLenient() && target.isIndeterminate()) {
 				throw ctx.unresolvableUntilRuntime();

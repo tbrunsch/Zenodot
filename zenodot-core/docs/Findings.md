@@ -388,7 +388,7 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     not supported. Mixed typing ran 5 and rejected 10, dynamic typing ran 12 and rejected 3. Both gave one wrong result
     (`String.valueOf((Object) chars)`).
   - Speed (Java 17, one machine): evaluating `1` takes 1.3 µs, a short script 133 µs, compiled 26 µs. A loop iteration
-    takes 0.4 µs, with a call of `Math.abs` 5.5 µs. About half of the samples were in `Members.getMethods`.
+    takes 0.4 µs, with a call of `Math.abs` 5.5 µs. About half of the samples were in `Members.getMethods` (cached since 2026-12-31).
   - Still open: Java throws an `ArrayStoreException` for `Object[] a = new String[1]; a[0] = 1;`. Static typing throws an
     `IllegalArgumentException`, which a script can catch. Dynamic typing reports a `SemanticException`, which it cannot
     catch (verified).
@@ -606,5 +606,9 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     duplicates, too. Static fields are no constants, because reading one can initialize its class (see `Members.readField`).
   - Default methods of lambdas: Java has no direct way to call one on a proxy. `DefaultMethods` uses method handles, which need
     another way in Java 8 than later. Its code has been tried with Java 8, 11, 13, 17 and 25; the test suite runs with one version.
+  - The methods found for a call are cached per call and class of the target (Java 17, two pairs of runs, minimum of about 0.8 s
+    each). Static typing: `Math.abs(i)` takes 2.0 to 2.3 instead of 4.5 to 7.7 µs, `s.length()` 0.5 instead of 3.7 to 4.3 µs,
+    `Arrays.asList(i)` 1.9 instead of 8 µs, the call of a method of `this` 0.95 instead of 1.8 µs. Dynamic typing gains as much.
+    Fields are still searched for each access, which takes 0.7 to 0.8 µs altogether.
 - Test counts of the last full run: `zenodot-core` 76, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
   23,141 (4 skipped as in the old suite), `zenodot-documentation` 40, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.
