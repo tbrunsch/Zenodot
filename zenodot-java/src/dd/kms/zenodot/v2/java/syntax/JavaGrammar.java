@@ -97,7 +97,7 @@ public final class JavaGrammar
 	public static GrammarBuilder builder() {
 		GrammarBuilder builder = Grammar.builder()
 			.trivia(TokenRules.whitespace(), TokenRules.lineComment("//"), TokenRules.blockComment("/*", "*/"))
-			.tokens(JavaTokens.identifiers(), JavaTokens.numberLiterals(), JavaTokens.characterLiterals(), JavaTokens.stringLiterals());
+			.tokens(JavaTokens.identifiers(), JavaTokens.numberLiterals(), JavaTokens.characterLiterals(), JavaTokens.stringLiterals(), JavaTokens.textBlocks());
 
 		for (String keyword : OTHER_KEYWORDS) {
 			builder.prefix(keyword, JavaGrammar::parseKeywordAsName);
@@ -111,6 +111,7 @@ public final class JavaGrammar
 			.prefix(JavaTokens.NUMBER_LITERAL, Parselets.literal(JavaLiterals::parseNumber))
 			.prefix(JavaTokens.CHARACTER_LITERAL, Parselets.literal(JavaLiterals::parseCharacter))
 			.prefix(JavaTokens.STRING_LITERAL, Parselets.literal(JavaLiterals::parseString))
+			.prefix(JavaTokens.TEXT_BLOCK, Parselets.literal(JavaLiterals::parseTextBlock))
 			.prefix("true", Parselets.constant(true))
 			.prefix("false", Parselets.constant(false))
 			.prefix("null", Parselets.constant(null))

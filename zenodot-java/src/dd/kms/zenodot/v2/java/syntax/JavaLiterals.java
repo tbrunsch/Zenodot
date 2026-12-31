@@ -112,6 +112,50 @@ public final class JavaLiterals
 		return unescape(content).intern();
 	}
 
+	/**
+	 * Converts a text block including its delimiters (JLS 3.10.6): line ends become {@code \n}, the common indentation and
+	 * trailing whitespace are removed, and finally the escape sequences are replaced. The line of the closing delimiter counts
+	 * for the indentation, blank lines don't. Like a string literal, the result is always the same object for equal texts.
+	 */
+	public static String parseTextBlock(String literal) {
+		String delimiter = JavaTokens.TEXT_BLOCK_DELIMITER;
+		String text = literal.replace("\r\n", "\n").replace('\r', '\n');
+		int contentStart = text.indexOf('\n') + 1;
+		if (contentStart == 0 || contentStart > text.length() - delimiter.length() || !text.endsWith(delimiter)) {
+			// the tokenizer has reported what is missing
+			throw new IllegalArgumentException("Incomplete text block");
+		}
+		String[] lines = text.substring(contentStart, text.length() - delimiter.length()).split("\n", -1);
+		int indentation = Integer.MAX_VALUE;
+		for (int i = 0; i < lines.length; i++) {
+			int lineIndentation = getIndentation(lines[i]);
+			boolean isBlank = lineIndentation == lines[i].length();
+			if (!isBlank || i == lines.length - 1) {
+				indentation = Math.min(indentation, lineIndentation);
+			}
+		}
+		for (int i = 0; i < lines.length; i++) {
+			String line = lines[i];
+			int end = line.length();
+			while (end > 0 && Character.isWhitespace(line.charAt(end - 1))) {
+				end--;
+			}
+			lines[i] = end == 0 ? "" : line.substring(indentation, end);
+		}
+		return unescape(String.join("\n", lines)).intern();
+	}
+
+	private static int getIndentation(String line) {
+		int indentation = 0;
+		while (indentation < line.length() && Character.isWhitespace(line.charAt(indentation))) {
+			indentation++;
+		}
+		return indentation;
+	}
+
+	/**
+	 * Replaces the escape sequences of string literals and text blocks
+	 */
 	public static String unescape(String text) {
 		StringBuilder builder = new StringBuilder(text.length());
 		for (int i = 0; i < text.length(); i++) {
@@ -134,6 +178,7 @@ public final class JavaLiterals
 				case '\'':	builder.append('\''); break;
 				case '"':	builder.append('"'); break;
 				case '\\':	builder.append('\\'); break;
+				case '\n':	break;	// only in text blocks: the text continues in the same line
 				case 'u': {
 					int pos = i;
 					while (pos < text.length() && text.charAt(pos) == 'u') {

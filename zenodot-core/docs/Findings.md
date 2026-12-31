@@ -335,8 +335,7 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   [Unsupported declarations](Concept.md#unsupported-declarations):
   - Before, `class Main {...}` with one method gave 16 errors, starting with "Cannot resolve symbol 'class'", because
     the parser read the body as statements.
-  - Skipping a body counts braces in tokens, so braces in literals and comments do not matter. Text blocks are skipped
-    as a whole, although they are not supported yet.
+  - Skipping a body counts braces in tokens, so braces in literals and comments do not matter.
   - The core got `Parser.isAtTopLevel`, because methods are only valid there.
   - A name followed by a call in the next line (`a` and `foo(b);`, a forgotten semicolon) looks like the start of a
     method. A method is only assumed after a modifier or a primitive type, if the first parameter has a type and a name,
@@ -588,5 +587,9 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     applied. Like in javac, a minus and the absolute value of the smallest number are now one literal; `-(2147483648)` stays an error.
   - Hexadecimal floating-point literals such as `0x1.8p1` only needed another alternative in the token rule, because
     `Double.parseDouble` knows them.
+  - Text blocks are a token type of their own (`JavaTokens.TEXT_BLOCK`) with a hand-written token rule. The rule needs no special
+    treatment of `""` at its start, because the longest match wins. Skipping unsupported declarations had to find text blocks itself
+    before; this code is gone. Providers for string literals are not asked inside a text block. Known difference: a Unicode escape for
+    whitespace, e.g. `\u0020` at the start of a line, is not removed as indentation, because Zenodot replaces such escapes last.
 - Test counts of the last full run: `zenodot-core` 76, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
   23,141 (4 skipped as in the old suite), `zenodot-documentation` 40, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.

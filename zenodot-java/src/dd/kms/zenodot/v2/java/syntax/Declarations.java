@@ -263,10 +263,6 @@ final class Declarations
 				depth++;
 			} else if (token.getText().equals("}")) {
 				depth--;
-			} else if (parser.getText().startsWith("\"\"\"", token.getStart())) {
-				// a text block may contain braces and quotes
-				int end = parser.getText().indexOf("\"\"\"", token.getStart() + 3);
-				parser.setPosition(end < 0 ? parser.getText().length() : end + 3);
 			}
 		} while (depth > 0 && !parser.isAtEnd());
 		int end = parser.getPosition();

@@ -51,6 +51,46 @@ public class LiteralTest
 		assertThrows(SyntaxException.class, () -> evaluate("0x1p2000", mode));
 	}
 
+	@ParameterizedTest
+	@EnumSource(EvaluationMode.class)
+	public void testTextBlocks(EvaluationMode mode) throws ParseException {
+		assertEquals("a\n  b\n",			evaluate(textBlock("\t\ta", "\t\t  b", "\t\t"), mode));
+		assertEquals("a\n  b",				evaluate(textBlock("\t\ta", "\t\t  b"), mode));
+		// the closing delimiter is indented less than the text
+		assertEquals("  a\nb\n",			evaluate(textBlock("    a", "  b", "  "), mode));
+		// a blank line does not count, and trailing whitespace is removed unless it is written as \s
+		assertEquals("a\n\nb c d \n",		evaluate(textBlock("\t\ta  ", " ", "\t\tb c \\", "\t\td\\s", "\t\t"), mode));
+		assertEquals("say \"\"\"hi\"\"\" \"\"\n\t\\n\n",	evaluate(textBlock("say \\\"\"\"hi\\\"\\\"\\\" \"\"", "\\t\\\\n", ""), mode));
+		assertEquals("",					evaluate(textBlock("  "), mode));
+		assertEquals("\n\na",				evaluate(textBlock("", "", "a"), mode));
+		assertEquals("a\nb",				evaluate("\"\"\" \t\r\n a\r\n b\"\"\"", mode));
+		assertEquals("a\nb1",				evaluate(textBlock("a", "b") + " + 1", mode));
+		assertEquals(3,						evaluate(textBlock("a", "b") + ".length()", mode));
+		// constants are the same object
+		assertEquals(true,					evaluate(textBlock("ab") + " == \"a\" + \"b\"", mode));
+	}
+
+	@ParameterizedTest
+	@EnumSource(EvaluationMode.class)
+	public void testInvalidTextBlocks(EvaluationMode mode) {
+		assertSyntaxError("must start in a new line", "\"\"\"abc\"\"\"", mode);
+		assertSyntaxError("must start in a new line", "\"\"\"abc\nd\"\"\"", mode);
+		assertSyntaxError("must start in a new line", "\"\"\"abc\n + 1", mode);
+		assertSyntaxError("Missing '\"\"\"'", "\"\"\"\nabc\"", mode);
+		assertSyntaxError("Missing '\"\"\"'", "\"\"\"", mode);
+		assertSyntaxError("Invalid escape sequence", textBlock("\\q"), mode);
+	}
+
+	private static String textBlock(String... lines) {
+		return "\"\"\"\n" + String.join("\n", lines) + "\"\"\"";
+	}
+
+	private static void assertSyntaxError(String expectedMessage, String expression, EvaluationMode mode) {
+		SyntaxException e = assertThrows(SyntaxException.class, () -> evaluate(expression, mode), expression);
+		assertTrue(e.getMessage().contains(expectedMessage), e.getMessage());
+		assertEquals(1, e.getErrors().size(), e.getErrors().toString());
+	}
+
 	private static Object evaluate(String expression, EvaluationMode mode) throws ParseException {
 		return Parsers.createExpressionParser(ParserSettingsBuilder.create().evaluationMode(mode).build()).evaluate(expression);
 	}

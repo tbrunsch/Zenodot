@@ -325,6 +325,10 @@ final class Completions
 	 */
 	static List<CodeCompletion> completeLiteral(LiteralNode node, CompletionRequest request) {
 		String text = node.getText();
+		if (text.startsWith("\"\"\"")) {
+			// providers complete names, e.g. of files, not texts of several lines
+			return ImmutableList.of();
+		}
 		if (text.startsWith("\"")) {
 			return completeStringLiteral(node, request);
 		}
