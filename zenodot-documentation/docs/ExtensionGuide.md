@@ -9,6 +9,7 @@ All examples are taken from tests, so they compile and work:
 |---|---|
 | Tags | `zenodot-java-tests/.../tests/v2/TagTest` |
 | Access listeners, allow list | `zenodot-java-tests/.../tests/v2/AccessListenerTest` |
+| Tag files | `tag-files-v2-tests/.../JavaTagFileTest` |
 | String literal completions | `zenodot-java-tests/.../tests/v2/StringLiteralExtensionTest` |
 | Operator `?.` | `zenodot-java-tests/.../tests/v2/SafeNavigationExtensionTest` |
 | Syntax with raw characters | module `custom-hierarchy-v2` |
@@ -121,6 +122,54 @@ typing, `list.size()` calls the method of the runtime class, e.g. `ArrayList.siz
   `Iterable.iterator()` and `Object.toString()`; all classes inherit it.
 - Limits: Zenodot only sees what appears in the text. Code inside called methods and calls via reflection are not reported.
   Listeners are a protection layer, but no sandbox: an allowed method may itself do anything.
+
+### Tag files
+
+With many members, a text file is easier to maintain than calls of `tag`. The module `tag-files-v2` reads such files:
+
+```
+// Channel scripts of the analysis agent
+@tag read -> allowed: Reads measurement data
+@tag write access -> allowed: Changes channels
+
+com.example.Channel#getName()                 read
+com.example.Channel#rename(java.lang.String)  write access
+java.lang.Iterable#iterator()                 read
+```
+
+```java
+JavaTagFile file = JavaTagFile.load(Paths.get("channel-tags.txt"));
+file.getWarnings().forEach(System.err::println);
+ParserSettings settings = ParserSettingsBuilder.create()
+	.extension(file)
+	.build();
+```
+
+- An entry consists of a construct, whitespace and one or more tags, separated by commas.
+- `@tag` describes a tag: `@tag write access -> allowed, dangerous: Changes channels`. The tags after `->` are those it belongs to, like in `tagRelation`.
+  They are optional, and so are the description and the whole line. A tag without such a line is no error, so check the spelling.
+- Comments are separate lines that start with `//`. The file is in UTF-8.
+
+| Construct | Meaning |
+|---|---|
+| `com.example.Channel#rename(java.lang.String)` | a method |
+| `com.example.Channel#rename(*)` | all methods with this name |
+| `com.example.Channel#unit` | a field, for reading and writing |
+| `com.example.Channel#new(java.lang.String)` | a constructor, `new(*)` all constructors |
+| `com.example.Channel#*` | all members |
+| `com.example.Channel` | the class itself, but not its members; also the node class of an extension or `SynchronizedNode` |
+
+- Class names are always qualified, also in parameter lists. Types are written without type arguments. A type variable is replaced by its bound, so the
+  method `add(E)` of a list is `java.util.List#add(java.lang.Object)`.
+- The entries follow the rules of `ClassMembers` (see above). `com.example.Channel#toString()` means `toString()` of channels only.
+- `Channel#*` contains everything that could also be a single entry, including inherited methods such as `getClass()`, and methods that are added
+  to `Channel` or its super types later. Prefer single entries if scripts are not trusted.
+- Static members need the class that declares them. There is no entry for all classes of a package.
+- Wrong syntax and circular relations lead to a `TagFileException` with all errors. An entry whose class or member does not exist is ignored and listed in
+  `getWarnings()`. For an allow list, this is safe, because the member is denied. If a tag is used to deny something, then the member is not protected.
+- Loading a file does not initialize the classes. They are found with the class loader of Zenodot, like the classes in a script.
+
+Several files can be used together: add one extension for each.
 
 Scripts that are not trusted need more care. The [Introduction to Security](IntroductionSecurity.md) explains this with examples:
 

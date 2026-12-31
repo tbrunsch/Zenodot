@@ -47,5 +47,10 @@
             <artifactId>directory-completions-v2</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <dependency>
+            <groupId>dd.kms.zenodot</groupId>
+            <artifactId>tag-files-v2</artifactId>
+            <version>${project.version}</version>
+        </dependency>
     </dependencies>
 </project>

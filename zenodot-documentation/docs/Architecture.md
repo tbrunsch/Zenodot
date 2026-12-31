@@ -16,16 +16,18 @@ flowchart BT
     java["zenodot-java<br/><i>Java grammar, resolution and evaluation,<br/>completion, public API</i>"]
     hierarchy["custom-hierarchy-v2<br/><i>[parent#child]</i>"]
     directories["directory-completions-v2<br/><i>file paths in string literals</i>"]
+    tagfiles["tag-files-v2<br/><i>tags of Java members in a text file</i>"]
     types --> core
     java --> types
     java --> core
     hierarchy --> java
     directories --> java
+    tagfiles --> java
 ```
 
 `zenodot-documentation` contains this document and the examples of the documentation as tests. It depends on all modules.
 
-Each module has a test module: `zenodot-java-tests`, `custom-hierarchy-v2-tests` and `directory-completions-v2-tests`. The core has its own
+Each module has a test module: `zenodot-java-tests`, `custom-hierarchy-v2-tests`, `directory-completions-v2-tests` and `tag-files-v2-tests`. The core has its own
 tests, among them `CalculatorDslTest`, a small DSL without any Java code. `zenodot-java-types` has its own tests, too.
 
 ## From text to result

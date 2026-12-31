@@ -41,6 +41,7 @@ Version 1.0 is a rework of the parser in new modules with the root package `dd.k
   - `zenodot-java-types`: Java types with type arguments, used by `zenodot-java`.
   - `zenodot-java`: Java expressions and code. It replaces the module `zenodot`.
   - `custom-hierarchy-v2` and `directory-completions-v2`: the extensions for `zenodot-java`.
+  - `tag-files-v2`: assigns tags to Java members with a text file, e.g. to allow a script only certain members.
   - `zenodot-documentation`: the documentation of these modules and its examples.
 
 The modules of version 0.5 are still part of the project. The rest of this document describes version 0.5; most of it also applies to version 1.0. The main differences:

@@ -8,6 +8,7 @@ Zenodot 1.0 is a rework of the parser. It consists of new modules with the root 
   - New module `zenodot-java-types`: Java types with type arguments, used by `zenodot-java`.
   - New module `zenodot-java`: Java expressions and code on top of `zenodot-core`. It replaces the module `zenodot`.
   - New modules `custom-hierarchy-v2` and `directory-completions-v2`: the extensions of version 0.5 for `zenodot-java`.
+  - New module `tag-files-v2`: `JavaTagFile` assigns tags to classes, fields, methods and constructors with a text file. Entries that do not match anything are reported as warnings.
   - Code blocks: the new `CodeParser` evaluates, compiles and completes code with local variables, `if`, `while`, `do`, `for` (including enhanced `for`), `break`, `continue`, `return`, `throw` and `try`/`catch`/`finally`.
   - Code can start with `import` and `import static` declarations. Java's rules for conflicting and ambiguous imports apply to them together with the imports of the settings, which count as if they were written at the start of the code.
   - Code can declare methods at the top level. They can be called before their declaration, be overloaded and use the variables declared before them. As in JShell, access modifiers and `static` have no effect. Generic methods are not supported.
