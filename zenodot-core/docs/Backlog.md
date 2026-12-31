@@ -54,7 +54,6 @@ than the introduction.
 | `synchronized` | Java 8 | Small: run the body in a Java `synchronized` block. |
 | `assert` | Java 8 | Small, plus a setting (Java's default is off). |
 | Explicit type arguments of calls | Java 8 | `Collections.<String>emptyList()`; parse them and add them as conditions ("exactly") to the type variables. |
-| Hex floating-point literals | Java 8 | `0x1.8p1`; the token rule has no `p` exponent. |
 | Several bounds | Java 8 | For `T extends Number & Comparable<T>` only the first bound is considered, so an unknown `T` has no `compareTo`. |
 | Annotations | Java 8 | Parse and ignore (locals, parameters). |
 | Lambda changes a captured local | Java 8 | Lambdas capture the live scope, so a lambda can change an outer local, which Java rejects. Reject assignments to outer locals inside a lambda body. |

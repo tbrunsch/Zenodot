@@ -16,7 +16,8 @@ public final class JavaTokens
 
 	private static final String		EXPONENT			= "([eE][+-]?[0-9][0-9_]*)";
 	private static final String		NUMBER_REGEX		=
-		"0[xX][0-9a-fA-F_]+[lL]?"
+		"0[xX]([0-9a-fA-F_]+\\.?|[0-9a-fA-F_]*\\.[0-9a-fA-F_]+)[pP][+-]?[0-9][0-9_]*[fFdD]?"
+		+ "|0[xX][0-9a-fA-F_]+[lL]?"
 		+ "|0[bB][01_]+[lL]?"
 		+ "|[0-9][0-9_]*\\.([0-9][0-9_]*)?" + EXPONENT + "?[fFdD]?"
 		+ "|\\.[0-9][0-9_]*" + EXPONENT + "?[fFdD]?"

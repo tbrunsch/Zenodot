@@ -586,5 +586,7 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
 - Java constructs from the backlog (2026-12-31). The expected values of the tests have been checked with javac 17.
   - `-2147483648` and `-9223372036854775808L` were rejected as out of range, because the literal was converted before the minus was
     applied. Like in javac, a minus and the absolute value of the smallest number are now one literal; `-(2147483648)` stays an error.
+  - Hexadecimal floating-point literals such as `0x1.8p1` only needed another alternative in the token rule, because
+    `Double.parseDouble` knows them.
 - Test counts of the last full run: `zenodot-core` 76, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
   23,141 (4 skipped as in the old suite), `zenodot-documentation` 40, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.

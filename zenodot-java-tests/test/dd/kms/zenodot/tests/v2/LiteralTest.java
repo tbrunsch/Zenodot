@@ -34,6 +34,23 @@ public class LiteralTest
 		}
 	}
 
+	@ParameterizedTest
+	@EnumSource(EvaluationMode.class)
+	public void testHexadecimalFloatingPointNumbers(EvaluationMode mode) throws ParseException {
+		assertEquals(3.0,		evaluate("0x1.8p1", mode));
+		assertEquals(0.5f,		evaluate("0x.8p0f", mode));
+		assertEquals(0.25,		evaluate("0X1P-2", mode));
+		assertEquals(80.0,		evaluate("0xAp+3d", mode));
+		assertEquals(2.0,		evaluate("0x1.p1", mode));
+		assertEquals(16384.0,	evaluate("0x1_0p1_0", mode));
+		assertEquals(1020.0,	evaluate("0xffp2", mode));
+		// integers that contain the letters of a suffix
+		assertEquals(0x1F,		evaluate("0x1F", mode));
+		assertEquals(0x1DL,		evaluate("0x1DL", mode));
+		assertThrows(SyntaxException.class, () -> evaluate("0x1.8", mode));
+		assertThrows(SyntaxException.class, () -> evaluate("0x1p2000", mode));
+	}
+
 	private static Object evaluate(String expression, EvaluationMode mode) throws ParseException {
 		return Parsers.createExpressionParser(ParserSettingsBuilder.create().evaluationMode(mode).build()).evaluate(expression);
 	}

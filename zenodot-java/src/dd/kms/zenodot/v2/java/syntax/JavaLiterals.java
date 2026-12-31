@@ -17,6 +17,10 @@ public final class JavaLiterals
 		char last = Character.toLowerCase(text.charAt(text.length() - 1));
 		boolean isHex = text.startsWith("0x") || text.startsWith("0X");
 		boolean isBinary = text.startsWith("0b") || text.startsWith("0B");
+		if (isHex && (text.contains("p") || text.contains("P"))) {
+			// e.g. 0x1.8p1; the exponent tells it apart from an integer such as 0x1F
+			return last == 'f' ? checkFinite(Float.parseFloat(text), literal) : checkFinite(Double.parseDouble(text), literal);
+		}
 		if (!isHex && !isBinary) {
 			if (last == 'f') {
 				return checkFinite(Float.parseFloat(text), literal);
