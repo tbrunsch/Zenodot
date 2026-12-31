@@ -635,7 +635,7 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   - The compiler generates additional methods, e.g. `compareTo(Object)` for `compareTo(Channel)`, and versions of the methods that `StringBuilder` inherits from a class
     that is not public. Entries never refer to generated methods, but to the ones they stand for.
   - Cost of the lookup: 63 instead of 41 µs for a script with two reported calls and two tags. Without tags, 33 to 35 µs before and after (Java 17,
-    two runs, minimum of 12 rounds each). The result is only cached per run (see Backlog).
+    two runs, minimum of 12 rounds each). The result is only cached per run; a longer cache would be premature.
   - `AllowListBypassTest` tries to call a method that a generous file does not allow: with lambdas, method references, reflection, a second parser and casts to
     subclasses. All 21 scripts are rejected by the check and by the listener.
   - What a tag file cannot protect against (same test): an allowed method calls others (`Runnable.run()` of the application, `String.format` calls `toString()`),

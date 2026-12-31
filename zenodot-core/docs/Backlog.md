@@ -29,7 +29,6 @@ application against scripts.
 
 | Item | Theme | Note |
 |---|---|---|
-| Cache for tags | Tags | The tags of a member are looked up once per run and class of the target, about 11 µs per member more than before `ClassMembers` (measured). A cache per settings would save this for short scripts that run often. It must be limited like `ResolverConfiguration.classesByName`. |
 | Packages in tag files | Tags | There is no entry for all classes of a package. A placeholder like `ClassMembers` would be easy to add, but it allows too much: `java.lang` contains `Runtime` and `ProcessBuilder`. |
 | Fields that can only be read | Tags | A tag on a field applies to reading and writing. An entry form such as `Channel#unit (read)` would need tags that depend on the `AccessKind`. For now, a host needs its own listener for this. |
 | Reflection providers | Tags | See Concept, [Reflection](Concept.md#reflection). Zenodot ships a provider for `java.lang.reflect`; external modules register providers for their own reflective APIs. Replaces the former item "Tags for reflective calls". |
