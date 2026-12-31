@@ -16,11 +16,14 @@ Zenodot 1.0 is a rework of the parser. It consists of new modules with the root 
   - Generics: types that follow from the receiver are known, e.g. `channels.get(0).getMean()` and `channels.sort((a, b) -> …)` for a `List<Channel>`. Type variables of methods and of the diamond operator are inferred, e.g. for `map(c -> c.getName())`, `Arrays.asList(1, 2)` and `new ArrayList<>(channels)`. If a type is not clear, the value is treated as `Object`.
   - `switch` statements in the classic and the arrow form, and switch expressions with `yield`. Labels can be numbers, characters, strings and enum constants (unqualified or qualified); patterns are not supported. Jump statements without a target (`break` outside of a loop or switch, `yield` outside of a switch expression, `return` inside a switch expression) are reported at the statement.
   - Added support for method references (`::`), the postfix operators `++` and `--`, the conditional operator `? :`, lambdas with code blocks, comments, and hexadecimal, octal and binary number literals with underscores.
+  - Added support for text blocks, hexadecimal floating-point literals, `synchronized` statements, `try` statements with resources, patterns of `instanceof` (`x instanceof String s`, but no record patterns), and explicit type arguments of method calls and method references, e.g. `Collections.<String>emptyList()`.
+  - Annotations of local variables, parameters and methods are ignored.
   - Access listeners are called before every access of a script and can deny it, e.g. to allow only the constructs on a list. Classes, fields, methods and constructors can be tagged, and Zenodot reports every construct a text uses with its tags. A denied access ends the run; scripts cannot catch it.
+  - Calls that Java makes for a script are reported to access listeners as well: `iterator()` in an enhanced `for`, `toString()` in a string concatenation and `close()` in a `try` statement with resources. `synchronized` is reported, too.
   - Extensions can add syntax, node handlers, code completions and tags via `ZenodotExtension`. See `zenodot-documentation/docs/ExtensionGuide.md`.
   - Code always has static typing. The evaluation mode of the settings (`ParserSettingsBuilder.evaluationMode()`) only applies to expressions.
   - Expressions that have no effect are no statements, as in Java: `x == 5;` is a syntax error.
-  - A timeout (`ParserSettingsBuilder.timeout()`) applies to every run, and an interrupted thread aborts the run. When the timeout is exceeded, the thread of the run is interrupted, so methods that block end as well. An abort is reported as `ExecutionAbortedException`; scripts cannot catch it. The timeout does not apply to lambdas that are called after the script.
+  - A timeout (`ParserSettingsBuilder.timeout()`) applies to every run and to the parser, and an interrupted thread aborts the run. When the timeout is exceeded, the thread of the run is interrupted, so methods that block end as well. An abort is reported as `ExecutionAbortedException`; scripts cannot catch it. The timeout does not apply to lambdas that are called after the script.
   - Naming a class does not initialize it anymore. A class is initialized at the first access to a static member or constructor during execution, after the access listeners.
   - Errors: the reported error is the one that starts furthest left. At the same position a semantic error is preferred over a syntax error. `ParseException.getErrors()` lists all errors found by the analysis. Several expectations at the same token are merged into one syntax error.
   - The custom hierarchy uses the characters `[`, `#` and `]` by default instead of `{`, `#` and `}`.
@@ -34,7 +37,8 @@ Zenodot 1.0 is a rework of the parser. It consists of new modules with the root 
   - Completion after a field that is `null` suggests the members of its declared type instead of failing.
   - Compiling an expression with dynamic typing does not execute it anymore.
   - Method references also match a functional interface if a parameter can be cast, and the cast is checked at runtime. So `map(String::length)` works for a stream with unknown elements.
-  - Lambdas implement only the functional method of their interface (plus `toString`, `hashCode` and `equals`), but no default methods.
+  - Default methods can be called on lambdas and method references, e.g. `comparator.reversed()`.
+  - An argument whose class does not fit a known type argument is an error, e.g. `list.add(1)` for a `List<String>`.
   - Number literals follow Java, so `010` is 8.
   - Unchanged, although Java rejects it: casts that unbox and narrow, e.g. `(int) doubleObject`, `instanceof` with inconvertible reference types, and an `IllegalStateException` for a caret position outside the text.
   - `CompiledExpression.evaluate()` throws an `IllegalArgumentException` if the object does not have the type the text has been compiled for.

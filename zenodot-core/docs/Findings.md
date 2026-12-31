@@ -591,8 +591,8 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     before; this code is gone. Providers for string literals are not asked inside a text block. Known difference: a Unicode escape for
     whitespace, e.g. `\u0020` at the start of a line, is not removed as indentation, because Zenodot replaces such escapes last.
   - `synchronized` runs its body in a `synchronized` block of Java. The parselet declines if no `(` follows, so the modifier of a method is
-    still reported as such. The access listeners do not see the lock. A script that waits for a lock cannot be stopped by the
-    timeout, because Java ignores interrupts there; this already held for called methods that wait for a lock.
+    still reported as such. The access listeners see it with the lock as instance (see Concept). A script that
+    waits for a lock cannot be stopped by the timeout, because Java ignores interrupts there; this already held for called methods that wait for a lock.
   - Annotations of local variables, parameters (of methods, lambdas and `catch`) and methods are skipped by the parser, so the syntax
     tree does not contain them, `getConstructs()` does not report them, and unknown annotations are no error, in contrast to javac.
     Annotations inside types (`List<@NonNull String>`) are not supported.

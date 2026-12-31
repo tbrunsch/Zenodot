@@ -50,6 +50,7 @@ The modules of version 0.5 are still part of the project. The rest of this docum
   - Generic types that follow from the receiver are known, so `channels.get(0).getMean()` and `channels.sort((a, b) -> …)` need no casts for a `List<Channel>`. Type variables of methods are inferred, e.g. the element type of `Arrays.asList(1, 2)`.
   - `switch` supports the classic form, the arrow form and switch expressions with `yield`, but no patterns.
   - The postfix operators `++` and `--`, the conditional operator `? :`, lambdas with code blocks and method references are supported.
+  - Text blocks, `try` with resources, `synchronized` and patterns of `instanceof` (`x instanceof String s`) are supported.
   - Access listeners are called before every access of a script and can deny it; constructs can be tagged.
   - Code always has static typing. The evaluation mode of the settings (`ParserSettingsBuilder.evaluationMode()`) only applies to expressions.
   - Runs can be limited by a timeout, which also interrupts methods that block. An exception lists all errors of a script (`ParseException.getErrors()`).
