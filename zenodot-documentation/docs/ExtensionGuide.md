@@ -104,6 +104,12 @@ typing, `list.size()` calls the method of the runtime class, e.g. `ArrayList.siz
 - Tags are inherited: a tag on a method applies to the methods overriding or implementing it, a tag on a class or interface to its
   subtypes. A tag on a class does not apply to its members; `JavaConstructs.getDeclaringClass(construct)` gives the
   class whose tags a listener may check as well.
+- To tag several members at once, use `ClassMembers`: `.tag(ClassMembers.all(Channel.class), "allowed")`, `ClassMembers.methods(Channel.class, "rename")` for all
+  overloads, or `ClassMembers.member(Channel.class, toString)` for `toString()` of channels only. The object must be an instance of the class, and the class itself must
+  have the member: all members of `List` include `size()` of an `ArrayList`, but not `trimToSize()`. Members that are added to the class or a super type
+  later are included without a decision.
+- For `Object o = channel; o.toString();`, the listener gets the tags of `Channel.toString()`, too, because this method is executed. The report only knows
+  the declared type `Object`. So a check in advance can reject a script that the listener would allow, but not the other way round because of this rule.
 - Naming a class does not initialize it: its static initializer runs on the first access to a static member or
   constructor during an execution, after the listeners have allowed it. Analysis and completion do not read static
   field values; they use the declared type.

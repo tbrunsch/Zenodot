@@ -109,6 +109,14 @@ public final class Tags
 	}
 
 	/**
+	 * Returns the tags assigned to exactly this construct, without inherited ones. For languages whose inheritance depends on more than the
+	 * construct, e.g. on the class of the accessed object.
+	 */
+	public Set<String> getAssignedTags(Object construct) {
+		return tagsByConstruct.getOrDefault(construct, Collections.emptySet());
+	}
+
+	/**
 	 * Returns {@code tags} plus all tags they belong to, directly or indirectly
 	 */
 	public Set<String> getEffectiveTags(Set<String> tags) {

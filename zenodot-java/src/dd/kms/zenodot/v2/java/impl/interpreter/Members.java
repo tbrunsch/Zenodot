@@ -74,7 +74,7 @@ final class Members
 			throw fieldNotFound(ctx, nameNode, target, name);
 		}
 		if (!ctx.isAssignmentTarget()) {
-			recordField(ctx, nameNode, field, AccessKind.READ);
+			recordField(ctx, nameNode, field, AccessKind.READ, getTargetClass(ctx, target));
 		}
 		return readField(ctx, nameNode, field, target);
 	}
@@ -96,9 +96,9 @@ final class Members
 	 * The {@code length} of an array is no field for reflection, and it reveals nothing worth protecting, so it is not
 	 * reported
 	 */
-	private static void recordField(Context ctx, Node node, GeneralizedField field, AccessKind kind) {
+	private static void recordField(Context ctx, Node node, GeneralizedField field, AccessKind kind, @Nullable Class<?> targetClass) {
 		if (field.getWrappedField() != null) {
-			ctx.recordConstruct(node, field.getWrappedField(), kind);
+			ctx.recordConstruct(node, field.getWrappedField(), kind, targetClass);
 		}
 	}
 
@@ -126,7 +126,7 @@ final class Members
 			ctx.checkIsInstanceOfDeclaredType(node, target);
 		}
 		Object targetObject = isStatic ? null : target.getObjectOrIndeterminate();
-		Value.Setter setter = Modifier.isFinal(field.getModifiers()) ? null : createFieldSetter(ctx, node, field, targetObject);
+		Value.Setter setter = Modifier.isFinal(field.getModifiers()) ? null : createFieldSetter(ctx, node, field, getTargetClass(ctx, target), targetObject);
 		if (!ctx.isEvaluateValues() || targetObject == Value.INDETERMINATE || ctx.isWriteOnly()) {
 			return Value.of(Value.INDETERMINATE, fieldType, setter);
 		}
@@ -159,10 +159,10 @@ final class Members
 		}
 	}
 
-	private static Value.Setter createFieldSetter(Context ctx, Node node, GeneralizedField field, @Nullable Object targetObject) {
+	private static Value.Setter createFieldSetter(Context ctx, Node node, GeneralizedField field, @Nullable Class<?> targetClass, @Nullable Object targetObject) {
 		boolean executeSideEffects = ctx.isExecuteSideEffects();
 		return value -> {
-			recordField(ctx, node, field, AccessKind.WRITE);
+			recordField(ctx, node, field, AccessKind.WRITE, targetClass);
 			if (!executeSideEffects || value == Value.INDETERMINATE || targetObject == Value.INDETERMINATE) {
 				return;
 			}

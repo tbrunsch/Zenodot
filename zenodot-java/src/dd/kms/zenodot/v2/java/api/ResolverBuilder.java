@@ -42,7 +42,7 @@ public interface ResolverBuilder
 
 	/**
 	 * Assigns tags to a construct: a {@link dd.kms.zenodot.v2.java.api.tags.PackageRef}, a class, a field, a
-	 * method, a constructor or a node class
+	 * method, a constructor, a node class or {@link dd.kms.zenodot.v2.java.api.tags.ClassMembers}
 	 */
 	ResolverBuilder tag(Object construct, String... tags);
 

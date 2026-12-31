@@ -3,6 +3,7 @@ package dd.kms.zenodot.v2.java.api.settings;
 import dd.kms.zenodot.v2.core.access.AccessListener;
 import dd.kms.zenodot.v2.core.eval.RunGuard;
 import dd.kms.zenodot.v2.java.api.ZenodotExtension;
+import dd.kms.zenodot.v2.java.api.tags.ClassMembers;
 import dd.kms.zenodot.v2.java.api.tags.PackageRef;
 import dd.kms.zenodot.v2.java.common.AccessModifier;
 import dd.kms.zenodot.v2.java.impl.utils.ClassUtils;
@@ -184,13 +185,15 @@ public final class ParserSettingsBuilder
 
 	/**
 	 * Assigns tags to a construct: a {@link dd.kms.zenodot.v2.java.api.tags.PackageRef}, a class, a field, a method, a
-	 * constructor or a node class. A tag on a method also applies to the methods that override it.
+	 * constructor, a node class or {@link ClassMembers}. A tag on a method also applies to the methods that override it. If the
+	 * listener should react to all calls that end in a certain method, tag the method itself: a call through a super type has the tags
+	 * of the method that is executed as well.
 	 *
 	 * @throws IllegalArgumentException if the construct is something else, e.g. the name of a class, or if there is no tag
 	 */
 	public ParserSettingsBuilder tag(Object construct, String... tags) {
-		if (!(construct instanceof PackageRef || construct instanceof Class || construct instanceof Field || construct instanceof Executable)) {
-			throw new IllegalArgumentException("Cannot tag '" + construct + "': expected a PackageRef, Class, Field, Method or Constructor");
+		if (!(construct instanceof PackageRef || construct instanceof ClassMembers || construct instanceof Class || construct instanceof Field || construct instanceof Executable)) {
+			throw new IllegalArgumentException("Cannot tag '" + construct + "': expected a PackageRef, ClassMembers, Class, Field, Method or Constructor");
 		}
 		if (tags.length == 0) {
 			throw new IllegalArgumentException("No tag for " + construct);

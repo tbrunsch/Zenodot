@@ -16,13 +16,12 @@ import dd.kms.zenodot.v2.java.api.completion.CompletionRequest;
 import dd.kms.zenodot.v2.java.api.eval.*;
 import dd.kms.zenodot.v2.java.api.result.CodeCompletion;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
-import dd.kms.zenodot.v2.java.common.ReflectionUtils;
 import dd.kms.zenodot.v2.java.syntax.nodes.InstanceOfNode;
 import dd.kms.zenodot.v2.java.types.JavaType;
 import dd.kms.zenodot.v2.java.types.JavaTypes;
 import dd.kms.zenodot.v2.java.types.TypeInference;
 
-import java.lang.reflect.Method;
+import java.lang.reflect.Member;
 import java.util.*;
 
 /**
@@ -495,7 +494,7 @@ final class Context implements EvaluationContext
 	}
 
 	/**
-	 * @param targetClass	the class whose method is called, see {@link #getTags(Object, Class)}
+	 * @param targetClass	the class whose field or method is accessed, see {@link #getTags(Object, Class)}
 	 */
 	void recordConstruct(Node node, Object construct, AccessKind kind, @Nullable Class<?> targetClass) {
 		if (!run.collectConstructUses || isPrimitiveType(construct)) {
@@ -534,22 +533,21 @@ final class Context implements EvaluationContext
 	}
 
 	/**
-	 * A method also has the tags of the methods it implements in {@code targetClass}: in
-	 * {@code class Both extends Impl implements Deletable}, the method {@code Impl.delete()} implements
-	 * {@code Deletable.delete()}, although {@code Impl} does not know that interface.
+	 * Which tags a member inherits depends on the class of the object: in {@code class Both extends Impl implements Deletable}, the
+	 * method {@code Impl.delete()} implements {@code Deletable.delete()}, although {@code Impl} does not know that interface.
 	 */
 	private Set<String> getTags(Object construct, @Nullable Class<?> targetClass) {
 		Tags tags = run.config.getTags();
 		if (tags.isEmpty()) {
 			return Collections.emptySet();
 		}
-		if (!(construct instanceof Method) || targetClass == null || targetClass == ((Method) construct).getDeclaringClass()) {
+		if (!(construct instanceof Member) || targetClass == null || targetClass == ((Member) construct).getDeclaringClass()) {
 			return run.tagsByConstruct.computeIfAbsent(construct, c -> tags.getTags(c, false));
 		}
 		return run.tagsByConstruct.computeIfAbsent(Arrays.asList(construct, targetClass), key -> {
 			Set<String> result = new LinkedHashSet<>(tags.getTags(construct, false));
-			for (Method baseMethod : ReflectionUtils.getBaseMethods((Method) construct, targetClass)) {
-				result.addAll(tags.getTags(baseMethod, false));
+			for (Object ancestor : TagInheritance.getAncestors(construct, targetClass)) {
+				result.addAll(tags.getAssignedTags(ancestor));
 			}
 			return Collections.unmodifiableSet(result);
 		});

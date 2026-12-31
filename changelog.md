@@ -19,6 +19,7 @@ Zenodot 1.0 is a rework of the parser. It consists of new modules with the root 
   - Added support for text blocks, hexadecimal floating-point literals, `synchronized` statements, `try` statements with resources, patterns of `instanceof` (`x instanceof String s`, but no record patterns), and explicit type arguments of method calls and method references, e.g. `Collections.<String>emptyList()`.
   - Annotations of local variables, parameters and methods are ignored.
   - Access listeners are called before every access of a script and can deny it, e.g. to allow only the constructs on a list. Classes, fields, methods and constructors can be tagged, and Zenodot reports every construct a text uses with its tags. A denied access ends the run; scripts cannot catch it.
+  - `ClassMembers` tags all members of a class, all methods with a certain name, or a single inherited member, e.g. `toString()` of a certain class only. A call through a super type also has the tags of the method that is executed.
   - Tags can belong to other tags. `TagFile` (module `zenodot-core`) reads tags, their relations and descriptions from a text file, also for languages without Java.
   - Calls that Java makes for a script are reported to access listeners as well: `iterator()` in an enhanced `for`, `toString()` in a string concatenation and `close()` in a `try` statement with resources. `synchronized` is reported, too.
   - Extensions can add syntax, node handlers, code completions and tags via `ZenodotExtension`. See `zenodot-documentation/docs/ExtensionGuide.md`.

@@ -555,7 +555,13 @@ Tags:
 
 - **Taggable constructs**: packages, classes, fields, methods, constructors, and node kinds of extensions.
 - **Inheritance**: a tag on a method applies to all methods overriding or implementing it; a tag on a class applies to its subclasses.
-  A tag on a class does not apply to its members.
+  A tag on a class does not apply to its members. A call through a super type also has the tags of the method that is executed (decided on
+  2026-12-31): `Object o = channel; o.toString()` has the tags of `Channel.toString()`. Only the listener knows the class of the object, so the
+  report after the analysis does not contain these tags.
+- **Members of a class** (decided on 2026-12-31): `ClassMembers` stands for one member, all methods with a name or all members of a class. An access belongs
+  to them if the object is an instance of the class and the class itself has the member, declared or inherited. The members are not listed when the tag is
+  assigned. Rejected: "the declaring class is the class or a subclass of it". It would never find `toString()` of a class that does not override it, and
+  `Iterable` would contain `Path.toFile()`, because a `Path` is an `Iterable`. Static members and constructors only belong to the class that declares them.
 - **Declaring class** *(for now)*: a delivered member carries its own tags. Its declaring class
   (`JavaConstructs.getDeclaringClass`) and the class's tags are read through utility methods.
 - **Relations**: any module can say that a tag belongs to another tag (e.g. "file modification" belongs to "file"),

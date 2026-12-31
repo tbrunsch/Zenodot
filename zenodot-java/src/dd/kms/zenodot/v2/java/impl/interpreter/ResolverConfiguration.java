@@ -19,7 +19,6 @@ import dd.kms.zenodot.v2.java.impl.utils.ClassUtils;
 import dd.kms.zenodot.v2.java.syntax.JavaGrammar;
 
 import java.lang.reflect.Executable;
-import java.lang.reflect.Method;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -38,7 +37,7 @@ public final class ResolverConfiguration implements ResolverBuilder
 	private final Map<Class<? extends Node>, NodeHandler<?>>						handlers					= new HashMap<>();
 	private final ListMultimap<Class<? extends Node>, CompletionProvider<?>>		completionProviders			= ArrayListMultimap.create();
 	private final ListMultimap<StringLiteralKey, StringLiteralCompletionProvider>	stringLiteralProviders		= ArrayListMultimap.create();
-	private final Tags.Builder														tagsBuilder					= Tags.builder().inheritance(ResolverConfiguration::getTagAncestors);
+	private final Tags.Builder														tagsBuilder					= Tags.builder().inheritance(construct -> TagInheritance.getAncestors(construct, null));
 	private final List<AccessListener>												accessListeners				= new ArrayList<>();
 
 	/**
@@ -88,39 +87,6 @@ public final class ResolverConfiguration implements ResolverBuilder
 
 	List<AccessListener> getAccessListeners() {
 		return accessListeners;
-	}
-
-	/**
-	 * The Java rule of tag inheritance: a method inherits the tags of the methods it overrides, a class the tags
-	 * of its supertypes. Members do not inherit the tags of their class.
-	 */
-	private static Collection<?> getTagAncestors(Object construct) {
-		if (construct instanceof Method) {
-			return ReflectionUtils.getBaseMethods((Method) construct);
-		}
-		if (construct instanceof Class) {
-			return getSuperTypes((Class<?>) construct);
-		}
-		return Collections.emptyList();
-	}
-
-	private static Set<Class<?>> getSuperTypes(Class<?> clazz) {
-		Set<Class<?>> superTypes = new LinkedHashSet<>();
-		Deque<Class<?>> classesToProcess = new ArrayDeque<>();
-		classesToProcess.add(clazz);
-		while (!classesToProcess.isEmpty()) {
-			Class<?> currentClass = classesToProcess.removeFirst();
-			Class<?> superClass = currentClass.getSuperclass();
-			if (superClass != null && superTypes.add(superClass)) {
-				classesToProcess.add(superClass);
-			}
-			for (Class<?> superInterface : currentClass.getInterfaces()) {
-				if (superTypes.add(superInterface)) {
-					classesToProcess.add(superInterface);
-				}
-			}
-		}
-		return superTypes;
 	}
 
 	@Nullable
