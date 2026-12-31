@@ -46,7 +46,7 @@ them.
 ## Tags and access listeners
 
 An access listener is called before every access of a script: a field read or write, a call of a method or
-constructor (also through a method reference), and nodes of extensions. It may block the access by throwing an
+constructor (also through a method reference), nodes of extensions, and `synchronized` (construct `SynchronizedNode.class`, instance: the lock). It may block the access by throwing an
 exception. `access.getKind()` says whether the script reads, writes or calls the construct. Tags are data on constructs (classes, fields, methods, constructors, `PackageRef`s and node classes of
 extensions), so that a listener can react to groups of constructs.
 

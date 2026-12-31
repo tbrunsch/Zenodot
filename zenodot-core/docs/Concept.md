@@ -530,11 +530,14 @@ of constructs (warn, ask for permission, block). Zenodot only delivers the infor
   a class without a Java handler, so an extension need not do it. An extension that replaces a Java handler does not
   turn the Java node into a construct. An extension may report details itself with `beforeAccess`. Its Java code is
   trusted, like an allowed method.
+- **`synchronized`** (decided on 2026-12-31): reported like a node of an extension, with the node class `SynchronizedNode` as construct
+  and the lock as instance. A script could otherwise block threads of the host that need the same lock, and waiting for a lock cannot be
+  interrupted. An allow list blocks the statement unless the host tags the node class.
 - **Implicit calls** are not reported: `iterator()`, `hasNext()` and `next()` in an enhanced `for`, `toString()` in a
   string concatenation. They are made on objects that come from accesses the listener has seen, from the host, or
   from literals; a script cannot create an object without a reported constructor call or method call.
   Exception: `close()` of a resource in a `try` statement is reported at the resource, because it has an effect that a host may want
-  to prevent, e.g. for an object the host still needs (2026-12-31, to be confirmed).
+  to prevent, e.g. for an object the host still needs (decided on 2026-12-31).
 - **Class initialization**: class lookups do not initialize classes, so naming a class does not run its static
   initializer before a listener has seen an access. Runs without side effects do not read static field values,
   because reading one initializes its class; they use the declared type. The class is initialized on the first

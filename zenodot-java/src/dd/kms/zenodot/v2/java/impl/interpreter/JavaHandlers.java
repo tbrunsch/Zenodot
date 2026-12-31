@@ -1274,12 +1274,17 @@ final class JavaHandlers
 		}
 	}
 
+	/**
+	 * The statement is reported like a node of an extension, because it affects threads of the host that need the same lock, and
+	 * waiting for the lock cannot be interrupted.
+	 */
 	private static Value synchronizedStatement(SynchronizedNode node, Context ctx) {
 		Value lock = ctx.evaluateObject(node.getLock());
 		Class<?> type = ctx.getEffectiveType(lock).toClass();
 		if (type == null || type.isPrimitive()) {
 			throw ctx.typeError(node.getLock(), "Expected an object as lock, but found '" + JavaTypes.of(type).getName() + "'", lock);
 		}
+		ctx.recordConstruct(node, SynchronizedNode.class, AccessKind.CALL);
 		if (!ctx.isExecution()) {
 			ctx.evaluate(node.getBody());
 			return Value.VOID;
@@ -1288,6 +1293,7 @@ final class JavaHandlers
 		if (lockObject == null) {
 			throw new Signals.ScriptException(node.getLock(), new NullPointerException("Cannot synchronize on null"));
 		}
+		ctx.beforeAccess(node, SynchronizedNode.class, AccessKind.CALL, lockObject, new Object[0]);
 		synchronized (lockObject) {
 			ctx.evaluate(node.getBody());
 		}
