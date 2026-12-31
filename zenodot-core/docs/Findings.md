@@ -591,5 +591,8 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     treatment of `""` at its start, because the longest match wins. Skipping unsupported declarations had to find text blocks itself
     before; this code is gone. Providers for string literals are not asked inside a text block. Known difference: a Unicode escape for
     whitespace, e.g. `\u0020` at the start of a line, is not removed as indentation, because Zenodot replaces such escapes last.
+  - `synchronized` runs its body in a `synchronized` block of Java. The parselet declines if no `(` follows, so the modifier of a method is
+    still reported as such. The access listeners do not see the lock. A script that waits for a lock cannot be stopped by the
+    timeout, because Java ignores interrupts there; this already held for called methods that wait for a lock.
 - Test counts of the last full run: `zenodot-core` 76, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
   23,141 (4 skipped as in the old suite), `zenodot-documentation` 40, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.

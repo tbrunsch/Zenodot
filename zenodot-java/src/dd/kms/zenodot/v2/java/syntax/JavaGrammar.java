@@ -192,6 +192,7 @@ public final class JavaGrammar
 				return new ThrowNode(token.getStart(), parser.getPosition(), expression);
 			})
 			.statement("try", JavaGrammar::parseTry)
+			.statement("synchronized", JavaGrammar::parseSynchronized)
 			.statement("switch", JavaGrammar::parseSwitchStatement)
 			.headerStatement("import", JavaGrammar::parseImport)
 			.headerStatement("package", Declarations::parsePackage);
@@ -845,7 +846,7 @@ public final class JavaGrammar
 	}
 
 	private static SwitchNode parseSwitch(Parser parser, Token token, boolean expression) {
-		Node selector = parseParenthesizedCondition(parser);
+		Node selector = parseInParentheses(parser);
 		parser.expect("{");
 		List<SwitchCaseNode> cases = new ArrayList<>();
 		Boolean arrowForm = null;
@@ -925,22 +926,22 @@ public final class JavaGrammar
 
 	private static Node parseIf(Parser parser) {
 		Token token = parser.next();
-		Node condition = parseParenthesizedCondition(parser);
+		Node condition = parseInParentheses(parser);
 		Node thenStatement = parser.parseStatement();
 		Node elseStatement = parser.accept("else") ? parser.parseStatement() : null;
 		return new IfNode(token.getStart(), parser.getPosition(), condition, thenStatement, elseStatement);
 	}
 
-	private static Node parseParenthesizedCondition(Parser parser) {
+	private static Node parseInParentheses(Parser parser) {
 		parser.expect("(");
-		Node condition = parser.parseExpression();
+		Node expression = parser.parseExpression();
 		parser.expectOrSkipTo(")", ";");
-		return condition;
+		return expression;
 	}
 
 	private static Node parseWhile(Parser parser) {
 		Token token = parser.next();
-		Node condition = parseParenthesizedCondition(parser);
+		Node condition = parseInParentheses(parser);
 		Node body = parser.parseStatement();
 		return new WhileNode(token.getStart(), parser.getPosition(), condition, body);
 	}
@@ -949,7 +950,7 @@ public final class JavaGrammar
 		Token token = parser.next();
 		Node body = parser.parseStatement();
 		parser.expect("while");
-		Node condition = parseParenthesizedCondition(parser);
+		Node condition = parseInParentheses(parser);
 		parser.expect(";");
 		return new DoWhileNode(token.getStart(), parser.getPosition(), body, condition);
 	}
@@ -993,6 +994,20 @@ public final class JavaGrammar
 		}
 		Node body = parser.parseStatement();
 		return new ForNode(token.getStart(), parser.getPosition(), initializers, condition, updates, body);
+	}
+
+	/**
+	 * Returns {@code null} if {@code synchronized} is the modifier of a method
+	 */
+	@Nullable
+	private static Node parseSynchronized(Parser parser) {
+		Token token = parser.next();
+		if (!parser.isAt("(")) {
+			return null;
+		}
+		Node lock = parseInParentheses(parser);
+		BlockNode body = parseBlock(parser);
+		return new SynchronizedNode(token.getStart(), parser.getPosition(), lock, body);
 	}
 
 	private static Node parseTry(Parser parser) {

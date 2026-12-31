@@ -70,6 +70,9 @@ final class LambdaBodies
 			ForNode forNode = (ForNode) statement;
 			return forNode.getCondition() != null && !isTrue(forNode.getCondition()) || containsBreak(forNode.getBody());
 		}
+		if (statement instanceof SynchronizedNode) {
+			return canCompleteNormally(((SynchronizedNode) statement).getBody());
+		}
 		if (statement instanceof TryNode) {
 			TryNode tryNode = (TryNode) statement;
 			if (tryNode.getFinallyBlock() != null && !canCompleteNormally(tryNode.getFinallyBlock())) {

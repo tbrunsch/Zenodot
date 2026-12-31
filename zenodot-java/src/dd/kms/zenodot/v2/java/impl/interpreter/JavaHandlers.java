@@ -78,6 +78,7 @@ final class JavaHandlers
 		config.handler(ReturnNode.class,				handler(JavaHandlers::returnStatement));
 		config.handler(ThrowNode.class,					handler(JavaHandlers::throwStatement));
 		config.handler(TryNode.class,					handler(JavaHandlers::tryStatement));
+		config.handler(SynchronizedNode.class,			handler(JavaHandlers::synchronizedStatement));
 		config.handler(SwitchNode.class,				handler(Switches::evaluate));
 		config.handler(YieldNode.class,					handler(Switches::yieldStatement));
 		config.handler(ImportNode.class,				handler(ImportDeclarations::evaluate));
@@ -1218,6 +1219,26 @@ final class JavaHandlers
 		} finally {
 			ctx.guard.checkTimeout(ctx.run.text, node);
 		}
+	}
+
+	private static Value synchronizedStatement(SynchronizedNode node, Context ctx) {
+		Value lock = ctx.evaluateObject(node.getLock());
+		Class<?> type = ctx.getEffectiveType(lock).toClass();
+		if (type == null || type.isPrimitive()) {
+			throw ctx.typeError(node.getLock(), "Expected an object as lock, but found '" + JavaTypes.of(type).getName() + "'", lock);
+		}
+		if (!ctx.isExecution()) {
+			ctx.evaluate(node.getBody());
+			return Value.VOID;
+		}
+		Object lockObject = lock.getObject();
+		if (lockObject == null) {
+			throw new Signals.ScriptException(node.getLock(), new NullPointerException("Cannot synchronize on null"));
+		}
+		synchronized (lockObject) {
+			ctx.evaluate(node.getBody());
+		}
+		return Value.VOID;
 	}
 
 	private static Value tryStatement(TryNode node, Context ctx) {

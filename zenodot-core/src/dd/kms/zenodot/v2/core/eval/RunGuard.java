@@ -21,7 +21,8 @@ import java.util.concurrent.Future;
  * {@code Thread.sleep()}, and it is the same as if the host interrupts the thread itself, e.g. with {@code Future.cancel(true)}.
  * The interrupt flag is cleared at the end of the run. Limits:
  * <ul>
- *     <li>Called code that ignores interrupts runs to its end. The run ends after it.</li>
+ *     <li>Called code that ignores interrupts runs to its end. The run ends after it. Waiting for a lock that another thread holds
+ *         ({@code synchronized}) ignores interrupts, too.</li>
  *     <li>If the interrupt hits a read or write access to a {@link java.nio.channels.FileChannel} or another
  *         {@link java.nio.channels.InterruptibleChannel}, then Java closes the channel, also for the host.</li>
  *     <li>If a script in the AWT thread opens a modal dialog, then the interrupt ends the event processing of the dialog. Do not

@@ -50,7 +50,6 @@ than the introduction.
 | Sorted completions | Extras | `getCompletions` returns the completions unsorted; the host sorts them with `Parsers.COMPLETION_COMPARATOR`. |
 | Loops in extension statements | Extras | `EvaluationContext` offers no targets for `break` and `continue`, no resolution of type nodes and no conversion for assignments, so an extension cannot add a statement like `repeat (3) { … }` with the behaviour of Java's loops. |
 | Helper classes in public packages | Docs | Some public packages contain classes that only the implementation uses. Move them. |
-| `synchronized` | Java 8 | Small: run the body in a Java `synchronized` block. |
 | `assert` | Java 8 | Small, plus a setting (Java's default is off). |
 | Explicit type arguments of calls | Java 8 | `Collections.<String>emptyList()`; parse them and add them as conditions ("exactly") to the type variables. |
 | Several bounds | Java 8 | For `T extends Number & Comparable<T>` only the first bound is considered, so an unknown `T` has no `compareTo`. |

@@ -309,7 +309,7 @@ Java layer relies on something that holds for all types or calls.** The features
 
 | Feature | What is needed |
 |---|---|
-| `synchronized`, `assert` | a statement parselet and a handler each; for `assert` also a setting |
+| `assert` | a statement parselet, a handler and a setting |
 | try-with-resources | the parselet and the handler of `try` |
 | Operator `??`, module for `?.` | an extension |
 

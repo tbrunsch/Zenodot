@@ -121,7 +121,7 @@ Reported: "`a.b` does not exist".
 - Expressions: everything Zenodot supports today, plus method references (see
   [Method references](#method-references)).
 - Statements: expression statements, local variable declarations, `if`/`else`, `while`, `do`, `for`, for-each,
-  `break`/`continue` without labels, `return`, `throw`, `try`/`catch`/`finally`, blocks, lambdas with block bodies.
+  `break`/`continue` without labels, `return`, `throw`, `try`/`catch`/`finally`, `synchronized`, blocks, lambdas with block bodies.
 
 Further statements are additional parselets (see Backlog).
 
