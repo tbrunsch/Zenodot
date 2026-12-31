@@ -399,7 +399,7 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   - The 16 scripts of the API review: static typing runs all of them (before: 7). Dynamic typing runs 15; the
     remaining one is the overload that dynamic typing selects by the runtime class.
   - 28 further scripts with collections, streams and maps: all run under static typing except for one that calls
-    `Comparator.reversed()` on a lambda of the script (default methods of lambdas, see Backlog).
+    `Comparator.reversed()` on a lambda of the script (default methods of lambdas, supported since 2026-12-31).
   - 9 candidates for stage 2: static typing runs one (`Comparator.comparing(Channel::getName)`) and rejects 8:
     `map(c -> c.getName())` followed by `findFirst().get().length()` or `filter(n -> n.startsWith("a"))`,
     `Arrays.asList("a").get(0).length()`, `Collections.max(…).intValue()`, `Comparator.comparing(c -> …)`,
@@ -422,7 +422,7 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     The implemented class gives the same results.
   - The variant with closed nested calls gave 61 of 69, the variant without results of lambdas 38 of 69.
   - 143 scripts were executed with Zenodot and with Java. Static typing gives the same results for 139. The
-    others: explicit type arguments (supported since 2026-12-31), a default method of a lambda (in the Backlog), differing type arguments that
+    others: explicit type arguments and a default method of a lambda (both supported since 2026-12-31), differing type arguments that
     become `?`, and an exception of the script itself, which Zenodot wraps.
   - The 25 scripts of the API review and of stage 1, including the 9 candidates for stage 2: static typing runs all of
     them, dynamic typing all but the one with another overload.
@@ -604,5 +604,7 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   - `ArrayList<String>::new`: `<` after a name is first read as start of type arguments, and as comparison if no `::` follows them.
   - Constant variables and conditionals: their values are known in every analysis, so `case x:` with a constant `x` is checked for
     duplicates, too. Static fields are no constants, because reading one can initialize its class (see `Members.readField`).
+  - Default methods of lambdas: Java has no direct way to call one on a proxy. `DefaultMethods` uses method handles, which need
+    another way in Java 8 than later. Its code has been tried with Java 8, 11, 13, 17 and 25; the test suite runs with one version.
 - Test counts of the last full run: `zenodot-core` 76, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
   23,141 (4 skipped as in the old suite), `zenodot-documentation` 40, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.

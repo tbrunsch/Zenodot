@@ -356,8 +356,8 @@ Decided on 2026-12-22.
   kept if one of their parameter types at that position is a functional interface the reference resolves against.
   If several remain and the referenced method returns a value, candidates whose functional method returns a value
   are preferred (`submit(this::task)` picks `Callable` over `Runnable`, as Java does).
-- Runtime: a proxy like for lambdas, with the same limits (only the functional method plus `toString`, `hashCode`
-  and `equals`).
+- Runtime: a proxy like for lambdas, which implements the functional method, `toString`, `hashCode` and
+  `equals`. The default methods are those of the interface.
 - Completion after `::` suggests all methods of the type or the receiver, plus `new` after a type. Methods that
   resolve against the expected functional interface are rated higher.
 - Accesses: the referenced method or constructor is a construct use at the range of its name. The access listeners

@@ -277,7 +277,7 @@ final class Lambdas
 
 	/**
 	 * Creates a proxy that implements the functional method of {@code functionalInterface} by {@code body}, and
-	 * {@code toString}, {@code hashCode} and {@code equals}. Lambdas and method references use it.
+	 * {@code toString}, {@code hashCode} and {@code equals}. Default methods are those of the interface. Lambdas and method references use it.
 	 */
 	static Object createProxy(Class<?> functionalInterface, Method functionalMethod, String description, ProxyBody body) {
 		return Proxy.newProxyInstance(functionalInterface.getClassLoader(), new Class<?>[]{ functionalInterface }, (proxy, method, args) -> {
@@ -300,6 +300,10 @@ final class Lambdas
 					break;
 				default:
 					break;
+			}
+			Method calledMethod = DefaultMethods.getMostSpecificMethod(functionalInterface, method);
+			if (calledMethod.isDefault()) {
+				return DefaultMethods.invoke(proxy, calledMethod, arguments);
 			}
 			if (!method.getName().equals(functionalMethod.getName()) || method.getParameterCount() != functionalMethod.getParameterCount()) {
 				throw new UnsupportedOperationException("Zenodot lambdas and method references only implement the method '" + functionalMethod.getName() + "' of '" + functionalInterface.getName() + "'");
