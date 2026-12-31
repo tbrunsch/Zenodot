@@ -57,7 +57,7 @@ the nodes. It finds all its node handlers and completion providers in a `Resolve
 | `parselets` | Reusable parselets and nodes: literals, names, parentheses, calls, expression statements. |
 | `operators` | Unary and binary operator parselets and nodes, numeric operations for DSLs. |
 | `eval` | `Scope`, a minimal `Evaluator` with `EvaluationRun` for DSLs that do not need the Java layer, and the timeout and the cancellation of runs (`RunGuard`, `Watchdog`, `ExecutionAbortedError`, `AbortReason`), which the Java layer uses too. |
-| `access` | `Tags` (with a pluggable inheritance rule), `ConstructUse`, `AccessKind`, `Access` and `AccessListener`: uses of constructs, their tags, and the listeners called before an access. Used by the Java layer and by DSLs. |
+| `access` | `Tags` (with a pluggable inheritance rule), `ConstructUse`, `AccessKind`, `Access` and `AccessListener`: uses of constructs, their tags, and the listeners called before an access. `TagFile` reads tags from a text file. Used by the Java layer and by DSLs. |
 
 ### Pratt parsing
 

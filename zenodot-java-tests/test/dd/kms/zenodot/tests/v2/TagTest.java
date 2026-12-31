@@ -5,6 +5,7 @@ import dd.kms.zenodot.v2.core.access.ConstructUse;
 import dd.kms.zenodot.v2.java.api.CodeParser;
 import dd.kms.zenodot.v2.java.api.EvaluationException;
 import dd.kms.zenodot.v2.java.api.Parsers;
+import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
 import dd.kms.zenodot.v2.java.common.AccessModifier;
 import org.junit.jupiter.api.Test;
@@ -58,6 +59,19 @@ public class TagTest
 		CodeParser parser = createParser(deleteAll, new ArrayList<>(), true);
 		assertThrows(EvaluationException.class, () -> parser.evaluate("deleteAll();", testInstance));
 		assertEquals(3, testInstance.count());
+	}
+
+	/**
+	 * Several extensions can form a circle together, so it can only be found when all of them are known
+	 */
+	@Test
+	public void testCircularRelations() {
+		ParserSettings settings = ParserSettingsBuilder.create()
+			.tagRelation(WRITE_ACCESS, DANGEROUS)
+			.extension((grammar, resolver) -> resolver.tagRelation(DANGEROUS, WRITE_ACCESS))
+			.build();
+		IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> Parsers.createCodeParser(settings));
+		assertEquals("Circular tag relation: write access -> dangerous -> write access", e.getMessage());
 	}
 
 	private static CodeParser createParser(Method taggedMethod, List<Object> accessedConstructs, boolean block) {

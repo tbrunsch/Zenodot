@@ -559,7 +559,10 @@ Tags:
 - **Declaring class** *(for now)*: a delivered member carries its own tags. Its declaring class
   (`JavaConstructs.getDeclaringClass`) and the class's tags are read through utility methods.
 - **Relations**: any module can say that a tag belongs to another tag (e.g. "file modification" belongs to "file"),
-  also for tags introduced by other modules. Cycles are allowed and are no error.
+  also for tags introduced by other modules. A tag can belong to several tags. Circular relations are an error (decided on
+  2026-12-31, they were allowed before): a hierarchy is easier to understand than arbitrary relations, and a circle is most likely a mistake.
+- **Tag files** (decided on 2026-12-31): a text file with one entry per line, e.g. `sqrt  math`, and lines such as `@tag math -> allowed: Only calculates`
+  that describe tags. The reader (`TagFile`) is in `zenodot-core` and knows nothing about Java, so a DSL can use it without further modules.
 - **Direct and effective tags**: results show the directly assigned tags. A parameter of the utility method returns the
   effective tag set instead: the tags plus all tags they belong to, directly or indirectly.
 - **Limits** (documented for API users in the Extension Guide): Zenodot only sees constructs that appear in the

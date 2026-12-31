@@ -199,7 +199,8 @@ public final class ParserSettingsBuilder
 	}
 
 	/**
-	 * Declares that {@code tag} belongs to {@code parentTag}
+	 * Declares that {@code tag} belongs to {@code parentTag}. A tag may belong to several tags, but circular relations are
+	 * not allowed: creating a parser with these settings throws an {@link IllegalArgumentException}.
 	 */
 	public ParserSettingsBuilder tagRelation(String tag, String parentTag) {
 		return extension((grammar, resolver) -> resolver.tagRelation(tag, parentTag));

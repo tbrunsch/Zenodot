@@ -1,6 +1,8 @@
 package dd.kms.zenodot.v2.core;
 
 import dd.kms.zenodot.v2.core.access.AccessKind;
+import dd.kms.zenodot.v2.core.access.TagFile;
+import dd.kms.zenodot.v2.core.access.TagFileException;
 import dd.kms.zenodot.v2.core.access.Tags;
 import dd.kms.zenodot.v2.core.eval.AbortReason;
 import dd.kms.zenodot.v2.core.eval.EvaluationException;
@@ -29,8 +31,10 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -235,6 +239,22 @@ class CalculatorDslTest
 			.build();
 		assertEquals(4.0, evaluator.evaluate(Parser.parseExpression(GRAMMAR, "sqrt(16)"), new Scope<>()));
 		assertEquals(Arrays.asList(16.0), arguments);
+	}
+
+	/**
+	 * The constructs of this DSL are the names of functions, so it can use a tag file without further code
+	 */
+	@Test
+	void testTagFile() throws TagFileException {
+		Tags.Builder tags = Tags.builder();
+		TagFile.parse("@tag math -> allowed: Only calculates\nsqrt math").addTo(tags);
+		Set<String> effectiveTags = new HashSet<>();
+		Evaluator<Scope<Object>> evaluator = evaluatorBuilder()
+			.tags(tags.build())
+			.accessListener(access -> effectiveTags.addAll(access.getTags(true)))
+			.build();
+		assertDoesNotThrow(() -> evaluator.evaluate(Parser.parseExpression(GRAMMAR, "sqrt(16)"), new Scope<>()));
+		assertEquals(new HashSet<>(Arrays.asList("math", "allowed")), effectiveTags);
 	}
 
 	@Test

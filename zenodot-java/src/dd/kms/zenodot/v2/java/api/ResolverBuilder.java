@@ -48,6 +48,8 @@ public interface ResolverBuilder
 
 	/**
 	 * Declares that {@code tag} belongs to {@code parentTag}. Tags may be introduced by other modules.
+	 * A tag may belong to several tags. If all relations together are circular, creating a parser with the settings throws an
+	 * {@link IllegalArgumentException}.
 	 */
 	ResolverBuilder tagRelation(String tag, String parentTag);
 

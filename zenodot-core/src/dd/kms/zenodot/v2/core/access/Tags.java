@@ -12,7 +12,8 @@ import java.util.function.Function;
  * {@link Builder#inheritance(Function)}). In Java, a tag on a method also applies to all methods overriding it,
  * and a tag on a class to its subclasses.<br>
  * <b>Relations:</b> A tag can belong to other tags (e.g. "file modification" belongs to "file"). The effective
- * tags of a construct are its tags plus all tags they belong to, directly or indirectly. Cycles are allowed.
+ * tags of a construct are its tags plus all tags they belong to, directly or indirectly. A tag can belong to several
+ * tags, but not to itself, neither directly nor through other tags.
  */
 public final class Tags
 {
@@ -29,7 +30,52 @@ public final class Tags
 	private Tags(Map<Object, Set<String>> tagsByConstruct, Map<String, Set<String>> parentTagsByTag, Function<Object, ? extends Collection<?>> inheritance) {
 		this.tagsByConstruct = copy(tagsByConstruct);
 		this.parentTagsByTag = copy(parentTagsByTag);
+		List<String> cycle = findCycle(parentTagsByTag);
+		if (!cycle.isEmpty()) {
+			throw new IllegalArgumentException(describeCycle(cycle));
+		}
 		this.inheritance = inheritance;
+	}
+
+	/**
+	 * Returns tags of which each belongs to the next one, with the first one repeated at the end, or an empty list if
+	 * there is no circular relation
+	 */
+	static List<String> findCycle(Map<String, Set<String>> parentTagsByTag) {
+		Set<String> tagsWithoutCycle = new HashSet<>();
+		for (String tag : parentTagsByTag.keySet()) {
+			List<String> cycle = findCycle(tag, parentTagsByTag, new ArrayList<>(), tagsWithoutCycle);
+			if (!cycle.isEmpty()) {
+				return cycle;
+			}
+		}
+		return Collections.emptyList();
+	}
+
+	/**
+	 * @param path	the tags that lead to {@code tag}
+	 */
+	private static List<String> findCycle(String tag, Map<String, Set<String>> parentTagsByTag, List<String> path, Set<String> tagsWithoutCycle) {
+		int index = path.indexOf(tag);
+		path.add(tag);
+		if (index >= 0) {
+			return new ArrayList<>(path.subList(index, path.size()));
+		}
+		if (!tagsWithoutCycle.contains(tag)) {
+			for (String parentTag : parentTagsByTag.getOrDefault(tag, Collections.emptySet())) {
+				List<String> cycle = findCycle(parentTag, parentTagsByTag, path, tagsWithoutCycle);
+				if (!cycle.isEmpty()) {
+					return cycle;
+				}
+			}
+			tagsWithoutCycle.add(tag);
+		}
+		path.remove(path.size() - 1);
+		return Collections.emptyList();
+	}
+
+	static String describeCycle(List<String> cycle) {
+		return "Circular tag relation: " + String.join(" -> ", cycle);
 	}
 
 	private static <K> Map<K, Set<String>> copy(Map<K, Set<String>> map) {
@@ -91,7 +137,8 @@ public final class Tags
 		}
 
 		/**
-		 * Declares that {@code tag} belongs to {@code parentTag}
+		 * Declares that {@code tag} belongs to {@code parentTag}. Call this method several times if it belongs to several
+		 * tags.
 		 */
 		public Builder relation(String tag, String parentTag) {
 			parentTagsByTag.computeIfAbsent(tag, t -> new LinkedHashSet<>()).add(parentTag);
@@ -107,6 +154,9 @@ public final class Tags
 			return this;
 		}
 
+		/**
+		 * @throws IllegalArgumentException if a tag belongs to itself, directly or through other tags
+		 */
 		public Tags build() {
 			return new Tags(tagsByConstruct, parentTagsByTag, inheritance);
 		}

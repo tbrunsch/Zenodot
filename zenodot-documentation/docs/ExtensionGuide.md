@@ -99,7 +99,8 @@ typing, `list.size()` calls the method of the runtime class, e.g. `ArrayList.siz
   prevent this, neither with `catch` or `finally` nor with Java code that catches the exception, e.g. a
   `CompletableFuture`.
 - Results carry the directly assigned tags. `parser.getTags().getEffectiveTags(tags)` and `access.getTags(true)` add
-  the tags they belong to through `tagRelation`.
+  the tags they belong to through `tagRelation`. A tag can belong to several tags, but circular relations are an error: creating
+  a parser throws an `IllegalArgumentException`.
 - Tags are inherited: a tag on a method applies to the methods overriding or implementing it, a tag on a class or interface to its
   subtypes. A tag on a class does not apply to its members; `JavaConstructs.getDeclaringClass(construct)` gives the
   class whose tags a listener may check as well.
@@ -438,6 +439,20 @@ Evaluator<Scope<Object>> evaluator = evaluatorBuilder()
 Object argument = run.evaluate(node.getArguments().get(0), scope);
 run.beforeAccess(callee, name, AccessKind.CALL, null, new Object[]{ argument });
 return Math.sqrt(((Number) argument).doubleValue());
+```
+
+The tags can also come from a file (`TagFile`). In this DSL, the constructs are the names of functions, so the file can contain them as they are:
+
+```
+// functions of the calculator
+@tag math -> allowed: Only calculates
+
+sqrt    math
+```
+
+```java
+Tags.Builder tags = Tags.builder();
+TagFile.read(Paths.get("calculator-tags.txt")).addTo(tags);
 ```
 
 An exceeded timeout throws an `ExecutionAbortedError`; a blocked access an `EvaluationException` whose cause is the
