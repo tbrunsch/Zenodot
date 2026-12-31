@@ -107,11 +107,22 @@ typing, `list.size()` calls the method of the runtime class, e.g. `ArrayList.siz
   constructor during an execution, after the listeners have allowed it. Analysis and completion do not read static
   field values; they use the declared type.
 - Reading and writing the elements of an array and reading its `length` is not reported. The array itself comes from an
-  access the listener has seen.
+  access the listener has seen. So whoever allows a member that returns an array also allows changing its elements, even if the
+  field is final.
 - Calls that Java makes on the script's behalf are reported as well: `iterator()` in an enhanced `for`, `toString()` of an object in a string
   concatenation, and `close()` in a `try` statement with resources. An allow list for normal scripts needs the tag on
   `Iterable.iterator()` and `Object.toString()`; all classes inherit it.
-- Limits: Zenodot only sees what appears in the text. Code inside called methods and calls via reflection are not reported. Listeners are a protection layer, but no sandbox: an allowed method may itself do anything.
+- Limits: Zenodot only sees what appears in the text. Code inside called methods and calls via reflection are not reported.
+  Listeners are a protection layer, but no sandbox: an allowed method may itself do anything.
+
+Scripts that are not trusted need more care:
+
+- **Threads**: do not allow `Thread`, `Timer`, executors, `CompletableFuture` and parallel streams. A thread that a script has started goes
+  on after the script has ended, and the timeout does not apply to it.
+- **Time**: a timeout cannot stop a Java method that ignores interrupts. Regular expressions and `BigInteger` look harmless, but a single call
+  can take minutes. See the Javadoc of `RunGuard`.
+- **Memory**: Zenodot does not limit it. A loop that fills an array needs no member at all, so an allow list does not help. The script
+  gets an `OutOfMemoryError`, but other threads of the application can get one at the same time. Only a separate process protects against this.
 
 ## String literal completions
 

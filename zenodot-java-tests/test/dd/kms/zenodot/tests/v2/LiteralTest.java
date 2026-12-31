@@ -5,8 +5,11 @@ import dd.kms.zenodot.v2.java.api.Parsers;
 import dd.kms.zenodot.v2.java.api.SyntaxException;
 import dd.kms.zenodot.v2.java.api.settings.EvaluationMode;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+
+import java.util.Collections;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -79,6 +82,14 @@ public class LiteralTest
 		assertSyntaxError("Missing '\"\"\"'", "\"\"\"\nabc\"", mode);
 		assertSyntaxError("Missing '\"\"\"'", "\"\"\"", mode);
 		assertSyntaxError("Invalid escape sequence", textBlock("\\q"), mode);
+	}
+
+	@Test
+	public void testLengthOfErrorMessage() {
+		String digits = String.join("", Collections.nCopies(100_000, "9"));
+		SyntaxException e = assertThrows(SyntaxException.class, () -> Parsers.createExpressionParser(ParserSettingsBuilder.create().build()).evaluate(digits, null));
+		assertTrue(e.getMessage().contains("with 100000 characters"), "Unexpected message");
+		assertTrue(e.getMessage().length() < 300, "The message is too long: " + e.getMessage().length());
 	}
 
 	private static String textBlock(String... lines) {

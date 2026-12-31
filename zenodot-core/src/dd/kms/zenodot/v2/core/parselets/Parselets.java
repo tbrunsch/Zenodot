@@ -33,12 +33,24 @@ public final class Parselets
 			} catch (RuntimeException e) {
 				if (token.getError() == null) {
 					// otherwise, the tokenizer has already reported the problem
-					parser.reportError(token.getStart(), token.getEnd(), "Invalid literal " + token + ": " + e.getMessage());
+					parser.reportError(token.getStart(), token.getEnd(), describeInvalidLiteral(token, e));
 				}
 				value = null;
 			}
 			return new LiteralNode(token.getStart(), token.getEnd(), token.getText(), value);
 		};
+	}
+
+	private static final int	MAX_LITERAL_LENGTH_IN_MESSAGE	= 100;
+
+	/**
+	 * The message of the exception usually contains the literal, too, so both are omitted if it is very long
+	 */
+	private static String describeInvalidLiteral(Token token, RuntimeException e) {
+		String text = token.getText();
+		return text.length() <= MAX_LITERAL_LENGTH_IN_MESSAGE
+			? "Invalid literal " + token + ": " + e.getMessage()
+			: "Invalid literal '" + text.substring(0, MAX_LITERAL_LENGTH_IN_MESSAGE) + "...' with " + text.length() + " characters";
 	}
 
 	/**

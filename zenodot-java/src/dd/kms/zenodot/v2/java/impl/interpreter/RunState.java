@@ -63,7 +63,7 @@ final class RunState
 	@Nullable
 	Class<?>						resultType;
 
-	final List<Diagnostic>			diagnostics				= new ArrayList<>();
+	final Set<Diagnostic>			diagnostics				= new LinkedHashSet<>();
 
 	final Map<String, ConstructUse>	constructUses		= new LinkedHashMap<>();
 
@@ -108,8 +108,6 @@ final class RunState
 	}
 
 	void addDiagnostic(Diagnostic diagnostic) {
-		if (!diagnostics.contains(diagnostic)) {
-			diagnostics.add(diagnostic);
-		}
+		diagnostics.add(diagnostic);
 	}
 }
