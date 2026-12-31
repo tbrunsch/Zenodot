@@ -1,5 +1,7 @@
 package dd.kms.zenodot.v2.java.syntax;
 
+import dd.kms.zenodot.v2.core.common.Nullable;
+
 /**
  * Converts the text of Java literals into values
  */
@@ -51,6 +53,20 @@ public final class JavaLiterals
 			return isLong ? (Object) Long.parseUnsignedLong(digits, radix) : (Object) Integer.parseUnsignedInt(digits, radix);
 		} catch (NumberFormatException e) {
 			throw new IllegalArgumentException("Number literal '" + literal + "' is out of range or contains invalid digits");
+		}
+	}
+
+	/**
+	 * Returns the smallest {@code int} or {@code long} if {@code literal} is its absolute value, i.e. {@code 2147483648} or
+	 * {@code 9223372036854775808L}, otherwise {@code null}. The absolute value itself is out of range.
+	 */
+	@Nullable
+	static Object parseNegatedSmallestNumber(String literal) {
+		switch (literal.replace("_", "")) {
+			case "2147483648":				return Integer.MIN_VALUE;
+			case "9223372036854775808l":
+			case "9223372036854775808L":	return Long.MIN_VALUE;
+			default:						return null;
 		}
 	}
 

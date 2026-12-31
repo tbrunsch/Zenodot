@@ -583,5 +583,8 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     the class path (1.1 to 2 s), the completion of a name, a qualified class name and an import do. A daemon thread makes no
     difference. `Parsers.preloadClasses()` stays synchronous, because a host can call it in a thread of its own, but could not
     wait for a hidden one. In Zenodot 1, every completion waits, because the scan is in a static initializer.
+- Java constructs from the backlog (2026-12-31). The expected values of the tests have been checked with javac 17.
+  - `-2147483648` and `-9223372036854775808L` were rejected as out of range, because the literal was converted before the minus was
+    applied. Like in javac, a minus and the absolute value of the smallest number are now one literal; `-(2147483648)` stays an error.
 - Test counts of the last full run: `zenodot-core` 76, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
   23,141 (4 skipped as in the old suite), `zenodot-documentation` 40, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.

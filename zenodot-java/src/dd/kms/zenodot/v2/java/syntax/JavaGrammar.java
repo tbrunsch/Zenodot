@@ -124,10 +124,11 @@ public final class JavaGrammar
 		}
 
 		// unary operators
-		for (String operator : Arrays.asList("+", "-", "!", "~", "++", "--")) {
+		for (String operator : Arrays.asList("+", "!", "~", "++", "--")) {
 			builder.prefix(operator, OperatorParselets.prefix(UNARY));
 		}
 		builder
+			.prefix("-", JavaGrammar::parseMinus)
 			.infix("++", POSTFIX, OperatorParselets.postfix())
 			.infix("--", POSTFIX, OperatorParselets.postfix());
 
@@ -210,6 +211,20 @@ public final class JavaGrammar
 	private static Node parseKeywordAsName(Parser parser, Token token) {
 		parser.reportError(token.getStart(), token.getEnd(), "Unexpected keyword '" + token.getText() + "'");
 		return new NameNode(token.getStart(), token.getEnd(), token.getText());
+	}
+
+	/**
+	 * The absolute value of the smallest {@code int} and {@code long} is only valid as operand of a minus (JLS 3.10.1). Like in
+	 * javac, {@code -2147483648} is therefore one literal.
+	 */
+	private static Node parseMinus(Parser parser, Token token) {
+		Token operand = parser.peek();
+		Object smallestValue = operand.is(JavaTokens.NUMBER_LITERAL) ? JavaLiterals.parseNegatedSmallestNumber(operand.getText()) : null;
+		if (smallestValue == null) {
+			return OperatorParselets.prefix(UNARY).parse(parser, token);
+		}
+		parser.next();
+		return new LiteralNode(token.getStart(), operand.getEnd(), parser.getText().substring(token.getStart(), operand.getEnd()), smallestValue);
 	}
 
 	private static Node parseIdentifier(Parser parser, Token token) {
