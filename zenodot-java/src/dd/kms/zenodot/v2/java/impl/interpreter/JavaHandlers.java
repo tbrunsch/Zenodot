@@ -1145,6 +1145,9 @@ final class JavaHandlers
 		}
 		Class<?> variableClass = variableType.toClass();
 		String name = node.getName().getName();
+		if (!iterableClass.isArray()) {
+			Members.recordImplicitCall(ctx, node.getIterable(), iterableClass, "iterator");
+		}
 		if (!ctx.isExecution()) {
 			Context loopCtx = ctx.withNewScope().typesOnly();
 			loopCtx.declareVariable(node.getName(), name, Value.indeterminate(variableType), node.isFinal());
@@ -1154,6 +1157,10 @@ final class JavaHandlers
 		Object iterableObject = iterable.getObject();
 		if (iterableObject == null) {
 			throw new Signals.ScriptException(node.getIterable(), new NullPointerException("Cannot iterate over null"));
+		}
+		if (!iterableClass.isArray()) {
+			// hasNext() and next() are not reported: whoever allows iterator() allows the iteration
+			Members.beforeImplicitCall(ctx, node.getIterable(), iterableClass, "iterator", iterableObject);
 		}
 		Iterator<?> iterator = callJava(ctx, node, () -> iterableClass.isArray() ? arrayIterator(iterableObject) : Objects.requireNonNull(((Iterable<?>) iterableObject).iterator(), "The iterator is null"));
 		while (callJava(ctx, node, iterator::hasNext)) {
@@ -1348,8 +1355,7 @@ final class JavaHandlers
 		for (Node resourceNode : node.getResources()) {
 			try {
 				Value resource = evaluateResource(bodyCtx, resourceNode);
-				Method closeMethod = getCloseMethod(bodyCtx, resourceNode, resource);
-				bodyCtx.recordConstruct(resourceNode, closeMethod, AccessKind.CALL, bodyCtx.getEffectiveType(resource).toClass());
+				Members.recordImplicitCall(bodyCtx, resourceNode, getResourceClass(bodyCtx, resourceNode, resource), "close");
 			} catch (Signals.SyntaxErrorReached | Signals.UnresolvableUntilRuntime e) {
 				// syntax errors have been reported by the parser
 			} catch (NodeException e) {
@@ -1373,7 +1379,7 @@ final class JavaHandlers
 		}
 		Node resourceNode = node.getResources().get(index);
 		Value resource = evaluateResource(ctx, resourceNode);
-		Method closeMethod = getCloseMethod(ctx, resourceNode, resource);
+		Class<?> resourceClass = getResourceClass(ctx, resourceNode, resource);
 		Throwable thrown = null;
 		try {
 			executeTryBody(ctx, node, index + 1);
@@ -1381,7 +1387,7 @@ final class JavaHandlers
 			thrown = t;
 			throw t;
 		} finally {
-			close(ctx, resourceNode, resource.getObject(), closeMethod, thrown);
+			close(ctx, resourceNode, resource.getObject(), resourceClass, thrown);
 		}
 	}
 
@@ -1393,20 +1399,14 @@ final class JavaHandlers
 		return ctx.lookupVariable(((LocalVariableDeclarationNode) resourceNode).getDeclarators().get(0).getName().getName());
 	}
 
-	/**
-	 * Returns the method that a call {@code resource.close()} in the script would select
-	 */
-	private static Method getCloseMethod(Context ctx, Node resourceNode, Value resource) {
+	private static Class<?> getResourceClass(Context ctx, Node resourceNode, Value resource) {
 		JavaType type = ctx.getEffectiveType(resource);
 		Class<?> clazz = type.toClass();
 		if (clazz == null || !AutoCloseable.class.isAssignableFrom(clazz)) {
 			throw ctx.typeError(resourceNode, "Expected an AutoCloseable as resource, but found '" + type.getName() + "'", resource);
 		}
 		ctx.checkIsInstanceOfDeclaredType(resourceNode, resource);
-		return ctx.run.cache.get(resourceNode, clazz, () -> Members.getMethods(ctx, clazz, "close", false, false).stream()
-			.filter(method -> method.getParameterCount() == 0)
-			.findFirst()
-			.orElseThrow(() -> new IllegalStateException(clazz + " has no method 'close'")));
+		return clazz;
 	}
 
 	/**
@@ -1414,12 +1414,12 @@ final class JavaHandlers
 	 * is thrown, and that of {@code close()} is added to it. If the run has been stopped, then nothing is executed anymore, like in a
 	 * {@code finally} block.
 	 */
-	private static void close(Context ctx, Node resourceNode, @Nullable Object resource, Method closeMethod, @Nullable Throwable thrown) {
+	private static void close(Context ctx, Node resourceNode, @Nullable Object resource, Class<?> resourceClass, @Nullable Throwable thrown) {
 		if (resource == null) {
 			return;
 		}
 		ctx.guard.step(ctx.run.text, resourceNode);
-		ctx.beforeAccess(resourceNode, closeMethod, AccessKind.CALL, resource, new Object[0]);
+		Members.beforeImplicitCall(ctx, resourceNode, resourceClass, "close", resource);
 		try {
 			callJava(ctx, resourceNode, () -> {
 				((AutoCloseable) resource).close();

@@ -467,8 +467,8 @@ handler knows what they need: that the name follows a `Channel`, and which type 
 ### Control over scripts
 
 A script can come from somebody the application does not trust, or from an AI agent. Before a handler calls a method or a
-constructor, or reads or writes a field, the context calls the access listeners. In the example, they see `Channel.getName()` and
-`String.startsWith(String)` for each channel.
+constructor, or reads or writes a field, the context calls the access listeners. In the example, they see `iterator()` of the list, which the loop
+calls, and then `Channel.getName()` and `String.startsWith(String)` for each channel.
 
 Listeners only see what the script itself accesses, not what the called Java methods do. Hence, an application should allow what
 is harmless instead of forbidding what is dangerous.

@@ -3,6 +3,7 @@ package dd.kms.zenodot.v2.java.impl.interpreter;
 import com.google.common.primitives.Primitives;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.nodes.Node;
+import dd.kms.zenodot.v2.core.operators.BinaryOperationNode;
 import dd.kms.zenodot.v2.core.operators.NumericOperations;
 import dd.kms.zenodot.v2.java.api.eval.NodeException;
 import dd.kms.zenodot.v2.java.api.eval.Value;
@@ -28,18 +29,27 @@ final class Operators
 		} catch (NodeException e) {
 			throw ctx.typeError(node, e.getMessage(), left, right);
 		}
+		boolean isConcatenation = resultType == String.class;
+		if (isConcatenation && ctx.run.collectConstructUses) {
+			recordToString(ctx, ((BinaryOperationNode) node).getLeft(), leftType);
+			recordToString(ctx, ((BinaryOperationNode) node).getRight(), rightType);
+		}
 		if (left.isIndeterminate() || right.isIndeterminate() || !ctx.isEvaluateValues()) {
 			return Value.indeterminate(JavaTypes.of(resultType));
 		}
 		Object leftObject = left.getObject();
 		Object rightObject = right.getObject();
-		if (!isEqualityOperator(operator) && resultType != String.class) {
+		if (!isEqualityOperator(operator) && !isConcatenation) {
 			ctx.checkIsInstanceOfDeclaredType(node, left);
 			ctx.checkIsInstanceOfDeclaredType(node, right);
 		}
-		if (resultType == String.class && !ctx.isExecuteSideEffects() && !(isPrintable(leftObject) && isPrintable(rightObject))) {
+		if (isConcatenation && !ctx.isExecuteSideEffects() && !(isPrintable(leftObject) && isPrintable(rightObject))) {
 			// calls toString() of an object of the host, which may do anything
 			return Value.indeterminate(JavaTypes.of(resultType));
+		}
+		if (isConcatenation) {
+			beforeToString(ctx, ((BinaryOperationNode) node).getLeft(), leftType, leftObject);
+			beforeToString(ctx, ((BinaryOperationNode) node).getRight(), rightType, rightObject);
 		}
 		Object result;
 		try {
@@ -53,6 +63,20 @@ final class Operators
 			return handleException(ctx, node, JavaTypes.of(resultType), e);
 		}
 		return Value.of(result, JavaTypes.of(resultType));
+	}
+
+	private static void recordToString(Context ctx, Node operand, @Nullable Class<?> type) {
+		if (type != null && !type.isPrimitive() && type != String.class && !Primitives.isWrapperType(type) && !type.isArray()) {
+			Members.recordImplicitCall(ctx, operand, type, "toString");
+		}
+	}
+
+	private static void beforeToString(Context ctx, Node operand, @Nullable Class<?> type, @Nullable Object object) {
+		if (!isPrintable(object) && !object.getClass().isArray()) {
+			// the elements of a generic collection can have another class than declared
+			Class<?> clazz = type != null && type.isInstance(object) ? type : object.getClass();
+			Members.beforeImplicitCall(ctx, operand, clazz, "toString", object);
+		}
 	}
 
 	private static boolean isPrintable(@Nullable Object object) {

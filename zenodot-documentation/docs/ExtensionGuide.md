@@ -108,10 +108,10 @@ typing, `list.size()` calls the method of the runtime class, e.g. `ArrayList.siz
   field values; they use the declared type.
 - Reading and writing the elements of an array and reading its `length` is not reported. The array itself comes from an
   access the listener has seen.
-- Limits: Zenodot only sees what appears in the text. Code inside called methods, calls via reflection, and calls
-  Java makes on the script's behalf (`iterator()` in an enhanced `for`, `toString()` in a string concatenation) are
-  not reported. The objects these calls are made on come from accesses the listener has seen, from the host, or from
-  literals. Listeners are a protection layer, but no sandbox: an allowed method may itself do anything.
+- Calls that Java makes on the script's behalf are reported as well: `iterator()` in an enhanced `for`, `toString()` of an object in a string
+  concatenation, and `close()` in a `try` statement with resources. An allow list for normal scripts needs the tag on
+  `Iterable.iterator()` and `Object.toString()`; all classes inherit it.
+- Limits: Zenodot only sees what appears in the text. Code inside called methods and calls via reflection are not reported. Listeners are a protection layer, but no sandbox: an allowed method may itself do anything.
 
 ## String literal completions
 

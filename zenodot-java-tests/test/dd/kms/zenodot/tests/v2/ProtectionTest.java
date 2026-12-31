@@ -22,6 +22,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
@@ -125,6 +126,51 @@ public class ProtectionTest
 		assertEquals(2, parser.evaluate("int[] a = { 1, 2 }; return a.length;"));
 		assertTrue(constructs.isEmpty(), constructs::toString);
 		assertTrue(parser.getConstructs("int[] a = { 1, 2 }; return a.length;", null).getUses().isEmpty());
+	}
+
+	/**
+	 * What a listener denies must not be possible with a statement or operator that makes the same call
+	 */
+	@ParameterizedTest
+	@ValueSource(strings = {
+		"for (String s : this) { return s; } return 1;",
+		"for (var s : this) { return s; } return 1;",
+		"return \"\" + this;",
+		"return this + \"\";",
+		"String s = \"\"; s += this; return s;",
+		"List<Integer> l = new ArrayList<>(); ((List) l).add(this); return \"\" + l.get(0);",
+		"try (var r = this) { return 1; }"
+	})
+	public void testImplicitCalls(String code) throws Exception {
+		String text = "import java.util.*; " + code;
+		Resource resource = new Resource();
+		ParserSettingsBuilder settings = ParserSettingsBuilder.create().accessListener(access -> {
+			if (access.getInstance() == resource && !access.getTags().contains("allowed")) {
+				throw new SecurityException("denied");
+			}
+		});
+		assertThrows(EvaluationException.class, () -> Parsers.createCodeParser(settings.build()).evaluate(text, resource));
+		assertEquals("", resource.log);
+
+		// overriding methods inherit the tags
+		settings.tag(Iterable.class.getMethod("iterator"), "allowed").tag(Object.class.getMethod("toString"), "allowed").tag(AutoCloseable.class.getMethod("close"), "allowed");
+		Parsers.createCodeParser(settings.build()).evaluate(text, resource);
+		assertFalse(resource.log.isEmpty());
+	}
+
+	@Test
+	public void testReportOfImplicitCalls() throws ParseException {
+		String code = "int[] a = { 1 }; for (int i : a) { } String s = \"a\" + 1 + 'b' + a + null; Integer n = 1; s += n; for (String t : this) { s += t; } return s + this;";
+		List<String> accesses = new ArrayList<>();
+		CodeParser parser = Parsers.createCodeParser(createSettings(access -> accesses.add(describe(code, access.getUse()))).build());
+		parser.evaluate(code, new Resource());
+		List<String> expected = Arrays.asList("iterator for this", "toString for this");
+		assertEquals(expected, accesses);
+		assertEquals(expected, parser.getConstructs(code, new Resource()).getUses().stream().filter(use -> use.getConstruct() instanceof Method).map(use -> describe(code, use)).collect(Collectors.toList()));
+	}
+
+	private static String describe(String code, ConstructUse use) {
+		return ((Method) use.getConstruct()).getName() + " for " + code.substring(use.getStart(), use.getEnd());
 	}
 
 	/*
@@ -376,6 +422,28 @@ public class ProtectionTest
 		@Override
 		public String getValue() {
 			return "a";
+		}
+	}
+
+	public static class Resource implements Iterable<String>, AutoCloseable
+	{
+		String	log	= "";
+
+		@Override
+		public Iterator<String> iterator() {
+			log += "iterator ";
+			return Collections.singletonList("a").iterator();
+		}
+
+		@Override
+		public String toString() {
+			log += "toString ";
+			return "resource";
+		}
+
+		@Override
+		public void close() {
+			log += "close ";
 		}
 	}
 }

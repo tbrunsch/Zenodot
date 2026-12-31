@@ -209,6 +209,35 @@ final class Members
 	}
 
 	/**
+	 * Reports a method without parameters that Java calls on behalf of the script, e.g. {@code iterator()} in an enhanced {@code for}. A
+	 * listener that denies the explicit call must also be able to deny this one.
+	 *
+	 * @param node		the expression with the object the method is called on
+	 * @param clazz		the class in which a call in the script would look for the method
+	 */
+	static void recordImplicitCall(Context ctx, Node node, Class<?> clazz, String name) {
+		if (ctx.run.collectConstructUses) {
+			ctx.recordConstruct(node, getImplicitlyCalledMethod(ctx, node, clazz, name), AccessKind.CALL, clazz);
+		}
+	}
+
+	/**
+	 * Informs the access listeners about a call like {@link #recordImplicitCall}
+	 */
+	static void beforeImplicitCall(Context ctx, Node node, Class<?> clazz, String name, Object instance) {
+		if (!ctx.run.config.getAccessListeners().isEmpty()) {
+			ctx.beforeAccess(node, getImplicitlyCalledMethod(ctx, node, clazz, name), AccessKind.CALL, instance, new Object[0]);
+		}
+	}
+
+	private static Method getImplicitlyCalledMethod(Context ctx, Node node, Class<?> clazz, String name) {
+		return ctx.run.cache.get(node, Arrays.asList("implicitly called method", clazz, name), () -> getMethods(ctx, clazz, name, false, false).stream()
+			.filter(method -> method.getParameterCount() == 0)
+			.findFirst()
+			.orElseThrow(() -> new IllegalStateException(clazz + " has no method '" + name + "'")));
+	}
+
+	/**
 	 * Calls method {@code nameNode} on the target (an object or a type)
 	 */
 	static Value callMethod(Context ctx, Node callNode, NameNode nameNode, Value target, List<JavaType> typeArguments, List<Node> argumentNodes) {

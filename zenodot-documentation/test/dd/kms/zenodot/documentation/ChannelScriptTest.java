@@ -78,9 +78,10 @@ public class ChannelScriptTest
 		List<String> accesses = new ArrayList<>();
 		CodeParser parser = createParser(ParserSettingsBuilder.create().accessListener(access -> accesses.add(access.getConstruct().toString())));
 		parser.evaluate(SCRIPT);
-		assertEquals(6, accesses.size());
-		assertTrue(accesses.get(0).endsWith("Channel.getName()"), accesses.get(0));
-		assertTrue(accesses.get(1).endsWith("String.startsWith(java.lang.String)"), accesses.get(1));
+		assertEquals(7, accesses.size());
+		assertTrue(accesses.get(0).endsWith(".iterator()"), accesses.get(0));
+		assertTrue(accesses.get(1).endsWith("Channel.getName()"), accesses.get(1));
+		assertTrue(accesses.get(2).endsWith("String.startsWith(java.lang.String)"), accesses.get(2));
 
 		CodeParser denyingParser = createParser(ParserSettingsBuilder.create().tag(Channel.class, "measurement").accessListener(access -> {
 			if (!access.getTags(true).contains("measurement")) {

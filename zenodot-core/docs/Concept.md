@@ -533,11 +533,11 @@ of constructs (warn, ask for permission, block). Zenodot only delivers the infor
 - **`synchronized`** (decided on 2026-12-31): reported like a node of an extension, with the node class `SynchronizedNode` as construct
   and the lock as instance. A script could otherwise block threads of the host that need the same lock, and waiting for a lock cannot be
   interrupted. An allow list blocks the statement unless the host tags the node class.
-- **Implicit calls** are not reported: `iterator()`, `hasNext()` and `next()` in an enhanced `for`, `toString()` in a
-  string concatenation. They are made on objects that come from accesses the listener has seen, from the host, or
-  from literals; a script cannot create an object without a reported constructor call or method call.
-  Exception: `close()` of a resource in a `try` statement is reported at the resource, because it has an effect that a host may want
-  to prevent, e.g. for an object the host still needs (decided on 2026-12-31).
+- **Implicit calls** (decided on 2026-12-31) are reported like explicit ones, at the expression with the object: `iterator()` in an
+  enhanced `for`, `toString()` in a string concatenation, `close()` in a `try` statement with resources. Otherwise, `for (String s : names)`
+  would read what a listener denies for `names.iterator()`. Not reported: `hasNext()` and `next()`, because whoever allows `iterator()`
+  allows the iteration, and `toString()` of strings, primitive values, their wrappers and arrays. An allow list needs the tag on
+  `Iterable.iterator` and `Object.toString`; overriding methods inherit it.
 - **Class initialization**: class lookups do not initialize classes, so naming a class does not run its static
   initializer before a listener has seen an access. Runs without side effects do not read static field values,
   because reading one initializes its class; they use the declared type. The class is initialized on the first
