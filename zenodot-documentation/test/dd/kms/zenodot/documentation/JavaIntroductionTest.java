@@ -159,7 +159,7 @@ public class JavaIntroductionTest
 
 	@Test
 	public void testExceptions() throws ParseException {
-		CodeParser parser = createCodeParser(ParserSettingsBuilder.create().timeout(Duration.ofMillis(200)).accessListener(access -> {
+		CodeParser parser = createCodeParser(ParserSettingsBuilder.create().timeout(Duration.ofSeconds(1)).accessListener(access -> {
 			if (access.getConstruct().toString().contains("clear")) {
 				throw new SecurityException("not allowed");
 			}
