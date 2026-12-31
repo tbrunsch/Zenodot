@@ -257,6 +257,31 @@ class CalculatorDslTest
 		assertEquals(new HashSet<>(Arrays.asList("math", "allowed")), effectiveTags);
 	}
 
+	/**
+	 * The inheritance rule of a language can depend on the class of the object, here: a name also has the tags of this class
+	 */
+	@Test
+	void testInheritanceDependsOnTargetClass() throws EvaluationException {
+		Tags tags = Tags.builder()
+			.tag(String.class, "text")
+			.inheritance((construct, targetClass) -> targetClass == null ? Collections.emptyList() : Collections.singletonList(targetClass))
+			.build();
+		List<Set<String>> tagsOfAccesses = new ArrayList<>();
+		Evaluator<Object> evaluator = Evaluator.<Object>builder()
+			.on(NameNode.class, (node, target, run) -> {
+				run.beforeAccess(node, node.getName(), AccessKind.READ, target, new Object[0]);
+				return target;
+			})
+			.tags(tags)
+			.accessListener(access -> tagsOfAccesses.add(access.getTags()))
+			.build();
+		ParseResult parseResult = Parser.parseExpression(GRAMMAR, "size");
+		evaluator.evaluate(parseResult, "abc");
+		evaluator.evaluate(parseResult, 1);
+		evaluator.evaluate(parseResult, null);
+		assertEquals(Arrays.asList(Collections.singleton("text"), Collections.emptySet(), Collections.emptySet()), tagsOfAccesses);
+	}
+
 	@Test
 	void testAccessListenerCanBlockFunction() {
 		Evaluator<Scope<Object>> evaluator = evaluatorBuilder()

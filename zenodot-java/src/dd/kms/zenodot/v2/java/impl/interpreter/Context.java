@@ -544,12 +544,6 @@ final class Context implements EvaluationContext
 		if (!(construct instanceof Member) || targetClass == null || targetClass == ((Member) construct).getDeclaringClass()) {
 			return run.tagsByConstruct.computeIfAbsent(construct, c -> tags.getTags(c, false));
 		}
-		return run.tagsByConstruct.computeIfAbsent(Arrays.asList(construct, targetClass), key -> {
-			Set<String> result = new LinkedHashSet<>(tags.getTags(construct, false));
-			for (Object ancestor : TagInheritance.getAncestors(construct, targetClass)) {
-				result.addAll(tags.getAssignedTags(ancestor));
-			}
-			return Collections.unmodifiableSet(result);
-		});
+		return run.tagsByConstruct.computeIfAbsent(Arrays.asList(construct, targetClass), key -> tags.getTags(construct, targetClass, false));
 	}
 }

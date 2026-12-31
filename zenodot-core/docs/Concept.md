@@ -549,7 +549,8 @@ of constructs (warn, ask for permission, block). Zenodot only delivers the infor
   `static Object INSTANCE` suggests only the methods of `Object`), and the analysis does not report a static field
   that is `null`. Decided on 2026-12-22.
 - **Layer**: `Tags`, `ConstructUse`, `Access` and `AccessListener` are in `zenodot-core` (package `core.access`), so
-  DSLs use the same listeners and tag files. The language plugs in its inheritance rule.
+  DSLs use the same listeners and tag files. The language plugs in its inheritance rule, which gets the construct and
+  the class of the object it is accessed on (decided on 2026-12-31).
 
 Tags:
 

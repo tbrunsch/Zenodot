@@ -72,7 +72,7 @@ public final class EvaluationRun<C>
 		if (listeners.isEmpty()) {
 			return;
 		}
-		ConstructUse use = new ConstructUse(node.getStart(), node.getEnd(), construct, kind, evaluator.getTags().getTags(construct, false));
+		ConstructUse use = new ConstructUse(node.getStart(), node.getEnd(), construct, kind, evaluator.getTags().getTags(construct, instance == null ? null : instance.getClass(), false));
 		Access access = new Access(use, evaluator.getTags(), instance, Collections.unmodifiableList(Arrays.asList(arguments)));
 		for (AccessListener listener : listeners) {
 			try {

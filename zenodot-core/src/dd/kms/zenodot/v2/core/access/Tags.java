@@ -1,7 +1,9 @@
 package dd.kms.zenodot.v2.core.access;
 
+import dd.kms.zenodot.v2.core.common.Nullable;
+
 import java.util.*;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 
 /**
  * Tags assigned to constructs and relations between tags.<br>
@@ -9,7 +11,7 @@ import java.util.function.Function;
  * <b>Constructs</b> are whatever a language lets a script access, e.g. classes, fields and methods in Java or
  * function names in a DSL. They are compared with {@code equals}.<br>
  * <b>Inheritance:</b> A language may let a construct inherit the tags of other constructs (see
- * {@link Builder#inheritance(Function)}). In Java, a tag on a method also applies to all methods overriding it,
+ * {@link Builder#inheritance(BiFunction)}). In Java, a tag on a method also applies to all methods overriding it,
  * and a tag on a class to its subclasses.<br>
  * <b>Relations:</b> A tag can belong to other tags (e.g. "file modification" belongs to "file"). The effective
  * tags of a construct are its tags plus all tags they belong to, directly or indirectly. A tag can belong to several
@@ -23,11 +25,11 @@ public final class Tags
 		return new Builder();
 	}
 
-	private final Map<Object, Set<String>>					tagsByConstruct;
-	private final Map<String, Set<String>>					parentTagsByTag;
-	private final Function<Object, ? extends Collection<?>>	inheritance;
+	private final Map<Object, Set<String>>								tagsByConstruct;
+	private final Map<String, Set<String>>								parentTagsByTag;
+	private final BiFunction<Object, Class<?>, ? extends Collection<?>>	inheritance;
 
-	private Tags(Map<Object, Set<String>> tagsByConstruct, Map<String, Set<String>> parentTagsByTag, Function<Object, ? extends Collection<?>> inheritance) {
+	private Tags(Map<Object, Set<String>> tagsByConstruct, Map<String, Set<String>> parentTagsByTag, BiFunction<Object, Class<?>, ? extends Collection<?>> inheritance) {
 		this.tagsByConstruct = copy(tagsByConstruct);
 		this.parentTagsByTag = copy(parentTagsByTag);
 		List<String> cycle = findCycle(parentTagsByTag);
@@ -93,27 +95,29 @@ public final class Tags
 	}
 
 	/**
-	 * Returns the tags of a construct including inherited ones (see class comment)
+	 * Like {@link #getTags(Object, Class, boolean)} for a construct that is not accessed on an object, or if its class is not known
 	 *
 	 * @param effective	if true, the tags the tags belong to are added
 	 */
 	public Set<String> getTags(Object construct, boolean effective) {
+		return getTags(construct, null, effective);
+	}
+
+	/**
+	 * Returns the tags of a construct including inherited ones (see class comment)
+	 *
+	 * @param targetClass	the class of the object the construct is accessed on, or {@code null}. Which tags are inherited can depend on it.
+	 * @param effective		if true, the tags the tags belong to are added
+	 */
+	public Set<String> getTags(Object construct, @Nullable Class<?> targetClass, boolean effective) {
 		if (tagsByConstruct.isEmpty()) {
 			return Collections.emptySet();
 		}
 		Set<String> tags = new LinkedHashSet<>(tagsByConstruct.getOrDefault(construct, Collections.emptySet()));
-		for (Object ancestor : inheritance.apply(construct)) {
+		for (Object ancestor : inheritance.apply(construct, targetClass)) {
 			tags.addAll(tagsByConstruct.getOrDefault(ancestor, Collections.emptySet()));
 		}
 		return effective ? getEffectiveTags(tags) : unmodifiableCopy(tags);
-	}
-
-	/**
-	 * Returns the tags assigned to exactly this construct, without inherited ones. For languages whose inheritance depends on more than the
-	 * construct, e.g. on the class of the accessed object.
-	 */
-	public Set<String> getAssignedTags(Object construct) {
-		return tagsByConstruct.getOrDefault(construct, Collections.emptySet());
 	}
 
 	/**
@@ -133,9 +137,9 @@ public final class Tags
 
 	public static final class Builder
 	{
-		private final Map<Object, Set<String>>					tagsByConstruct		= new LinkedHashMap<>();
-		private final Map<String, Set<String>>					parentTagsByTag		= new LinkedHashMap<>();
-		private Function<Object, ? extends Collection<?>>		inheritance			= construct -> Collections.emptyList();
+		private final Map<Object, Set<String>>							tagsByConstruct		= new LinkedHashMap<>();
+		private final Map<String, Set<String>>							parentTagsByTag		= new LinkedHashMap<>();
+		private BiFunction<Object, Class<?>, ? extends Collection<?>>	inheritance			= (construct, targetClass) -> Collections.emptyList();
 
 		private Builder() {}
 
@@ -156,8 +160,11 @@ public final class Tags
 		/**
 		 * Sets the rule of the language which constructs a construct inherits tags from, e.g. in Java the methods a
 		 * method overrides. By default, constructs inherit nothing.
+		 *
+		 * @param inheritance	gets the construct and the class of the object it is accessed on. The class is {@code null} if there is
+		 *						no object or if its class is not known.
 		 */
-		public Builder inheritance(Function<Object, ? extends Collection<?>> inheritance) {
+		public Builder inheritance(BiFunction<Object, Class<?>, ? extends Collection<?>> inheritance) {
 			this.inheritance = inheritance;
 			return this;
 		}

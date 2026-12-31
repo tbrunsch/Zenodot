@@ -37,7 +37,7 @@ public final class ResolverConfiguration implements ResolverBuilder
 	private final Map<Class<? extends Node>, NodeHandler<?>>						handlers					= new HashMap<>();
 	private final ListMultimap<Class<? extends Node>, CompletionProvider<?>>		completionProviders			= ArrayListMultimap.create();
 	private final ListMultimap<StringLiteralKey, StringLiteralCompletionProvider>	stringLiteralProviders		= ArrayListMultimap.create();
-	private final Tags.Builder														tagsBuilder					= Tags.builder().inheritance(construct -> TagInheritance.getAncestors(construct, null));
+	private final Tags.Builder														tagsBuilder					= Tags.builder().inheritance(TagInheritance::getAncestors);
 	private final List<AccessListener>												accessListeners				= new ArrayList<>();
 
 	/**
