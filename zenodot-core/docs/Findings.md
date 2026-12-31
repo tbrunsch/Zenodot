@@ -624,5 +624,22 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     host, catch the error and continue with a half-changed object. Not solved: the free stack is unknown, and the first overflow would do the
     damage even if the script could not catch it. Without findings: `+=` and `++` report reading and writing, members that are not
     public, final variables.
-- Test counts of the last full run: `zenodot-core` 76, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
-  23,223 (4 skipped as in the old suite), `zenodot-documentation` 59, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.
+- Tag files (2026-12-31), see Concept, [Accesses and tags](Concept.md#accesses-and-tags):
+  - Before `TagInheritance`, a tag on an overriding method did not apply if the method was called through a super type. So a listener that denies
+    `StringConsumer.accept(String)` allowed `consumer.accept("a")` for a variable of type `Consumer` (`ClassMembersTest.testTagOfExecutedMethod`
+    fails without the change).
+  - The class of the target matters in both directions: seen from an enum `State`, `Comparable.compareTo` has the parameter type `State`, but `Enum` declares
+    `compareTo(Enum)`. Found by a probe that compared the tags for the declared and the runtime class: 2,402 pairs of a public method and a super type of 20
+    objects from the JDK. After the fix, the runtime class has all tags of the declared class in all pairs, so the check in advance is never more
+    generous than the listener because of the declared type.
+  - The compiler generates additional methods, e.g. `compareTo(Object)` for `compareTo(Channel)`, and versions of the methods that `StringBuilder` inherits from a class
+    that is not public. Entries never refer to generated methods, but to the ones they stand for.
+  - Cost of the lookup: 63 instead of 41 µs for a script with two reported calls and two tags. Without tags, 33 to 35 µs before and after (Java 17,
+    two runs, minimum of 12 rounds each). The result is only cached per run (see Backlog).
+  - `AllowListBypassTest` tries to call a method that a generous file does not allow: with lambdas, method references, reflection, a second parser and casts to
+    subclasses. All 21 scripts are rejected by the check and by the listener.
+  - What a tag file cannot protect against (same test): an allowed method calls others (`Runnable.run()` of the application, `String.format` calls `toString()`),
+    `Channel#*` includes inherited members, a field can be written, and the elements of a returned array can be changed. Neither does it limit time, memory or stack.
+- Test counts of the last full run: `zenodot-core` 98, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
+  23,272 (4 skipped as in the old suite), `zenodot-documentation` 59, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196,
+  `tag-files-v2-tests` 96.

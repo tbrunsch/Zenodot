@@ -1,8 +1,8 @@
 # Zenodot v2: Concept
 
 Target design for the rework of Zenodot. Decisions marked *(for now)* were accepted with the explicit possibility to
-change them later. The design is implemented in the modules `zenodot-core`, `zenodot-java`, `custom-hierarchy-v2` and
-`directory-completions-v2`.
+change them later. The design is implemented in the modules `zenodot-core`, `zenodot-java`, `custom-hierarchy-v2`,
+`directory-completions-v2` and `tag-files-v2`.
 
 Related documents: [Findings](Findings.md) (facts collected while designing), [Backlog](Backlog.md) (postponed items),
 [Architecture](../../zenodot-documentation/docs/Architecture.md) (structure of the implementation), [Extension Guide](../../zenodot-documentation/docs/ExtensionGuide.md).
@@ -569,6 +569,10 @@ Tags:
   2026-12-31, they were allowed before): a hierarchy is easier to understand than arbitrary relations, and a circle is most likely a mistake.
 - **Tag files** (decided on 2026-12-31): a text file with one entry per line, e.g. `sqrt  math`, and lines such as `@tag math -> allowed: Only calculates`
   that describe tags. The reader (`TagFile`) is in `zenodot-core` and knows nothing about Java, so a DSL can use it without further modules.
+  The module `tag-files-v2` translates entries such as `com.example.Channel#rename(*)` into Java constructs. An entry whose class or member does not exist is a
+  warning, wrong syntax an error. There is no entry for whole packages. A tag on a field applies to reading and writing.
+- **API description** (decided on 2026-12-31): `ApiDescription` lists what an allow list allows as Java signatures, for the prompt of an agent. It uses the
+  tag files, because `Tags` cannot be asked which constructs it contains and the members behind a placeholder must be looked up.
 - **Direct and effective tags**: results show the directly assigned tags. A parameter of the utility method returns the
   effective tag set instead: the tags plus all tags they belong to, directly or indirectly.
 - **Limits** (documented for API users in the Extension Guide): Zenodot only sees constructs that appear in the

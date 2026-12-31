@@ -29,9 +29,10 @@ application against scripts.
 
 | Item | Theme | Note |
 |---|---|---|
-| Tag file module | Tags | Separate module that loads tag files and registers their tags. Line format with tag descriptions, relations and wildcards (e.g. `java.nio.file.Files#write(*)  file.write`). Reports entries that match nothing; whether this is an error or a warning is a setting. Can also hold an allow list (tag `allowed`); the module then offers an access listener for it and a check of a `getConstructs()` list, so that a host rejects a script before it runs without writing the rule twice. Tags do not spread from packages to classes or from classes to members; the allow list needs a way to allow a whole class or package. |
+| Cache for tags | Tags | The tags of a member are looked up once per run and class of the target, about 11 µs per member more than before `ClassMembers` (measured). A cache per settings would save this for short scripts that run often. It must be limited like `ResolverConfiguration.classesByName`. |
+| Packages in tag files | Tags | There is no entry for all classes of a package. A placeholder like `ClassMembers` would be easy to add, but it allows too much: `java.lang` contains `Runtime` and `ProcessBuilder`. |
+| Fields that can only be read | Tags | A tag on a field applies to reading and writing. An entry form such as `Channel#unit (read)` would need tags that depend on the `AccessKind`. For now, a host needs its own listener for this. |
 | Reflection providers | Tags | See Concept, [Reflection](Concept.md#reflection). Zenodot ships a provider for `java.lang.reflect`; external modules register providers for their own reflective APIs. Replaces the former item "Tags for reflective calls". |
-| API description for agents | Agents | A compact list of the allowed classes and methods with their tags, generated from the allow list and tag files, for the prompt of an agent. |
 | Patterns in `switch` | Java > 8 | Java 21: type patterns (`case String s ->`), `case null`, guards (`when`) and record patterns. Needs exhaustiveness over types. The variables of `instanceof` patterns (`PatternVariables`) can be reused. |
 | `?.` module | Extras | An example exists in `SafeNavigationExtensionTest`. Ranked above the other extras because it is often useful. |
 | Configurable class loader | Security | Class lookups use the class loader of Zenodot (`ClassUtils.loadClass`). A host could restrict which classes a script can name. Static initialization on lookup is solved. |
