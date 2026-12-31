@@ -121,7 +121,8 @@ Reported: "`a.b` does not exist".
 - Expressions: everything Zenodot supports today, plus method references (see
   [Method references](#method-references)).
 - Statements: expression statements, local variable declarations, `if`/`else`, `while`, `do`, `for`, for-each,
-  `break`/`continue` without labels, `return`, `throw`, `try`/`catch`/`finally`, `synchronized`, blocks, lambdas with block bodies.
+  `break`/`continue` without labels, `return`, `throw`, `try`/`catch`/`finally` (also with resources), `synchronized`, blocks,
+  lambdas with block bodies.
 
 Annotations of variables, parameters and methods are parsed and ignored, without checking that they exist.
 
@@ -526,6 +527,8 @@ of constructs (warn, ask for permission, block). Zenodot only delivers the infor
 - **Implicit calls** are not reported: `iterator()`, `hasNext()` and `next()` in an enhanced `for`, `toString()` in a
   string concatenation. They are made on objects that come from accesses the listener has seen, from the host, or
   from literals; a script cannot create an object without a reported constructor call or method call.
+  Exception: `close()` of a resource in a `try` statement is reported at the resource, because it has an effect that a host may want
+  to prevent, e.g. for an object the host still needs (2026-12-31, to be confirmed).
 - **Class initialization**: class lookups do not initialize classes, so naming a class does not run its static
   initializer before a listener has seen an access. Runs without side effects do not read static field values,
   because reading one initializes its class; they use the declared type. The class is initialized on the first

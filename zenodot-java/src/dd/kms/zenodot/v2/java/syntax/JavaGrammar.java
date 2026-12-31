@@ -1017,6 +1017,7 @@ public final class JavaGrammar
 
 	private static Node parseTry(Parser parser) {
 		Token token = parser.next();
+		List<Node> resources = parser.accept("(") ? parseResources(parser) : Collections.emptyList();
 		BlockNode body = parseBlock(parser);
 		List<CatchClauseNode> catchClauses = new ArrayList<>();
 		while (parser.isAt("catch")) {
@@ -1034,9 +1035,44 @@ public final class JavaGrammar
 			catchClauses.add(new CatchClauseNode(catchToken.getStart(), parser.getPosition(), types, name, catchBody));
 		}
 		BlockNode finallyBlock = parser.accept("finally") ? parseBlock(parser) : null;
-		if (catchClauses.isEmpty() && finallyBlock == null) {
+		if (resources.isEmpty() && catchClauses.isEmpty() && finallyBlock == null) {
 			parser.reportUnexpected(parser.peek(), "'catch' or 'finally'");
 		}
-		return new TryNode(token.getStart(), parser.getPosition(), body, catchClauses, finallyBlock);
+		return new TryNode(token.getStart(), parser.getPosition(), resources, body, catchClauses, finallyBlock);
+	}
+
+	private static List<Node> parseResources(Parser parser) {
+		List<Node> resources = new ArrayList<>();
+		do {
+			resources.add(parseResource(parser));
+		} while (parser.accept(";") && !parser.isAt(")"));
+		parser.expectOrSkipTo(")", "{");
+		return resources;
+	}
+
+	/**
+	 * Parses a variable declaration or, since Java 9, an expression that denotes a variable
+	 */
+	private static Node parseResource(Parser parser) {
+		int start = parser.peek().getStart();
+		Parser.Mark mark = parser.mark();
+		Declarations.parseVariableModifiers(parser);
+		TypeNode type = tryParseType(parser, true);
+		if (type == null || !parser.isAt(JavaTokens.IDENTIFIER)) {
+			parser.reset(mark);
+			Node variable = parser.parseExpression();
+			if (!(variable instanceof NameNode || variable instanceof FieldAccessNode) && !parser.hasErrors()) {
+				parser.reportError(variable.getStart(), variable.getEnd(), "Expected the declaration or the name of a variable as resource");
+			}
+			return variable;
+		}
+		Token nameToken = parser.next();
+		NameNode name = new NameNode(nameToken.getStart(), nameToken.getEnd(), nameToken.getText());
+		parser.expect("=");
+		Node initializer = parser.parseExpression();
+		int end = Math.max(initializer.getEnd(), parser.getPosition());
+		VariableDeclaratorNode declarator = new VariableDeclaratorNode(nameToken.getStart(), end, name, 0, initializer);
+		// a resource is implicitly final (JLS 14.20.3)
+		return new LocalVariableDeclarationNode(start, end, true, type, Collections.singletonList(declarator));
 	}
 }

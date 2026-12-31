@@ -597,5 +597,9 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   - Annotations of local variables, parameters (of methods, lambdas and `catch`) and methods are skipped by the parser, so the syntax
     tree does not contain them, `getConstructs()` does not report them, and unknown annotations are no error, in contrast to javac.
     Annotations inside types (`List<@NonNull String>`) are not supported.
+  - try-with-resources: a resource is a declaration, whose variable is final, or the name of a variable or field (Java 9). Whether such a
+    variable is effectively final is not checked. `close()` is reported to the access listeners and in the construct report. After an
+    abort or a denied access, resources are not closed, like `finally` blocks are not executed: nothing runs after the guard has stopped
+    the run. If the run ends while completing under dynamic typing, which executes the text before the caret, they are closed.
 - Test counts of the last full run: `zenodot-core` 76, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
   23,141 (4 skipped as in the old suite), `zenodot-documentation` 40, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.

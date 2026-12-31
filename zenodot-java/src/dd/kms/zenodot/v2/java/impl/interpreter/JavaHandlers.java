@@ -1,6 +1,7 @@
 package dd.kms.zenodot.v2.java.impl.interpreter;
 
 import com.google.common.primitives.Primitives;
+import dd.kms.zenodot.v2.core.access.AccessKind;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.nodes.ErrorNode;
 import dd.kms.zenodot.v2.core.nodes.IncompleteOperatorNode;
@@ -30,8 +31,8 @@ import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.Callable;
 import java.util.function.BiFunction;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -1209,11 +1210,11 @@ final class JavaHandlers
 	}
 
 	/**
-	 * Calls an iterator, whose code can throw anything and take any time
+	 * Calls an iterator or closes a resource. Their code can throw anything and take any time.
 	 */
-	private static <T> T callJava(Context ctx, Node node, Supplier<T> call) {
+	private static <T> T callJava(Context ctx, Node node, Callable<T> call) {
 		try {
-			return call.get();
+			return call.call();
 		} catch (Throwable t) {
 			throw Signals.fromJavaCode(node, t);
 		} finally {
@@ -1243,7 +1244,7 @@ final class JavaHandlers
 
 	private static Value tryStatement(TryNode node, Context ctx) {
 		if (!ctx.isExecution()) {
-			ctx.evaluate(node.getBody());
+			analyseTryBody(ctx, node);
 			for (CatchClauseNode catchClause : node.getCatchClauses()) {
 				analyseCatchClause(ctx, catchClause);
 			}
@@ -1254,7 +1255,7 @@ final class JavaHandlers
 		}
 		CatchClauseNode executedCatchClause = null;
 		try {
-			ctx.evaluate(node.getBody());
+			executeTryBody(ctx.withNewScope(), node, 0);
 		} catch (Signals.ScriptException e) {
 			Throwable thrown = e.getThrown();
 			for (CatchClauseNode catchClause : node.getCatchClauses()) {
@@ -1282,6 +1283,104 @@ final class JavaHandlers
 			}
 		}
 		return Value.VOID;
+	}
+
+	private static void analyseTryBody(Context ctx, TryNode node) {
+		Context bodyCtx = ctx.withNewScope();
+		for (Node resourceNode : node.getResources()) {
+			try {
+				Value resource = evaluateResource(bodyCtx, resourceNode);
+				Method closeMethod = getCloseMethod(bodyCtx, resourceNode, resource);
+				bodyCtx.recordConstruct(resourceNode, closeMethod, AccessKind.CALL, bodyCtx.getEffectiveType(resource).toClass());
+			} catch (Signals.SyntaxErrorReached | Signals.UnresolvableUntilRuntime e) {
+				// syntax errors have been reported by the parser
+			} catch (NodeException e) {
+				if (!ctx.run.tolerant) {
+					throw e;
+				}
+				Interpreter.record(ctx.run, e);
+			}
+		}
+		bodyCtx.evaluate(node.getBody());
+	}
+
+	/**
+	 * Executes the body of a {@code try} statement with the resources from {@code index} on (JLS 14.20.3.1). They are closed in
+	 * reverse order, before a {@code catch} clause or the {@code finally} block is executed.
+	 */
+	private static void executeTryBody(Context ctx, TryNode node, int index) {
+		if (index == node.getResources().size()) {
+			ctx.evaluate(node.getBody());
+			return;
+		}
+		Node resourceNode = node.getResources().get(index);
+		Value resource = evaluateResource(ctx, resourceNode);
+		Method closeMethod = getCloseMethod(ctx, resourceNode, resource);
+		Throwable thrown = null;
+		try {
+			executeTryBody(ctx, node, index + 1);
+		} catch (Throwable t) {
+			thrown = t;
+			throw t;
+		} finally {
+			close(ctx, resourceNode, resource.getObject(), closeMethod, thrown);
+		}
+	}
+
+	private static Value evaluateResource(Context ctx, Node resourceNode) {
+		if (!(resourceNode instanceof LocalVariableDeclarationNode)) {
+			return ctx.evaluateObject(resourceNode);
+		}
+		ctx.evaluate(resourceNode);
+		return ctx.lookupVariable(((LocalVariableDeclarationNode) resourceNode).getDeclarators().get(0).getName().getName());
+	}
+
+	/**
+	 * Returns the method that a call {@code resource.close()} in the script would select
+	 */
+	private static Method getCloseMethod(Context ctx, Node resourceNode, Value resource) {
+		JavaType type = ctx.getEffectiveType(resource);
+		Class<?> clazz = type.toClass();
+		if (clazz == null || !AutoCloseable.class.isAssignableFrom(clazz)) {
+			throw ctx.typeError(resourceNode, "Expected an AutoCloseable as resource, but found '" + type.getName() + "'", resource);
+		}
+		ctx.checkIsInstanceOfDeclaredType(resourceNode, resource);
+		return ctx.run.cache.get(resourceNode, clazz, () -> Members.getMethods(ctx, clazz, "close", false, false).stream()
+			.filter(method -> method.getParameterCount() == 0)
+			.findFirst()
+			.orElseThrow(() -> new IllegalStateException(clazz + " has no method 'close'")));
+	}
+
+	/**
+	 * Closes a resource after the body has ended normally or with {@code thrown}. An exception of the script remains the one that
+	 * is thrown, and that of {@code close()} is added to it. If the run has been stopped, then nothing is executed anymore, like in a
+	 * {@code finally} block.
+	 */
+	private static void close(Context ctx, Node resourceNode, @Nullable Object resource, Method closeMethod, @Nullable Throwable thrown) {
+		if (resource == null) {
+			return;
+		}
+		ctx.guard.step(ctx.run.text, resourceNode);
+		ctx.beforeAccess(resourceNode, closeMethod, AccessKind.CALL, resource, new Object[0]);
+		try {
+			callJava(ctx, resourceNode, () -> {
+				((AutoCloseable) resource).close();
+				return null;
+			});
+		} catch (Signals.ScriptException e) {
+			if (thrown instanceof Signals.CompletionFound) {
+				return;
+			}
+			if (!(thrown instanceof Signals.ScriptException)) {
+				throw e;
+			}
+			Throwable primary = ((Signals.ScriptException) thrown).getThrown();
+			try {
+				primary.addSuppressed(e.getThrown());
+			} catch (IllegalArgumentException selfSuppression) {
+				throw new Signals.ScriptException(resourceNode, selfSuppression);
+			}
+		}
 	}
 
 	private static void analyseCatchClause(Context ctx, CatchClauseNode catchClause) {

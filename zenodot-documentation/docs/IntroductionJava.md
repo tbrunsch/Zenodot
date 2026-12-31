@@ -310,7 +310,6 @@ Java layer relies on something that holds for all types or calls.** The features
 | Feature | What is needed |
 |---|---|
 | `assert` | a statement parselet, a handler and a setting |
-| try-with-resources | the parselet and the handler of `try` |
 | Operator `??`, module for `?.` | an extension |
 
 **Several places**: the ideas stay the same, but existing classes have to be extended.

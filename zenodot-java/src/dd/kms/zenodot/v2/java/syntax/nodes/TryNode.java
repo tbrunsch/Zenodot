@@ -9,20 +9,29 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * {@code try body catchClauses [finally finallyBlock]}
+ * {@code try [(resources)] body catchClauses [finally finallyBlock]}
  */
 public final class TryNode extends AbstractNode
 {
+	private final List<Node>	resources;
 	private final BlockNode	body;
 	private final List<CatchClauseNode>	catchClauses;
 	@Nullable
 	private final BlockNode	finallyBlock;
 
-	public TryNode(int start, int end, BlockNode body, List<CatchClauseNode> catchClauses, @Nullable BlockNode finallyBlock) {
+	public TryNode(int start, int end, List<? extends Node> resources, BlockNode body, List<CatchClauseNode> catchClauses, @Nullable BlockNode finallyBlock) {
 		super(start, end);
+		this.resources = Collections.unmodifiableList(new ArrayList<>(resources));
 		this.body = body;
 		this.catchClauses = Collections.unmodifiableList(new ArrayList<>(catchClauses));
 		this.finallyBlock = finallyBlock;
+	}
+
+	/**
+	 * Each resource is a {@link LocalVariableDeclarationNode} with one variable or an expression that denotes a variable
+	 */
+	public List<Node> getResources() {
+		return resources;
 	}
 
 	public BlockNode getBody() {
@@ -40,6 +49,6 @@ public final class TryNode extends AbstractNode
 
 	@Override
 	public List<Node> getChildren() {
-		return children(body, catchClauses, finallyBlock);
+		return children(resources, body, catchClauses, finallyBlock);
 	}
 }
