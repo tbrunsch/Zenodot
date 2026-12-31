@@ -862,7 +862,7 @@ final class JavaHandlers
 				}
 				throw e;
 			}
-			ctx.declareVariable(declarator.getName(), declarator.getName().getName(), value, node.isFinal());
+			declareInitialized(ctx, node, declarator, value);
 		}
 		return Value.VOID;
 	}
@@ -927,8 +927,13 @@ final class JavaHandlers
 		if (value.getDeclaredType().toClass() == null) {
 			throw ctx.error(initializer, "Cannot infer the type of 'var' from null");
 		}
-		ctx.declareVariable(declarator.getName(), declarator.getName().getName(), value, node.isFinal());
+		declareInitialized(ctx, node, declarator, value);
 		return Value.VOID;
+	}
+
+	private static void declareInitialized(Context ctx, LocalVariableDeclarationNode node, VariableDeclaratorNode declarator, Value value) {
+		Object constant = node.isFinal() ? Constants.getVariableValue(ctx, value.getDeclaredType(), declarator.getInitializer()) : null;
+		ctx.declareVariable(declarator.getName(), declarator.getName().getName(), value, node.isFinal(), constant);
 	}
 
 	/**

@@ -41,32 +41,38 @@ final class LocalVariable
 	private final boolean		assignableOnce;
 	private boolean				assigned;
 
+	/**
+	 * The value of a constant variable (see {@link Constants}). It is known in an analysis as well.
+	 */
+	@Nullable
+	final Object				constant;
+
 	@Nullable
 	private Object				value;
 
 	static LocalVariable undeclared(String name, String calledMethod) {
-		return new LocalVariable(name, JavaTypes.NULL_TYPE, null, false, false, null, -1, calledMethod);
+		return new LocalVariable(name, JavaTypes.NULL_TYPE, null, false, false, null, -1, calledMethod, null);
 	}
 
-	static LocalVariable local(String name, JavaType declaredType, @Nullable Object value, boolean isFinal, int declarationStart) {
-		return new LocalVariable(name, declaredType, value, !isFinal, false, null, declarationStart, null);
+	static LocalVariable local(String name, JavaType declaredType, @Nullable Object value, boolean isFinal, int declarationStart, @Nullable Object constant) {
+		return new LocalVariable(name, declaredType, value, !isFinal, false, null, declarationStart, null, constant);
 	}
 
 	/**
 	 * Creates a final variable that has no initializer
 	 */
 	static LocalVariable blankFinal(String name, JavaType declaredType, @Nullable Object defaultValue, int declarationStart, boolean assignableOnce) {
-		return new LocalVariable(name, declaredType, defaultValue, true, assignableOnce, null, declarationStart, null);
+		return new LocalVariable(name, declaredType, defaultValue, true, assignableOnce, null, declarationStart, null, null);
 	}
 
 	/**
 	 * @param executeSideEffects	whether the script changes the user variable itself or, in an analysis, only a copy
 	 */
 	static LocalVariable userVariable(String name, Variables variables, boolean executeSideEffects) {
-		return new LocalVariable(name, variables.getJavaType(name), variables.getValue(name), !variables.isFinal(name), false, executeSideEffects ? variables : null, -1, null);
+		return new LocalVariable(name, variables.getJavaType(name), variables.getValue(name), !variables.isFinal(name), false, executeSideEffects ? variables : null, -1, null, null);
 	}
 
-	private LocalVariable(String name, JavaType declaredType, @Nullable Object value, boolean assignable, boolean assignableOnce, @Nullable Variables userVariables, int declarationStart, @Nullable String calledMethod) {
+	private LocalVariable(String name, JavaType declaredType, @Nullable Object value, boolean assignable, boolean assignableOnce, @Nullable Variables userVariables, int declarationStart, @Nullable String calledMethod, @Nullable Object constant) {
 		this.name = name;
 		this.declaredType = declaredType;
 		this.value = value;
@@ -75,6 +81,7 @@ final class LocalVariable
 		this.userVariables = userVariables;
 		this.declarationStart = declarationStart;
 		this.calledMethod = calledMethod;
+		this.constant = constant;
 	}
 
 	/**

@@ -279,6 +279,9 @@ final class Context implements EvaluationContext
 		if (variable == null || variable.calledMethod != null) {
 			return null;
 		}
+		if (policy == Policy.CONSTANTS) {
+			return variable.constant == null ? Value.indeterminate(variable.declaredType) : Value.of(variable.constant, variable.declaredType);
+		}
 		Object object = policy.evaluateValues ? variable.getValue() : Value.INDETERMINATE;
 		Value.Setter setter = !variable.isAssignable() ? null : policy.setVariables ? variable::setValue : value -> {};
 		return Value.of(object, variable.declaredType, setter);
@@ -286,8 +289,15 @@ final class Context implements EvaluationContext
 
 	@Override
 	public void declareVariable(Node node, String name, Value value, boolean isFinal) {
+		declareVariable(node, name, value, isFinal, null);
+	}
+
+	/**
+	 * @param constant	the value if it is a constant variable (see {@link Constants}), otherwise {@code null}
+	 */
+	void declareVariable(Node node, String name, Value value, boolean isFinal, @Nullable Object constant) {
 		Object object = policy.evaluateValues ? value.getObjectOrIndeterminate() : Value.INDETERMINATE;
-		declareVariable(node, LocalVariable.local(name, value.getDeclaredType(), object, isFinal, node.getStart()));
+		declareVariable(node, LocalVariable.local(name, value.getDeclaredType(), object, isFinal, node.getStart(), constant));
 	}
 
 	/**
@@ -297,7 +307,16 @@ final class Context implements EvaluationContext
 		Object object = policy.evaluateValues ? defaultValue.getObjectOrIndeterminate() : Value.INDETERMINATE;
 		declareVariable(node, isFinal
 			? LocalVariable.blankFinal(name, defaultValue.getDeclaredType(), object, node.getStart(), policy.execution)
-			: LocalVariable.local(name, defaultValue.getDeclaredType(), object, false, node.getStart()));
+			: LocalVariable.local(name, defaultValue.getDeclaredType(), object, false, node.getStart(), null));
+	}
+
+	/**
+	 * Returns the value of a constant variable, or {@code null} if there is none with that name
+	 */
+	@Nullable
+	Object getConstant(String name) {
+		LocalVariable variable = scope.lookup(name);
+		return variable == null ? null : variable.constant;
 	}
 
 	private void declareVariable(Node node, LocalVariable variable) {

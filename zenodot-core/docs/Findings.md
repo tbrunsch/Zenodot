@@ -143,9 +143,7 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
 - Static typing evaluates side-effect-free values during analysis (policy evaluate values, no side effects, declared
   types), as Zenodot 1 did. Without it, string literal completions do not know earlier arguments
   (`new File(parent, "...")`), and 67 directory completion tests failed.
-- Narrowing of an `int` constant to `byte`, `short` or `char` is applied only to constant expressions made of literals
-  and operators, and casts to primitive types and `String`. Constant variables are not considered (verified: `final int x = 5; byte b = x;` is rejected; see
-  Backlog).
+- Narrowing of an `int` constant to `byte`, `short` or `char` is applied only to constant expressions, see `Constants`.
 - Kept from Zenodot 1 although Java rejects it: `(int) doubleObject`, `instanceof` with inconvertible reference
   types, `IllegalStateException` for a caret outside the text.
 - Number literals follow Java. Verified with Zenodot 1 (`zenodot/target/classes`): `010`, `0x1F` and `1_000` are
@@ -474,8 +472,8 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     (`LambdaBodies`).
   - User variables are read and written directly in executions. Before, a script did not see changes by the Java code it
     called.
-  - Differences that remain: the identity of boxed numbers (`Integer a = x, b = x; a == b` is true), constant variables and
-    constant conditionals (`byte b = true ? 1 : 2;`), `ClassCastException` instead of a compile error for a cast that cannot
+  - Differences that remain: the identity of boxed numbers (`Integer a = x, b = x; a == b` is true), static fields as
+    constants (`byte b = Thread.MIN_PRIORITY;`), `ClassCastException` instead of a compile error for a cast that cannot
     succeed, and the constructs in the Backlog.
 - Review of the whole implementation, step 2: protection and stability (2026-12-23). Checked by `ProtectionTest`, of which 23
   of 25 cases fail without the changes:
@@ -604,5 +602,7 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   - Explicit type arguments of calls: a wrong number is an error. Arguments of the call that do not fit them are not
     (`Arrays.<String>asList(1, 2)`), like for `l.add(1)` with a `List<String>`; Java rejects both.
   - `ArrayList<String>::new`: `<` after a name is first read as start of type arguments, and as comparison if no `::` follows them.
+  - Constant variables and conditionals: their values are known in every analysis, so `case x:` with a constant `x` is checked for
+    duplicates, too. Static fields are no constants, because reading one can initialize its class (see `Members.readField`).
 - Test counts of the last full run: `zenodot-core` 76, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
   23,141 (4 skipped as in the old suite), `zenodot-documentation` 40, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.

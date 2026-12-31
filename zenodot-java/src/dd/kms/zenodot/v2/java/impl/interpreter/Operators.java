@@ -44,7 +44,7 @@ final class Operators
 		Object result;
 		try {
 			result = computeBinary(operator, leftType, rightType, leftObject, rightObject);
-			if (result instanceof String && Constants.isConstant(node)) {
+			if (result instanceof String && Constants.isConstant(ctx, node)) {
 				// equal constants are the same object (JLS 3.10.5)
 				result = ((String) result).intern();
 			}
