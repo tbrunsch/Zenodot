@@ -52,7 +52,6 @@ than the introduction.
 | `assert` | Java 8 | Small, plus a setting (Java's default is off). |
 | Several bounds | Java 8 | For `T extends Number & Comparable<T>` only the first bound is considered, so an unknown `T` has no `compareTo`. |
 | Lambda changes a captured local | Java 8 | Lambdas capture the live scope, so a lambda can change an outer local, which Java rejects. Reject assignments to outer locals inside a lambda body. |
-| Method references with type arguments | Java 8 | `ArrayList<String>::new` and `List::<String>of` need lookahead to tell `<` apart from the comparison. |
 | Labels for `break`/`continue` | Script | Additional statement parselet. |
 | Local and anonymous classes | Script | Needs types declared in the script (type model) and, for classes that are not interfaces, bytecode generation. |
 | Full compilation units (class declarations) | Script | Same as above. |

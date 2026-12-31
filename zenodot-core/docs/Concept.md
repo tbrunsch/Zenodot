@@ -337,8 +337,9 @@ Decided and implemented on 2026-12-22. The Java rules are in Findings, [Java syn
 Decided on 2026-12-22.
 
 - Forms: `Type::staticMethod`, `Type::instanceMethod` (unbound, the first parameter is the receiver),
-  `expr::method` (bound, including `this::m`), `Type::new` and `Type[]::new` (including primitive arrays). Not
-  supported: `super::m`, `Type.super::m` and type arguments in front of `::` (see Backlog).
+  `expr::method` (bound, including `this::m`), `Type::new` and `Type[]::new` (including primitive arrays). Type
+  arguments are possible in front of and after `::` (`ArrayList<String>::new`, `List::<String>of`). Not supported: `super::m` and
+  `Type.super::m`.
 - A method reference is allowed wherever a lambda is: as argument, in a declaration or assignment, after a cast, as
   result of a lambda body, and as the whole text of a `LambdaExpressionParser`. Without a functional interface as
   target type it is an error.

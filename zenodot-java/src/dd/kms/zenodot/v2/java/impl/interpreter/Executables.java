@@ -76,7 +76,7 @@ final class Executables
 	 * no type parameters (JLS 15.12.2.1).
 	 */
 	static void retainForTypeArguments(Context ctx, Node nameNode, List<GeneralizedExecutable> executables, List<JavaType> typeArguments) {
-		if (typeArguments.isEmpty()) {
+		if (typeArguments.isEmpty() || executables.isEmpty()) {
 			return;
 		}
 		List<GeneralizedExecutable> matchingExecutables = executables.stream()

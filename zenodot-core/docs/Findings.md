@@ -603,5 +603,6 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     the run. If the run ends while completing under dynamic typing, which executes the text before the caret, they are closed.
   - Explicit type arguments of calls: a wrong number is an error. Arguments of the call that do not fit them are not
     (`Arrays.<String>asList(1, 2)`), like for `l.add(1)` with a `List<String>`; Java rejects both.
+  - `ArrayList<String>::new`: `<` after a name is first read as start of type arguments, and as comparison if no `::` follows them.
 - Test counts of the last full run: `zenodot-core` 76, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
   23,141 (4 skipped as in the old suite), `zenodot-documentation` 40, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.

@@ -239,6 +239,31 @@ public final class JavaGrammar
 			ArgumentList arguments = Parselets.parseArgumentList(parser, ",", ")", ";");
 			return new MethodCallNode(token.getStart(), parser.getPosition(), null, Collections.emptyList(), name, arguments);
 		}
+		return parser.isAt("<") ? parseTypeOfMethodReference(parser, name) : name;
+	}
+
+	/**
+	 * Parses the type arguments and brackets of the type in {@code List<String>::size} or {@code List<String>[]::new}, starting at
+	 * {@code '<'}. Only the "::" after them shows that this is no comparison.
+	 *
+	 * @param name	the (qualified) name in front of {@code '<'}
+	 * @return	{@code name} if this is no such type
+	 */
+	private static Node parseTypeOfMethodReference(Parser parser, Node name) {
+		TypeNode rawType = toTypeNode(name, 0);
+		if (rawType == null) {
+			return name;
+		}
+		Parser.Mark mark = parser.mark();
+		List<Node> typeArguments = parseTypeArguments(parser, true);
+		if (typeArguments != null && !typeArguments.isEmpty()) {
+			int dimensions = parseDimensions(parser);
+			if (parser.isAt("::")) {
+				// the infix parselet of "::" continues with the type
+				return new TypeNode(name.getStart(), parser.getPosition(), rawType.getNameParts(), typeArguments, dimensions);
+			}
+		}
+		parser.reset(mark);
 		return name;
 	}
 
@@ -445,7 +470,8 @@ public final class JavaGrammar
 			}
 			return new MethodCallNode(left.getStart(), parser.getPosition(), left, typeArguments, name, ArgumentList.missing());
 		}
-		return new FieldAccessNode(left.getStart(), Math.max(name.getEnd(), dot.getEnd()), left, name);
+		FieldAccessNode fieldAccess = new FieldAccessNode(left.getStart(), Math.max(name.getEnd(), dot.getEnd()), left, name);
+		return parser.isAt("<") ? parseTypeOfMethodReference(parser, fieldAccess) : fieldAccess;
 	}
 
 	/**
@@ -471,6 +497,7 @@ public final class JavaGrammar
 	 * decided by the resolver.
 	 */
 	private static Node parseMethodReference(Parser parser, Node left, Token doubleColon, int bindingPower) {
+		List<Node> typeArguments = parser.isAt("<") ? parseExplicitTypeArguments(parser) : Collections.emptyList();
 		Token next = parser.peek();
 		NameNode name;
 		boolean isNewKeyword = next.getText().equals(MethodReferenceNode.CONSTRUCTOR_NAME) && !next.is(JavaTokens.IDENTIFIER);
@@ -485,7 +512,7 @@ public final class JavaGrammar
 			parser.reportUnexpected(next, "a method name or 'new'");
 			name = new NameNode(next.getStart(), next.getStart(), "");
 		}
-		return new MethodReferenceNode(left.getStart(), Math.max(name.getEnd(), doubleColon.getEnd()), left, name);
+		return new MethodReferenceNode(left.getStart(), Math.max(name.getEnd(), doubleColon.getEnd()), left, typeArguments, name);
 	}
 
 	private static boolean isWordKeyword(Token token) {

@@ -68,7 +68,12 @@ final class MethodReferences
 		 */
 		final List<GeneralizedExecutable>	executables;
 
-		Target(@Nullable MethodReferenceNode node, String name, boolean constructorReference, Value qualifier, Class<?> clazz, boolean bound, List<GeneralizedExecutable> executables) {
+		/**
+		 * The explicit type arguments of the referenced method
+		 */
+		final List<JavaType>		typeArguments;
+
+		Target(@Nullable MethodReferenceNode node, String name, boolean constructorReference, Value qualifier, Class<?> clazz, boolean bound, List<GeneralizedExecutable> executables, List<JavaType> typeArguments) {
 			this.node = node;
 			this.name = name;
 			this.constructorReference = constructorReference;
@@ -76,6 +81,7 @@ final class MethodReferences
 			this.clazz = clazz;
 			this.bound = bound;
 			this.executables = executables;
+			this.typeArguments = typeArguments;
 		}
 
 		boolean isArrayConstructor() {
@@ -91,7 +97,7 @@ final class MethodReferences
 	 * A target with a single method, used to rate code completions
 	 */
 	static Target forCompletion(Value qualifier, Class<?> clazz, boolean bound, Method method) {
-		return new Target(null, method.getName(), false, qualifier, clazz, bound, Collections.singletonList(JavaExecutable.of(method)));
+		return new Target(null, method.getName(), false, qualifier, clazz, bound, Collections.singletonList(JavaExecutable.of(method)), Collections.emptyList());
 	}
 
 	/**
@@ -155,6 +161,7 @@ final class MethodReferences
 			default:
 				break;
 		}
+		List<JavaType> typeArguments = Types.resolveTypeArguments(ctx, node.getTypeArguments());
 		ctx.completeIfTarget(name, qualifier, expectation, CompletionRequest.NameContext.METHOD_REFERENCE);
 		if (name.isEmpty()) {
 			throw new Signals.SyntaxErrorReached(name);
@@ -174,7 +181,9 @@ final class MethodReferences
 			if (bound) {
 				throw ctx.error(name, "A constructor reference requires a type, not an expression");
 			}
-			return new Target(node, methodName, true, qualifier, clazz, false, getConstructors(ctx, name, clazz));
+			List<GeneralizedExecutable> constructors = getConstructors(ctx, name, clazz);
+			Executables.retainForTypeArguments(ctx, name, constructors, typeArguments);
+			return new Target(node, methodName, true, qualifier, clazz, false, constructors, typeArguments);
 		}
 		if (clazz.isPrimitive()) {
 			throw ctx.error(name, "Cannot reference methods of primitive type '" + clazz.getName() + "'");
@@ -193,7 +202,8 @@ final class MethodReferences
 			}
 			throw ctx.error(name, exists ? "Method '" + methodName + "' is not visible" : "Unknown method '" + methodName + "' in '" + JavaTypes.of(clazz).getName() + "'");
 		}
-		return new Target(node, methodName, false, qualifier, clazz, bound, methods);
+		Executables.retainForTypeArguments(ctx, name, methods, typeArguments);
+		return new Target(node, methodName, false, qualifier, clazz, bound, methods, typeArguments);
 	}
 
 	private static List<GeneralizedExecutable> getConstructors(Context ctx, NameNode name, Class<?> clazz) {
@@ -307,8 +317,8 @@ final class MethodReferences
 		if (unbound && (target.clazz.getTypeParameters().length == 0 || !targetType.getTypeArguments().isEmpty())) {
 			TypeInference.addAssignment(parameterTypes.get(0), targetType);
 		}
-		if (!unbound && !Executables.isGeneric(executable.getWrappedExecutable(), null)) {
-			addAssignments(parameterTypes, executable, Executables.getCallTypes(executable, targetType, Collections.emptyList()));
+		if (!unbound && (!target.typeArguments.isEmpty() || !Executables.isGeneric(executable.getWrappedExecutable(), null))) {
+			addAssignments(parameterTypes, executable, Executables.getCallTypes(executable, targetType, target.typeArguments));
 		}
 	}
 
@@ -333,7 +343,7 @@ final class MethodReferences
 		if (targetType.getTypeArguments().isEmpty()) {
 			targetType = target.constructorReference ? TypeInference.openTypeArguments(target.clazz) : JavaTypes.withUnknownArguments(targetType.toClass());
 		}
-		CallTypes types = Executables.getCallTypes(match.executable, targetType, Collections.emptyList());
+		CallTypes types = Executables.getCallTypes(match.executable, targetType, target.typeArguments);
 		addAssignments(parameterTypes, match.executable, types);
 		if (returnType.toClass() != void.class) {
 			TypeInference.addAssignment(types.getReturnType(), returnType);
