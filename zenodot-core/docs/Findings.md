@@ -599,8 +599,8 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     variable is effectively final is not checked. `close()` is reported to the access listeners and in the construct report. After an
     abort or a denied access, resources are not closed, like `finally` blocks are not executed: nothing runs after the guard has stopped
     the run. If the run ends while completing under dynamic typing, which executes the text before the caret, they are closed.
-  - Explicit type arguments of calls: a wrong number is an error. Arguments of the call that do not fit them are not
-    (`Arrays.<String>asList(1, 2)`), like for `l.add(1)` with a `List<String>`; Java rejects both.
+  - Explicit type arguments of calls: a wrong number is an error. Overloads whose parameters do not fit the arguments
+    because of type arguments are ignored, like in Java (`Members.getBestMatchingExecutables`).
   - `ArrayList<String>::new`: `<` after a name is first read as start of type arguments, and as comparison if no `::` follows them.
   - Constant variables and conditionals: their values are known in every analysis, so `case x:` with a constant `x` is checked for
     duplicates, too. Static fields are no constants, because reading one can initialize its class (see `Members.readField`).

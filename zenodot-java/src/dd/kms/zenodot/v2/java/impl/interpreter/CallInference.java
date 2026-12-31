@@ -97,6 +97,13 @@ final class CallInference
 		return inferredCall != null ? Collections.singletonList(inferredCall.executable) : executables;
 	}
 
+	/**
+	 * Whether the arguments determine the types of the parameters, as in {@code Arrays.asList(1, 2)}. Then every argument fits them.
+	 */
+	boolean dependsOnArguments(GeneralizedExecutable executable) {
+		return typeArguments.isEmpty() && Executables.isGeneric(executable.getWrappedExecutable(), targetType);
+	}
+
 	boolean isInferred() {
 		return inferredCall != null;
 	}

@@ -14,7 +14,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -84,8 +83,6 @@ public class ExplicitTypeArgumentsTest
 		assertSyntaxError("Collections.<?>emptyList();",				"Wildcards are not allowed");
 		assertSyntaxError("Collections.<>emptyList();",				"Expected type arguments");
 		assertSyntaxError("return Collections.<String>emptyList;",	"Expected '('");
-		// see Findings.md: like for "l.add(1)" with a List<String>, the arguments are only checked by their classes
-		assertDoesNotThrow(() -> createParser(EvaluationMode.STATIC_TYPING).evaluate("Arrays.<String>asList(1, 2); List<String> l = new ArrayList<>(); l.add((Integer) 1);", null));
 		assertSyntaxError("Collections.<String>;",						"Expected an identifier");
 	}
 

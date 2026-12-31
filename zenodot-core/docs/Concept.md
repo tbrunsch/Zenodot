@@ -426,7 +426,10 @@ is `Channel` for this receiver, so `getMean()` is found without a cast.
 - **Wrong classes are errors, wrong type arguments are not**: `Integer i = names.get(0);` is an error for a
   `List<String>`. `List<Object> l = names;` is accepted, although Java rejects it, because type arguments are often
   unknown.
-- **Wrong elements**: a `List<Integer>` can contain a `String`, because nobody checks the elements. As in Java, the
+- **Arguments of a call** (decided on 2026-12-31) must have a class that fits the parameter, whose type can follow from type arguments:
+  `l.add(1)` is an error for a `List<String>` and a `List<Double>`, like in Java. Type arguments of the argument itself are still not
+  checked, and neither are methods whose type arguments are inferred from the arguments, e.g. `Arrays.asList(1, "a")`.
+- **Wrong elements**: a `List<Integer>` can still contain a `String`, e.g. if it comes from the host or was declared without type arguments. As in Java, the
   script can read it as an `Object`, but using it as an `Integer` is a `ClassCastException` that the script can catch.
   In expressions under dynamic typing the class of the element counts.
 - **Wildcards and bounds** follow Java. Elements of `List<? extends Channel>` are channels, those of

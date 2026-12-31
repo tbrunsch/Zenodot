@@ -557,7 +557,7 @@ final class Members
 		List<Object> cacheKey = Arrays.asList(arguments.inference.getTargetKey(), Arrays.asList(arguments.argumentTypes), arguments.candidates);
 		List<GeneralizedExecutable> bestMatches = arguments.inference.isInferred()
 			? arguments.candidates
-			: ctx.run.cache.get(callNode, cacheKey, () -> Executables.getBestMatchingExecutables(arguments.candidates, arguments.argumentTypes));
+			: ctx.run.cache.get(callNode, cacheKey, () -> getBestMatchingExecutables(ctx, arguments));
 		if (bestMatches.size() > 1) {
 			bestMatches = arguments.preferByFunctionResults(ctx, bestMatches);
 		}
@@ -570,6 +570,52 @@ final class Members
 			default:
 				throw ctx.typeError(nameNode, ambiguityMessage + ". Possible candidates are: " + Executables.formatAll(bestMatches), involvedValues);
 		}
+	}
+
+	/**
+	 * Returns the best executables among those whose parameter types fit the arguments, also considering type arguments: a number
+	 * cannot be added to a {@code List<String>}. If only the type arguments prevent a call, then the wrong argument is reported.
+	 */
+	private static List<GeneralizedExecutable> getBestMatchingExecutables(Context ctx, Arguments arguments) {
+		List<GeneralizedExecutable> candidates = arguments.candidates.stream()
+			.filter(candidate -> findArgumentWithWrongType(arguments, candidate) < 0)
+			.collect(Collectors.toList());
+		List<GeneralizedExecutable> bestMatches = Executables.getBestMatchingExecutables(candidates, arguments.argumentTypes);
+		if (bestMatches.isEmpty() && candidates.size() < arguments.candidates.size()) {
+			List<GeneralizedExecutable> matchesWithoutTypeArguments = Executables.getBestMatchingExecutables(arguments.candidates, arguments.argumentTypes);
+			if (!matchesWithoutTypeArguments.isEmpty()) {
+				GeneralizedExecutable executable = matchesWithoutTypeArguments.get(0);
+				int argIndex = findArgumentWithWrongType(arguments, executable);
+				Value argument = arguments.values.get(argIndex);
+				throw ctx.typeError(arguments.argumentNodes.get(argIndex), "Expected an argument of type '" + getParameterType(arguments, executable, argIndex).getName()
+					+ "', but found '" + JavaTypes.of(arguments.argumentTypes[argIndex]).getName() + "'", argument);
+			}
+		}
+		return bestMatches;
+	}
+
+	/**
+	 * Returns the index of the first argument whose class does not fit the type of the parameter, or -1 if there is none. Type
+	 * arguments of the argument itself do not matter: a {@code List<Integer>} fits a {@code List<String>}.
+	 */
+	private static int findArgumentWithWrongType(Arguments arguments, GeneralizedExecutable executable) {
+		if (!Executables.acceptsNumberOfArguments(executable, arguments.values.size()) || arguments.inference.dependsOnArguments(executable)) {
+			return -1;
+		}
+		for (int i = 0; i < arguments.values.size(); i++) {
+			// lambdas and method references have no value yet
+			if (arguments.values.get(i) != null) {
+				Class<?> parameterClass = getParameterType(arguments, executable, i).toClass();
+				if (parameterClass != null && !Conversions.isConvertible(arguments.argumentTypes[i], parameterClass)) {
+					return i;
+				}
+			}
+		}
+		return -1;
+	}
+
+	private static JavaType getParameterType(Arguments arguments, GeneralizedExecutable executable, int argIndex) {
+		return Executables.getParameterType(executable, argIndex, arguments.inference.getTypes(executable), JavaTypes.of(arguments.argumentTypes[argIndex]));
 	}
 
 	private static Object[] createArgumentArray(Context ctx, GeneralizedExecutable executable, List<Value> arguments) {
