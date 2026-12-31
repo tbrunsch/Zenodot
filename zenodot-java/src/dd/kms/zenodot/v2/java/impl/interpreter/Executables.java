@@ -62,12 +62,33 @@ final class Executables
 	 *
 	 * @param targetType	the type an instance method is called on or a constructor creates. It is ignored for static methods
 	 *						and methods of the script.
+	 * @param typeArguments	the explicit type arguments of the call, empty if there are none, see {@link #retainForTypeArguments}
 	 */
-	static CallTypes getCallTypes(GeneralizedExecutable executable, @Nullable JavaType targetType) {
+	static CallTypes getCallTypes(GeneralizedExecutable executable, @Nullable JavaType targetType, List<JavaType> typeArguments) {
 		Executable wrappedExecutable = executable.getWrappedExecutable();
 		return wrappedExecutable != null && isGeneric(wrappedExecutable, targetType)
-			? TypeInference.openCall(wrappedExecutable, getDeclaredParameterTypes(executable), dependsOnTarget(executable) ? targetType : null)
+			? TypeInference.openCall(wrappedExecutable, getDeclaredParameterTypes(executable), dependsOnTarget(executable) ? targetType : null, typeArguments)
 			: new CallTypes(getParameterTypes(executable, targetType), getReturnType(executable, targetType));
+	}
+
+	/**
+	 * Retains the executables to which explicit type arguments can be passed. Like in Java, they are ignored if an executable has
+	 * no type parameters (JLS 15.12.2.1).
+	 */
+	static void retainForTypeArguments(Context ctx, Node nameNode, List<GeneralizedExecutable> executables, List<JavaType> typeArguments) {
+		if (typeArguments.isEmpty()) {
+			return;
+		}
+		List<GeneralizedExecutable> matchingExecutables = executables.stream()
+			.filter(executable -> {
+				int numTypeParameters = executable.getWrappedExecutable().getTypeParameters().length;
+				return numTypeParameters == 0 || numTypeParameters == typeArguments.size();
+			})
+			.collect(Collectors.toList());
+		if (matchingExecutables.isEmpty()) {
+			throw ctx.error(nameNode, "Wrong number of type arguments. Possible candidates are: " + formatAll(executables));
+		}
+		executables.retainAll(matchingExecutables);
 	}
 
 	static boolean isGeneric(@Nullable Executable executable, @Nullable JavaType targetType) {

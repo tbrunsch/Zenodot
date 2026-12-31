@@ -424,7 +424,7 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     The implemented class gives the same results.
   - The variant with closed nested calls gave 61 of 69, the variant without results of lambdas 38 of 69.
   - 143 scripts were executed with Zenodot and with Java. Static typing gives the same results for 139. The
-    others: explicit type arguments, a default method of a lambda (both in the Backlog), differing type arguments that
+    others: explicit type arguments (supported since 2026-12-31), a default method of a lambda (in the Backlog), differing type arguments that
     become `?`, and an exception of the script itself, which Zenodot wraps.
   - The 25 scripts of the API review and of stage 1, including the 9 candidates for stage 2: static typing runs all of
     them, dynamic typing all but the one with another overload.
@@ -601,5 +601,7 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     variable is effectively final is not checked. `close()` is reported to the access listeners and in the construct report. After an
     abort or a denied access, resources are not closed, like `finally` blocks are not executed: nothing runs after the guard has stopped
     the run. If the run ends while completing under dynamic typing, which executes the text before the caret, they are closed.
+  - Explicit type arguments of calls: a wrong number is an error. Arguments of the call that do not fit them are not
+    (`Arrays.<String>asList(1, 2)`), like for `l.add(1)` with a `List<String>`; Java rejects both.
 - Test counts of the last full run: `zenodot-core` 76, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
   23,141 (4 skipped as in the old suite), `zenodot-documentation` 40, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196.

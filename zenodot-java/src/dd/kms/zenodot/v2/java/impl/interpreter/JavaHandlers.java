@@ -29,6 +29,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Callable;
@@ -196,15 +197,15 @@ final class JavaHandlers
 
 	private static Value fieldAccess(FieldAccessNode node, Context ctx) {
 		Value qualifier = evaluateQualifier(ctx, node.getTarget());
-		return accessMember(ctx, node, qualifier, node.getName(), null);
+		return accessMember(ctx, node, qualifier, node.getName(), Collections.emptyList(), null);
 	}
 
 	/**
 	 * Accesses the field (or inner class or subpackage) {@code name} of {@code qualifier} if {@code arguments}
-	 * is {@code null}, otherwise calls method {@code name}. Offers completions if {@code name} is the
+	 * is {@code null}, otherwise calls method {@code name} with the explicit {@code typeArguments}. Offers completions if {@code name} is the
 	 * completion target.
 	 */
-	static Value accessMember(Context ctx, Node node, Value qualifier, NameNode name, @Nullable List<Node> arguments) {
+	static Value accessMember(Context ctx, Node node, Value qualifier, NameNode name, List<JavaType> typeArguments, @Nullable List<Node> arguments) {
 		ctx.completeIfTarget(name, qualifier, ctx.getExpectation());
 		if (arguments != null && qualifier.getKind() == Value.Kind.PACKAGE) {
 			throw ctx.error(name, "Cannot call a method on package '" + qualifier.getPackageName() + "'");
@@ -213,7 +214,7 @@ final class JavaHandlers
 			throw new Signals.SyntaxErrorReached(name);
 		}
 		if (arguments != null) {
-			return Members.callMethod(ctx, node, name, qualifier, arguments);
+			return Members.callMethod(ctx, node, name, qualifier, typeArguments, arguments);
 		}
 		switch (qualifier.getKind()) {
 			case PACKAGE:
@@ -247,7 +248,7 @@ final class JavaHandlers
 				// static imports are only searched if the class of "this" has no method with that name (JLS 15.12.1)
 				List<Method> importedMethods = ImportDeclarations.findImportedMethods(ctx, name.getName());
 				if (!importedMethods.isEmpty()) {
-					return Members.callMethod(ctx, node, name, null, importedMethods, null, node.getArguments());
+					return Members.callMethod(ctx, node, name, null, importedMethods, null, Collections.emptyList(), node.getArguments());
 				}
 			}
 			if (target == null) {
@@ -258,12 +259,12 @@ final class JavaHandlers
 			if (node.getTarget() instanceof ThisNode && ctx.run.scriptMethods.isDeclared(name.getName()) && !hasMethod(ctx, target, name.getName())) {
 				throw ctx.error(name, "'this' has no method '" + name.getName() + "'. Call the method of the script without 'this'.");
 			}
-			return accessMember(ctx, node, target, name, node.getArguments());
+			return accessMember(ctx, node, target, name, Types.resolveTypeArguments(ctx, node.getTypeArguments()), node.getArguments());
 		}
 		if (name.isEmpty()) {
 			throw new Signals.SyntaxErrorReached(name);
 		}
-		return Members.callMethod(ctx, node, name, target, node.getArguments());
+		return Members.callMethod(ctx, node, name, target, Collections.emptyList(), node.getArguments());
 	}
 
 	/**

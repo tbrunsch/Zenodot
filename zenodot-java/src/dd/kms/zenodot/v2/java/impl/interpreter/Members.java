@@ -203,7 +203,7 @@ final class Members
 	/**
 	 * Calls method {@code nameNode} on the target (an object or a type)
 	 */
-	static Value callMethod(Context ctx, Node callNode, NameNode nameNode, Value target, List<Node> argumentNodes) {
+	static Value callMethod(Context ctx, Node callNode, NameNode nameNode, Value target, List<JavaType> typeArguments, List<Node> argumentNodes) {
 		String name = nameNode.getName();
 		Class<?> clazz = getTargetClass(ctx, target);
 		if (clazz == null) {
@@ -223,7 +223,7 @@ final class Members
 		}
 		ctx.checkIsInstanceOfDeclaredType(nameNode, target);
 		Object callerObject = staticOnly ? null : target.getObjectOrIndeterminate();
-		return callMethod(ctx, callNode, nameNode, getTargetType(ctx, target), methods, callerObject, argumentNodes);
+		return callMethod(ctx, callNode, nameNode, getTargetType(ctx, target), methods, callerObject, typeArguments, argumentNodes);
 	}
 
 	/**
@@ -253,9 +253,12 @@ final class Members
 	 * @param targetType	the type the methods have been looked up in, or {@code null} if they come from
 	 *						several classes (static imports)
 	 * @param callerObject	the object for instance methods, or {@code null} for static methods
+	 * @param typeArguments	see {@link Executables#getCallTypes}
 	 */
-	static Value callMethod(Context ctx, Node callNode, NameNode nameNode, @Nullable JavaType targetType, List<Method> methods, @Nullable Object callerObject, List<Node> argumentNodes) {
-		Arguments arguments = evaluateArguments(ctx, callNode, JavaExecutable.ofAll(methods), targetType, argumentNodes, callerObject);
+	static Value callMethod(Context ctx, Node callNode, NameNode nameNode, @Nullable JavaType targetType, List<Method> methods, @Nullable Object callerObject, List<JavaType> typeArguments, List<Node> argumentNodes) {
+		List<GeneralizedExecutable> executables = JavaExecutable.ofAll(methods);
+		Executables.retainForTypeArguments(ctx, nameNode, executables, typeArguments);
+		Arguments arguments = evaluateArguments(ctx, callNode, executables, targetType, typeArguments, argumentNodes, callerObject);
 		GeneralizedExecutable selectedMethod = selectMethod(ctx, callNode, nameNode, arguments);
 		ctx.recordConstruct(nameNode, selectedMethod.getWrappedExecutable(), AccessKind.CALL, targetType == null ? null : targetType.toClass());
 		List<Value> argumentValues = arguments.completeLambdas(ctx, selectedMethod);
@@ -283,7 +286,7 @@ final class Members
 			// the error in the signature has been reported
 			throw new Signals.SyntaxErrorReached(nameNode);
 		}
-		Arguments arguments = evaluateArguments(ctx, callNode, new ArrayList<>(methods), null, argumentNodes, null);
+		Arguments arguments = evaluateArguments(ctx, callNode, new ArrayList<>(methods), null, Collections.emptyList(), argumentNodes, null);
 		ScriptMethod method = (ScriptMethod) selectMethod(ctx, callNode, nameNode, arguments);
 		List<Value> argumentValues = arguments.completeLambdas(ctx, method);
 		if (!ctx.isExecuteSideEffects() || containsIndeterminate(argumentValues)) {
@@ -319,7 +322,7 @@ final class Members
 		if (constructors.isEmpty()) {
 			throw ctx.error(typeNode, "Class '" + clazz.getName() + "' has no visible constructor");
 		}
-		Arguments arguments = evaluateArguments(ctx, callNode, JavaExecutable.ofAll(constructors), type, argumentNodes, null);
+		Arguments arguments = evaluateArguments(ctx, callNode, JavaExecutable.ofAll(constructors), type, Collections.emptyList(), argumentNodes, null);
 		GeneralizedExecutable selectedConstructor = selectExecutable(ctx, callNode, typeNode, arguments,
 			"No constructor matches the given arguments", "Ambiguous constructor call");
 		ctx.recordConstruct(typeNode, selectedConstructor.getWrappedExecutable(), AccessKind.CALL);
@@ -343,9 +346,10 @@ final class Members
 	 * reference is evaluated in argument order, though.
 	 *
 	 * @param targetType	see {@link Executables#getReturnType}
+	 * @param typeArguments	see {@link Executables#getCallTypes}
 	 */
-	static Arguments evaluateArguments(Context ctx, Node callNode, List<GeneralizedExecutable> executables, @Nullable JavaType targetType, List<Node> argumentNodes, @Nullable Object callerObject) {
-		CallInference inference = CallInference.create(ctx, callNode, executables, targetType);
+	static Arguments evaluateArguments(Context ctx, Node callNode, List<GeneralizedExecutable> executables, @Nullable JavaType targetType, List<JavaType> typeArguments, List<Node> argumentNodes, @Nullable Object callerObject) {
+		CallInference inference = CallInference.create(ctx, callNode, executables, targetType, typeArguments);
 		List<GeneralizedExecutable> candidates = new ArrayList<>(inference.getExecutables());
 		List<Value> values = new ArrayList<>();
 		List<Object> previousObjects = new ArrayList<>();

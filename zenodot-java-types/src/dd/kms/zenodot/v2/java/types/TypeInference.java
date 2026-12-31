@@ -57,6 +57,16 @@ public final class TypeInference
 	 *							static method. For the diamond operator it is the result of {@link #openTypeArguments}.
 	 */
 	public static CallTypes openCall(Executable executable, Type[] parameterTypes, @Nullable JavaType targetType) {
+		return openCall(executable, parameterTypes, targetType, Collections.emptyList());
+	}
+
+	/**
+	 * Like {@link #openCall(Executable, Type[], JavaType)}, but for a call with explicit type arguments like
+	 * {@code Collections.<String>emptyList()}
+	 *
+	 * @param typeArguments		one for each type parameter of the executable, or empty if they must be inferred
+	 */
+	public static CallTypes openCall(Executable executable, Type[] parameterTypes, @Nullable JavaType targetType, List<JavaType> typeArguments) {
 		Class<?> declaringClass = executable.getDeclaringClass();
 		JavaType declaringType = targetType == null ? null : GenericTypes.asSuper(targetType, declaringClass);
 		Map<TypeVariable<?>, JavaType> bindings = new HashMap<>();
@@ -65,7 +75,14 @@ public final class TypeInference
 			bindings.putAll(GenericTypes.getBindings(declaringType));
 		}
 		if (!raw) {
-			open(executable.getTypeParameters(), bindings);
+			TypeVariable<?>[] typeParameters = executable.getTypeParameters();
+			if (typeArguments.isEmpty()) {
+				open(typeParameters, bindings);
+			} else {
+				for (int i = 0; i < typeParameters.length; i++) {
+					bindings.put(typeParameters[i], typeArguments.get(i));
+				}
+			}
 		}
 		List<JavaType> types = new ArrayList<>();
 		for (Type parameterType : parameterTypes) {

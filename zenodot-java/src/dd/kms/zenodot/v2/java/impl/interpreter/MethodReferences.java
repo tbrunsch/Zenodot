@@ -308,7 +308,7 @@ final class MethodReferences
 			TypeInference.addAssignment(parameterTypes.get(0), targetType);
 		}
 		if (!unbound && !Executables.isGeneric(executable.getWrappedExecutable(), null)) {
-			addAssignments(parameterTypes, executable, Executables.getCallTypes(executable, targetType));
+			addAssignments(parameterTypes, executable, Executables.getCallTypes(executable, targetType, Collections.emptyList()));
 		}
 	}
 
@@ -333,7 +333,7 @@ final class MethodReferences
 		if (targetType.getTypeArguments().isEmpty()) {
 			targetType = target.constructorReference ? TypeInference.openTypeArguments(target.clazz) : JavaTypes.withUnknownArguments(targetType.toClass());
 		}
-		CallTypes types = Executables.getCallTypes(match.executable, targetType);
+		CallTypes types = Executables.getCallTypes(match.executable, targetType, Collections.emptyList());
 		addAssignments(parameterTypes, match.executable, types);
 		if (returnType.toClass() != void.class) {
 			TypeInference.addAssignment(types.getReturnType(), returnType);

@@ -428,6 +428,8 @@ is `Channel` for this receiver, so `getMean()` is found without a cast.
 - **Wildcards and bounds** follow Java. Elements of `List<? extends Channel>` are channels, those of
   `List<? super Channel>` objects, but a lambda for `Consumer<? super Channel>` receives channels. If a type parameter
   has several bounds (`T extends Number & Comparable<T>`), only the first one is considered.
+- **Explicit type arguments** of a call (`Collections.<String>emptyList()`) replace the inferred ones. As in Java, a method without type
+  parameters ignores them.
 - **Host**: `JavaTypes.parameterized(List.class, Channel.class)` can be passed as the type of a variable or, for the
   methods `…ForType`, of `this`.
 - **Error messages** name types with their type arguments; unknown ones are `?`.

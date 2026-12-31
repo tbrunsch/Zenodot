@@ -237,7 +237,7 @@ public final class JavaGrammar
 		}
 		if (parser.accept("(")) {
 			ArgumentList arguments = Parselets.parseArgumentList(parser, ",", ")", ";");
-			return new MethodCallNode(token.getStart(), parser.getPosition(), null, name, arguments);
+			return new MethodCallNode(token.getStart(), parser.getPosition(), null, Collections.emptyList(), name, arguments);
 		}
 		return name;
 	}
@@ -418,6 +418,11 @@ public final class JavaGrammar
 			}
 			return parseClassKeyword(parser, type);
 		}
+		List<Node> typeArguments = Collections.emptyList();
+		if (parser.isAt("<")) {
+			typeArguments = parseExplicitTypeArguments(parser);
+			next = parser.peek();
+		}
 		NameNode name;
 		if (next.is(JavaTokens.IDENTIFIER)) {
 			parser.next();
@@ -432,9 +437,33 @@ public final class JavaGrammar
 		}
 		if (parser.accept("(")) {
 			ArgumentList arguments = Parselets.parseArgumentList(parser, ",", ")", ";");
-			return new MethodCallNode(left.getStart(), parser.getPosition(), left, name, arguments);
+			return new MethodCallNode(left.getStart(), parser.getPosition(), left, typeArguments, name, arguments);
+		}
+		if (!typeArguments.isEmpty()) {
+			if (!name.isEmpty()) {
+				parser.reportUnexpected(parser.peek(), "'('");
+			}
+			return new MethodCallNode(left.getStart(), parser.getPosition(), left, typeArguments, name, ArgumentList.missing());
 		}
 		return new FieldAccessNode(left.getStart(), Math.max(name.getEnd(), dot.getEnd()), left, name);
+	}
+
+	/**
+	 * Parses the type arguments in front of the name of a method. In contrast to those of a type, wildcards and the diamond
+	 * operator are not allowed.
+	 */
+	private static List<Node> parseExplicitTypeArguments(Parser parser) {
+		int start = parser.peek().getStart();
+		List<Node> typeArguments = Objects.requireNonNull(parseTypeArguments(parser, false));
+		if (typeArguments.isEmpty()) {
+			parser.reportError(start, parser.getPosition(), "Expected type arguments");
+		}
+		for (Node typeArgument : typeArguments) {
+			if (typeArgument instanceof WildcardTypeNode) {
+				parser.reportError(typeArgument.getStart(), typeArgument.getEnd(), "Wildcards are not allowed as type arguments of a method");
+			}
+		}
+		return typeArguments;
 	}
 
 	/**

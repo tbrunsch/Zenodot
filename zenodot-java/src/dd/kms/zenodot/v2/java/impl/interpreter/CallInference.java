@@ -33,6 +33,11 @@ final class CallInference
 	private final JavaType								targetType;
 
 	/**
+	 * The explicit type arguments. They are the same for all executions of a call.
+	 */
+	private final List<JavaType>						typeArguments;
+
+	/**
 	 * Identifies the target type in the {@link ResolutionCache}, which must not contain open types
 	 */
 	@Nullable
@@ -50,31 +55,33 @@ final class CallInference
 	@Nullable
 	private InferredCall								inferredCall;
 
-	private CallInference(Context ctx, Node callNode, List<GeneralizedExecutable> executables, @Nullable JavaType targetType, @Nullable Object targetKey, Map<GeneralizedExecutable, CallTypes> cachedTypes) {
+	private CallInference(Context ctx, Node callNode, List<GeneralizedExecutable> executables, @Nullable JavaType targetType, List<JavaType> typeArguments, @Nullable Object targetKey, Map<GeneralizedExecutable, CallTypes> cachedTypes) {
 		this.ctx = ctx;
 		this.callNode = callNode;
 		this.executables = executables;
 		this.targetType = targetType;
+		this.typeArguments = typeArguments;
 		this.targetKey = targetKey;
 		this.cachedTypes = cachedTypes;
 	}
 
 	/**
 	 * @param targetType	see {@link Executables#getCallTypes}
+	 * @param typeArguments	see {@link Executables#getCallTypes}
 	 */
-	static CallInference create(Context ctx, Node callNode, List<GeneralizedExecutable> executables, @Nullable JavaType targetType) {
+	static CallInference create(Context ctx, Node callNode, List<GeneralizedExecutable> executables, @Nullable JavaType targetType, List<JavaType> typeArguments) {
 		boolean isDiamond = targetType != null && TypeInference.isOpen(targetType);
 		Object targetKey = isDiamond ? targetType.toClass() : targetType;
 		Map<GeneralizedExecutable, CallTypes> cachedTypes = ctx.run.cache.get(callNode, Arrays.asList(CALL_TYPES, targetKey), () -> {
 			Map<GeneralizedExecutable, CallTypes> types = new HashMap<>();
 			for (GeneralizedExecutable executable : executables) {
 				if (!Executables.isGeneric(executable.getWrappedExecutable(), targetType)) {
-					types.put(executable, Executables.getCallTypes(executable, targetType));
+					types.put(executable, Executables.getCallTypes(executable, targetType, typeArguments));
 				}
 			}
 			return types;
 		});
-		CallInference inference = new CallInference(ctx, callNode, executables, targetType, targetKey, cachedTypes);
+		CallInference inference = new CallInference(ctx, callNode, executables, targetType, typeArguments, targetKey, cachedTypes);
 		if (cachedTypes.size() < executables.size() && ctx.isExecution() && !ctx.isUseRuntimeTypes() && !isResultOpen(ctx)) {
 			inference.inferredCall = ctx.run.cache.getIfPresent(callNode, getInferredCallKey(ctx, targetKey));
 		}
@@ -117,7 +124,7 @@ final class CallInference
 			types = openTypes.get(executable);
 		}
 		if (types == null) {
-			types = Executables.getCallTypes(executable, targetType);
+			types = Executables.getCallTypes(executable, targetType, typeArguments);
 			openTypes.put(executable, types);
 			addExpectedType(ctx, types);
 		}

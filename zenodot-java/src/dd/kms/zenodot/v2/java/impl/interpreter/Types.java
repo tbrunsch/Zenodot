@@ -36,10 +36,7 @@ final class Types
 			String name = current == null ? "" : current.getPackageName();
 			throw ctx.error(typeNode, "Unknown class '" + name + "'");
 		}
-		List<JavaType> typeArguments = new ArrayList<>();
-		for (Node typeArgument : typeNode.getTypeArguments()) {
-			typeArguments.add(resolveTypeArgument(ctx, typeArgument));
-		}
+		List<JavaType> typeArguments = resolveTypeArguments(ctx, typeNode.getTypeArguments());
 		JavaType type = current.getDeclaredType();
 		if (!typeArguments.isEmpty()) {
 			Class<?> clazz = type.toClass();
@@ -48,6 +45,14 @@ final class Types
 				: JavaTypes.withUnknownArguments(clazz);
 		}
 		return getArrayType(type, typeNode.getDimensions());
+	}
+
+	static List<JavaType> resolveTypeArguments(Context ctx, List<Node> typeArguments) {
+		List<JavaType> types = new ArrayList<>();
+		for (Node typeArgument : typeArguments) {
+			types.add(resolveTypeArgument(ctx, typeArgument));
+		}
+		return types;
 	}
 
 	private static JavaType resolveTypeArgument(Context ctx, Node typeArgument) {

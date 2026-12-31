@@ -28,6 +28,13 @@ public final class ArgumentList
 		this.separatorEnds = separatorEnds;
 	}
 
+	/**
+	 * Returns the empty argument list of an incomplete call that lacks the opening bracket, e.g. {@code target.<String>name}
+	 */
+	public static ArgumentList missing() {
+		return new ArgumentList(Collections.emptyList(), Integer.MAX_VALUE, Integer.MAX_VALUE, Collections.emptyList());
+	}
+
 	public List<Node> getArguments() {
 		return arguments;
 	}

@@ -386,7 +386,7 @@ final class Context implements EvaluationContext
 
 	@Override
 	public Value accessMember(Node node, Value target, NameNode name, @Nullable List<Node> arguments) {
-		return JavaHandlers.accessMember(this, node, target, name, arguments);
+		return JavaHandlers.accessMember(this, node, target, name, Collections.emptyList(), arguments);
 	}
 
 	@Override
