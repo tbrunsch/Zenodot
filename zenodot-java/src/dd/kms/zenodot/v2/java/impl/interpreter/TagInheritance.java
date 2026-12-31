@@ -49,8 +49,11 @@ final class TagInheritance
 		if (member instanceof Method) {
 			Method executedMethod = getExecutedMethod((Method) member, clazz);
 			versions.add(executedMethod);
-			versions.addAll(ReflectionUtils.getBaseMethods(executedMethod, clazz));
-			versions.addAll(ReflectionUtils.getBaseMethods((Method) member, clazz));
+			for (Method method : new Method[]{ executedMethod, (Method) member }) {
+				// seen from an enum, Comparable.compareTo has another parameter type than seen from Enum, so both classes are needed
+				versions.addAll(ReflectionUtils.getBaseMethods(method));
+				versions.addAll(ReflectionUtils.getBaseMethods(method, clazz));
+			}
 		}
 		Set<Class<?>> classes = getSuperTypes(clazz);
 		classes.add(clazz);

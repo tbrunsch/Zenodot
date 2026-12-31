@@ -77,6 +77,10 @@ public class ClassMembersTest
 		"List#*                 | arrayList.trimToSize();                            | false | false",
 		"Iterable#*             | arrayList.clear();                                 | false | false",
 		"Iterable#*             | for (Object o : arrayList) { }                     | true  | true",
+		// the parameter of compareTo() has another type in Enum than in Comparable<State>
+		"State#compareTo(*)     | state.compareTo(state);                            | true  | true",
+		"Comparable#compareTo(*) | state.compareTo(state);                           | true  | true",
+		"State#compareTo(Object) | state.compareTo(state);                           | true  | true",
 		// method references and lambdas
 		"Item#toString()        | java.util.function.Supplier<String> s = item::toString; s.get(); | false | false",
 		"Item#getId()           | java.util.function.Function<Item, Integer> f = Item::getId;      | true  | true"
@@ -93,11 +97,12 @@ public class ClassMembersTest
 	}
 
 	private static Object toConstruct(String entry) throws Exception {
-		Class<?> clazz = Arrays.<Class<?>>asList(Item.class, Base.class, Object.class, List.class, Iterable.class).stream().filter(c -> entry.startsWith(c.getSimpleName() + "#")).findFirst().get();
+		Class<?> clazz = Arrays.<Class<?>>asList(Item.class, Base.class, Object.class, List.class, Iterable.class, State.class, Comparable.class).stream().filter(c -> entry.startsWith(c.getSimpleName() + "#")).findFirst().get();
 		String member = entry.substring(entry.indexOf('#') + 1);
 		return member.equals("*") ? ClassMembers.all(clazz)
 			: member.equals("new(*)") ? ClassMembers.constructors(clazz)
 			: member.endsWith("(*)") ? ClassMembers.methods(clazz, member.replace("(*)", ""))
+			: member.equals("compareTo(Object)") ? ClassMembers.member(clazz, Comparable.class.getMethod("compareTo", Object.class))
 			: member.endsWith("()") ? ClassMembers.member(clazz, clazz.getMethod(member.replace("()", "")))
 			: ClassMembers.member(clazz, clazz.getField(member));
 	}
@@ -175,11 +180,14 @@ public class ClassMembersTest
 			.createVariable("base", Base.class, new Item(), true)
 			.createVariable("baseOnly", Base.class, new Base(), true)
 			.createVariable("other", Object.class, new Object(), true)
+			.createVariable("state", State.ON, true)
 			.createVariable("list", List.class, new ArrayList<>(), true)
 			.createVariable("arrayList", ArrayList.class, new ArrayList<>(), true)
 			.createVariable("consumer", Consumer.class, new StringConsumer(), true)
 			.createVariable("stringConsumer", StringConsumer.class, new StringConsumer(), true);
 	}
+
+	public enum State { ON }
 
 	public static class Base
 	{
