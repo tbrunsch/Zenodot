@@ -231,24 +231,29 @@ ParserSettings settings = ParserSettingsBuilder.create()
 
 `askUser` stands for a method of the host.
 
+The tag `security` is the common parent of all tags for calls that can do harm or reveal data. With it, a host can log all these calls without listing the
+single tags. Only `file reference` does not belong to it: `new File(…)` does nothing with the file, and the calls that do have their own tags. To ask the
+user, the single tags are usually better, because `security` also contains calls such as `System.getProperty`.
+
 | Tag | Belongs to | Examples |
 |---|---|---|
 | `file reference` | `file` | `new File(…)`, `Path.of` |
-| `file access` | `file` | everything that touches the file system |
+| `file access` | `file`, `security` | everything that touches the file system |
 | `file read` | `file access` | `Files.readAllBytes`, `File.exists` |
 | `file modification` | `file access` | `Files.write`, `new FileOutputStream(…)` |
-| `network access` | | `new Socket(…)`, `URL.openStream` |
-| `database access` | | `DriverManager.getConnection`, `Statement.execute` |
-| `external process` | | `Runtime.exec`, `ProcessBuilder.start` |
+| `network access` | `security` | `new Socket(…)`, `URL.openStream` |
+| `database access` | `security` | `DriverManager.getConnection`, `Statement.execute` |
+| `external process` | `security` | `Runtime.exec`, `ProcessBuilder.start` |
 | `xxe` | `file read`, `network access` | `DocumentBuilder.parse`: the XML text can load files and URLs |
+| `code execution` | `security` | native functions |
 | `code injection` | `code execution` | `ScriptEngine.eval`, `CodeParser.evaluate`, XSLT |
 | `reflection` | `code execution` | `Method.invoke`, `java.beans.Expression` |
 | `class loading` | `code execution` | `Class.forName`, `System.load` |
 | `deserialization` | `code execution` | `ObjectInputStream.readObject` |
-| `thread` | | `Thread.start`, executors, parallel streams |
-| `global state` | | `System.exit`, `System.setProperty` |
-| `environment` | | `System.getenv`, `System.getProperty` |
-| `desktop` | | `Robot`, clipboard, printers |
+| `thread` | `security` | `Thread.start`, executors, parallel streams |
+| `global state` | `security` | `System.exit`, `System.setProperty` |
+| `environment` | `security` | `System.getenv`, `System.getProperty` |
+| `desktop` | `security` | `Robot`, clipboard, printers |
 
 - **The files do not replace an allow list.** They name what is known to be dangerous. Other libraries are missing, and so are members nobody has thought of.
   See [Why forbidding is not enough](IntroductionSecurity.md#2-why-forbidding-is-not-enough).
@@ -260,13 +265,13 @@ They also help to check an allow list. This finds the members of `List` that nee
 ```java
 for (Method method : List.class.getMethods()) {
 	Set<String> tags = parser.getTags().getTags(method, List.class, true);
-	if (tags.contains("allowed") && tags.size() > 1) {
+	if (tags.contains("allowed") && tags.contains("security")) {
 		System.out.println(method + ": " + tags);
 	}
 }
 ```
 
-If only the tag "allowed" and the JDK file are used, this prints `Collection.parallelStream()` with the tag `thread`.
+If only the tag "allowed" and the JDK file are used, this prints `Collection.parallelStream()` with the tags `thread` and `security`.
 
 Scripts that are not trusted need more care. The [Introduction to Security](IntroductionSecurity.md) explains this with examples:
 

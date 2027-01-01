@@ -3,11 +3,12 @@
 // A script can use the classes of Zenodot, too, and execute code that is not checked by the listeners of the parser executing the script.
 // The tags are the same as those in jdk-tags.txt.
 
+@tag security: Can do harm or reveal data. Members without this tag are not necessarily safe
 @tag file: Names, reads or changes files
 @tag file reference -> file: Creates an object that stands for a file, but does not access the file
-@tag file access -> file: Accesses the file system
+@tag file access -> file, security: Accesses the file system
 @tag file read -> file access: Reads files, directories or their attributes
-@tag code execution: Executes code that Zenodot does not see, e.g. native functions
+@tag code execution -> security: Executes code that Zenodot does not see, e.g. native functions
 @tag code injection -> code execution: Executes text as code
 @tag reflection -> code execution: Finds or accesses members by their names
 @tag class loading -> code execution: Loads classes or native libraries by their names

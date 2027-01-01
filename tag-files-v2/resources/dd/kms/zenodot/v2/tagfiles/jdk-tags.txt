@@ -6,24 +6,25 @@
 // Only opening a file or a connection has a tag, not each later read or write of the stream. Entries for all members (#*) also
 // contain harmless methods, but they cover methods that are added in later versions of Java.
 
+@tag security: Can do harm or reveal data. Members without this tag are not necessarily safe
 @tag file: Names, reads or changes files
 @tag file reference -> file: Creates an object that stands for a file, but does not access the file
-@tag file access -> file: Accesses the file system
+@tag file access -> file, security: Accesses the file system
 @tag file read -> file access: Reads files, directories or their attributes
 @tag file modification -> file access: Creates, changes or deletes files or directories
-@tag network access: Connects to other computers, waits for connections or looks up their names
-@tag database access: Connects to a database, reads from it or changes it
-@tag external process: Starts or ends programs
+@tag network access -> security: Connects to other computers, waits for connections or looks up their names
+@tag database access -> security: Connects to a database, reads from it or changes it
+@tag external process -> security: Starts or ends programs
 @tag xxe -> file read, network access: Parses XML and may load external entities, unless the parser has been configured differently
-@tag code execution: Executes code that Zenodot does not see, e.g. native functions
+@tag code execution -> security: Executes code that Zenodot does not see, e.g. native functions
 @tag code injection -> code execution: Executes text as code
 @tag reflection -> code execution: Finds or accesses members by their names
 @tag class loading -> code execution: Loads classes or native libraries by their names
 @tag deserialization -> code execution: Creates objects from data, which may execute any code of their classes
-@tag thread: Starts, uses or ends other threads
-@tag global state: Changes settings that the whole application uses, or ends the application
-@tag environment: Reads properties of the system, the application or the user
-@tag desktop: Uses the desktop outside of the application, e.g. mouse, clipboard and printers
+@tag thread -> security: Starts, uses or ends other threads
+@tag global state -> security: Changes settings that the whole application uses, or ends the application
+@tag environment -> security: Reads properties of the system, the application or the user
+@tag desktop -> security: Uses the desktop outside of the application, e.g. mouse, clipboard and printers
 
 java.applet.Applet#getAudioClip(*)  file read, network access
 java.applet.Applet#getImage(*)      file read, network access

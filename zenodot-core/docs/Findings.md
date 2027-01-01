@@ -655,4 +655,4 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     minimum of 12 rounds).
 - Test counts of the last full run: `zenodot-core` 99, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
   23,272 (4 skipped as in the old suite), `zenodot-documentation` 59, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196,
-  `tag-files-v2-tests` 129.
+  `tag-files-v2-tests` 130.

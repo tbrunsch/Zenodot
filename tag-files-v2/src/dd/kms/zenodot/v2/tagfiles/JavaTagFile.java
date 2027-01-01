@@ -87,7 +87,8 @@ public final class JavaTagFile implements ZenodotExtension
 
 	/**
 	 * Security tags for the public API of the {@code java.*} modules of Java 8 to 25, e.g. "file modification" for
-	 * {@code Files.write}. The tags are described in the file {@code jdk-tags.txt}. Which members exist depends on the version of Java, so
+	 * {@code Files.write}. The common parent of the tags for calls that can do harm or reveal data is "security". The tags are described in the
+	 * file {@code jdk-tags.txt}. Which members exist depends on the version of Java, so
 	 * {@link #getWarnings()} is usually not empty.<br>
 	 * <br>
 	 * The file names what is known to be dangerous. This helps to ask a user before an access or to find dangerous entries of an allow

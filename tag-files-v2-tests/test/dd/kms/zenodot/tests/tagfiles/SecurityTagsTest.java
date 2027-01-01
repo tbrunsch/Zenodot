@@ -18,6 +18,7 @@ import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
@@ -104,16 +105,16 @@ public class SecurityTagsTest
 	 */
 	@Test
 	public void testCheckAllowList() throws Exception {
-		JavaTagFile allowList = JavaTagFile.load(TagFile.parse("java.util.List#* allowed"));
+		JavaTagFile allowList = JavaTagFile.load(TagFile.parse("java.util.List#* allowed\njava.util.List#size() harmless"));
 		CodeParser parser = Parsers.createCodeParser(ParserSettingsBuilder.create().extension(JDK).extension(allowList).build());
 		Set<String> dangerousMembers = new TreeSet<>();
 		for (Method method : List.class.getMethods()) {
 			Set<String> tags = parser.getTags().getTags(method, List.class, true);
-			if (tags.contains("allowed") && tags.size() > 1) {
+			if (tags.contains("allowed") && tags.contains("security")) {
 				dangerousMembers.add(method.getName() + " " + new TreeSet<>(tags));
 			}
 		}
-		assertEquals(Collections.singleton("parallelStream [allowed, thread]"), dangerousMembers);
+		assertEquals(Collections.singleton("parallelStream [allowed, security, thread]"), dangerousMembers);
 	}
 
 	/**
@@ -152,6 +153,23 @@ public class SecurityTagsTest
 			assertEquals(jdk.getTagInfos().get(tag).getDescription(), info.getDescription());
 			assertEquals(jdk.getTagInfos().get(tag).getParents(), info.getParents());
 		});
+	}
+
+	/**
+	 * Creating an object that stands for a file does no harm. All other tags belong to "security".
+	 */
+	@Test
+	public void testSecurity() throws Exception {
+		for (String name : new String[]{ "jdk-tags.txt", "zenodot-tags.txt" }) {
+			CodeParser parser = Parsers.createCodeParser(ParserSettingsBuilder.create().extension(JavaTagFile.load(read(name))).build());
+			Set<String> otherTags = new TreeSet<>();
+			for (String tag : read(name).getTagInfos().keySet()) {
+				if (!parser.getTags().getEffectiveTags(Collections.singleton(tag)).contains("security")) {
+					otherTags.add(tag);
+				}
+			}
+			assertEquals(new TreeSet<>(Arrays.asList("file", "file reference")), otherTags, name);
+		}
 	}
 
 	private static TagFile read(String name) throws Exception {
