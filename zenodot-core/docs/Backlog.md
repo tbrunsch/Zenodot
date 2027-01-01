@@ -7,7 +7,43 @@ Script, Java 8, Java > 8, Extras, Tags, Agents, Docs.
 
 ## P1: run typical agent scripts safely
 
-One item is open. It needs a design first.
+Two items are open. The first one comes first, because its results show which of the other items matter.
+
+### Evidence of maturity
+
+Theme: Security, Script, Agents.
+
+**Goal:** Zenodot shall be an alternative (not a replacement) to Groovy where security matters, above all when an AI agent executes scripts. A team that decides about this, and that delivers it with its product, needs evidence that Zenodot is mature.
+
+**Problem:** the existing tests check single constructs. Their number says little: 20,088 of the 23,376 tests in `zenodot-java-tests` are permutations of binary operators. Hardly any test shows that the constructs work together in a longer script, and most expected values
+were written by the same people as the code.
+
+**Idea:** integration tests with larger scripts for common tasks are the right start, but not enough on their own. Each question of a sceptical reader needs its own evidence:
+
+| Question | Evidence |
+|---|---|
+| Does it compute the right results? | **Script collection**: scripts of 20 to 100 lines for common tasks without security-critical calls, e.g. filtering and grouping, statistics, text processing, date calculations, simulations. Each one is also compiled with `javac` and executed, and both results must be equal. So Java decides what is right, not the author of the test. |
+| Does it understand what an agent writes? | **Success rate**: an agent gets tasks and an API and writes the scripts. Count how many run at the first attempt, and how many after the agent has read the error message. The same tasks with Groovy serve as comparison. Each failure is a bug, a missing feature or an unclear message. |
+| Does it stop what it should, and only that? | **Security**: the attacks of `TagBypassTest`, extended by people or agents who did not develop Zenodot. In the other direction, the script collection must not cause a single question to the user. |
+| Does it survive nonsense? | **Robustness**: scripts of the collection with deleted, swapped and inserted tokens. The result is an error with a position, but never an internal exception or an endless loop. |
+| Does it work in a real application? | **Operation**: the collection in several threads and for hours without growing memory, run times compared with Groovy, and the test suite with Java 8, 11, 17 and the latest version. So far, it only runs with one version. |
+| What can it not do? | **List of limits**, honest and complete, with what to do instead. It creates more trust than a claim of completeness. |
+
+**Order:**
+1. The script collection with the comparison with Java, and the check that it causes no questions. It is the basis of most other points.
+2. The success rate of an agent. This is the most convincing number for this purpose.
+3. Robustness, operation and the list of limits. Then, run the tests automatically for each commit.
+4. A pilot within one application, with harmless tasks and a log of all errors and questions, before it is delivered.
+
+**Rules for credible results:**
+- The scripts must not be written with the features of Zenodot in mind. Take them from existing scripts, tutorials or an agent that only knows "Java 8 with top-level statements".
+- Scripts that fail stay in the collection and are counted. Failures are published together with the successes.
+- Fix the tasks and the criteria before measuring, e.g. which success rate is good enough.
+
+**To decide:** which tasks and how many, the criteria, and whether the comparison with Groovy is part of the repository or a separate report.
+
+**What exists:** the expected values of many tests have been checked with `javac` by hand, and there is a script outside of the repository that compares short scripts with Java 17. When the evidence exists, the comparison with Groovy in the `README.md` has to be
+revised: it calls Groovy "probably also much more reliable".
 
 ### Remembered decisions
 
