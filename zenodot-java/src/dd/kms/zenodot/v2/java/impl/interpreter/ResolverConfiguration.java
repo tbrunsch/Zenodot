@@ -67,6 +67,7 @@ public final class ResolverConfiguration implements ResolverBuilder
 	public ResolverConfiguration(ParserSettings settings) {
 		GrammarBuilder grammarBuilder = JavaGrammar.builder();
 		JavaHandlers.register(this);
+		ReflectionTargets.register(this);
 		javaNodeClasses = new HashSet<>(handlers.keySet());
 		for (ZenodotExtension extension : settings.getExtensions()) {
 			extension.configure(grammarBuilder, this);

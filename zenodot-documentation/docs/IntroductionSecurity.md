@@ -88,11 +88,11 @@ A script can call `delete()` in many ways. The user is asked in all of these cas
 | `channels.forEach(c -> c.delete());` | The body of a lambda belongs to the script, no matter who calls it. |
 | `channels.forEach(Channel::delete);` | The same holds for a method reference. |
 | `try { channels.get(0).delete(); } catch (Throwable t) { }` | A script cannot catch a denied access. |
-| `Channel.class.getMethod("delete").invoke(channels.get(0));` | The JDK file has tags for reflection. |
+| `Channel.class.getMethod("delete").invoke(channels.get(0));` | The JDK file has tags for reflection. And `invoke` is also an access to the method it calls, so the listener gets `delete()` with its tags. |
 | `new java.beans.Expression(channels.get(0), "delete", new Object[0]).getValue();` | `Expression` calls methods by their names, so it has the same tag. |
 | `Parsers.createCodeParser(…).evaluate("delete();", channels.get(0));` | The script creates its own parser. Here, `…` stands for settings without a listener. The Zenodot file has a tag for `evaluate`. |
 
-In the last three cases, the script never calls `delete()` itself. They are only noticed because the files contain the methods that are called instead.
+In the last two cases, Zenodot does not see that `delete()` is called. They are only noticed because the files contain the methods that are called instead.
 
 ## 4. What tags do not see
 

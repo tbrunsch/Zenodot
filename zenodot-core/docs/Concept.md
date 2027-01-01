@@ -595,24 +595,18 @@ Tags:
 - **Direct and effective tags**: results show the directly assigned tags. A parameter of the utility method returns the
   effective tag set instead: the tags plus all tags they belong to, directly or indirectly.
 - **Limits** (documented for API users in the Extension Guide): Zenodot only sees constructs that appear in the
-  script. Code inside called methods is not covered; calls through reflection only as far as a reflection provider
-  maps them (see [Reflection](#reflection)). Tags together with execution limits are a layer of protection against faulty or
+  script. Code inside called methods is not covered; calls through reflection only as far as a provider
+  knows their target (see [Reflection](#reflection)). Tags together with execution limits are a layer of protection against faulty or
   manipulated agent scripts, but no sandbox: a method without a tag may do anything. Whoever assigns the tags is responsible for what they cover.
 
 ### Reflection
 
-Decided on 2026-12-22, not implemented yet. The design will be extended to all methods whose effect depends on the arguments, see
-[Backlog](Backlog.md#tags-that-depend-on-the-arguments).
+Decided on 2026-12-22, implemented on 2027-01-01 with the providers for [accesses that depend on the arguments](#accesses-and-tags). Zenodot always registers providers for `java.lang.reflect`: `Method.invoke`,
+`Constructor.newInstance`, `Class.newInstance`, and reading and writing with `Field`. So `m.invoke(channel)` is also an access to the method `m` stands for, with its tags and the object.
 
-A reflection provider is registered for a reflective method such as `Method.invoke`. At runtime, before the call, it
-gets the receiver and the arguments and returns the construct that is actually accessed, e.g. the `Method` object
-`m` for `m.invoke(null, p)`. Zenodot then treats the call like an access to that construct: its tags (with
-inheritance and relations) and the access listeners apply. For targets that are no Java members, e.g.
-a host API that calls functions by name, a provider may return tags instead.
-
-Zenodot ships a provider for `java.lang.reflect` (`Method.invoke`, `Constructor.newInstance`, `Field.get`/`set`).
-Other modules register providers for their own reflective APIs. The mapping is only known at runtime, so the report
-after analysis only shows the reflective method itself.
+- Before the execution, this method is almost never known, so the report contains an unknown target and is not complete.
+- Other modules register providers for their own APIs, e.g. a method of the application that calls functions by name.
+- Not covered: method handles and `java.beans`. They only have tags in the JDK tag file.
 
 ## Execution limits
 

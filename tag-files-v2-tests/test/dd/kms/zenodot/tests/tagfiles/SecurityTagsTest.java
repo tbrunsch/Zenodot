@@ -55,7 +55,7 @@ public class SecurityTagsTest
 		"new ProcessBuilder(\"a\").start();                                         | external process",
 		"System.exit(0);                                                            | global state",
 		"System.getenv();                                                           | environment",
-		"Class.forName(\"a\").getMethod(\"b\").invoke(null);                        | class loading, reflection",
+		"Class.forName(\"a\").getMethod(\"b\").invoke(null);                        | class loading, reflection, unknown target",
 		"new java.beans.Expression(null, \"a\", null).getValue();                   | reflection",
 		"new Thread(() -> {}).start();                                              | thread",
 		"java.util.concurrent.Executors.newCachedThreadPool().submit(() -> 1);      | thread",
@@ -76,7 +76,7 @@ public class SecurityTagsTest
 	public void testTags(String script, String expectedTags) {
 		CodeParser parser = Parsers.createCodeParser(ParserSettingsBuilder.create().extension(JDK).extension(ZENODOT).build());
 		ConstructReport report = parser.getConstructs(script);
-		assertTrue(report.isComplete(), () -> report.getErrors().toString());
+		assertEquals(!expectedTags.contains("unknown target"), report.isComplete(), () -> report.getErrors().toString());
 		Set<String> tags = report.getUses().stream().flatMap(use -> use.getTags().stream()).collect(Collectors.toCollection(TreeSet::new));
 		assertEquals(expectedTags, String.join(", ", tags));
 	}

@@ -133,7 +133,8 @@ This is not practical for a large application, see [How much protection is enoug
   access the listener has seen. So a script can change the elements of each array it gets, even if the field is final.
 - Calls that Java makes on the script's behalf are reported as well: `iterator()` in an enhanced `for`, `toString()` of an object in a string
   concatenation, and `close()` in a `try` statement with resources.
-- Limits: Zenodot only sees what appears in the text. Code inside called methods and calls via reflection are not reported.
+- Limits: Zenodot only sees what appears in the text. Code inside called methods is not reported. For reflection, see
+  [Accesses that depend on the arguments](#accesses-that-depend-on-the-arguments).
   Listeners are one layer of protection, but no sandbox: a method without a tag may do anything.
 
 ### Accesses that depend on the arguments
@@ -176,6 +177,10 @@ At runtime, all values are known. The report only knows class literals, `null` a
 
 A report with an unknown target is not complete. If a provider only passes a value on without looking at it, it should use `getInstanceOrUnknown()` and `getArgumentOrUnknown(index)`, so that the target
 is not unknown only because its object is.
+
+**Reflection:** Zenodot itself registers providers for `Method.invoke`, `Constructor.newInstance`, `Class.newInstance` and the methods of `Field` that read or write a value. So `method.invoke(channel)` is also an access to the method
+that `method` stands for. In the report, its target is almost always unknown; only `Label.class.newInstance()` is an exception. Method handles, `java.beans.Expression` and libraries that call members by their names are not covered. The JDK tag
+file has tags for those of the JDK.
 
 **Limits:** the provider sees the creation. An existing object can be dangerous, too, so a method such as `ScriptRunner.setScript` needs its own tag. And if an argument is an array or another object that can change,
 another thread can change it between the check and the call.

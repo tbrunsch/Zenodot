@@ -1,5 +1,6 @@
 package dd.kms.zenodot.tests.tagfiles;
 
+import dd.kms.zenodot.v2.core.access.UnknownTarget;
 import dd.kms.zenodot.v2.java.api.CodeParser;
 import dd.kms.zenodot.v2.java.api.EvaluationException;
 import dd.kms.zenodot.v2.java.api.Parsers;
@@ -53,7 +54,8 @@ public class TagBypassTest
 	public void testBypassFails(String script) throws Exception {
 		CodeParser parser = createParser();
 		ConstructReport report = parser.getConstructs(script);
-		assertTrue(report.isComplete(), report::toString);
+		// before the execution, nobody knows which method reflection calls
+		assertEquals(!report.getTags().contains(UnknownTarget.TAG), report.isComplete(), report::toString);
 		assertTrue(report.getTags().contains("security"), report::toString);
 		EvaluationException e = assertThrows(EvaluationException.class, () -> parser.evaluate(script));
 		assertInstanceOf(SecurityException.class, e.getCause());
