@@ -41,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Executes the scripts in {@code resources/scripts} with Zenodot and, compiled by {@code javac}, with Java. Both results must be equal. The
- * {@code readme.md} there describes the folders.
+ * {@code README.md} of this module describes the folders.
  */
 public class ScriptCollectionTest
 {

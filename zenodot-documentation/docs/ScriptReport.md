@@ -54,5 +54,5 @@ Before the measurement, an agent wrote 20 other scripts with 37 to 81 lines. The
 
 ## Tasks and scripts
 
-Everything is in `zenodot-script-tests/resources/scripts`; its [readme](../../zenodot-script-tests/resources/scripts/readme.md) describes the folders. `ScriptCollectionTest` executes the scripts for Zenodot in each build and compares them with Java.
+Everything is in `zenodot-script-tests/resources/scripts`; the [readme](../../zenodot-script-tests/README.md) of the module describes the folders. `ScriptCollectionTest` executes the scripts for Zenodot in each build and compares them with Java.
 The Groovy scripts are not executed there, because Groovy is not part of the project.
