@@ -639,7 +639,7 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   - `TagBypassTest` tries to call a tagged method without a question to the user: with lambdas, method references, reflection, `java.beans`, method handles and a second parser.
     All 16 scripts are noticed by the report and by the listener, most of the indirect ones only because the files for the JDK and Zenodot contain the methods they use.
   - What tags cannot protect against (same test): a method without a tag that calls others, e.g. `Runnable.run()` of the application or a library that calls methods by their names.
-    An entry such as `Channel#*` includes inherited members, a tag on a field applies to reading and writing, and the elements of a returned array can be changed unnoticed. Neither do tags limit time, memory or stack.
+    An entry such as `@membersOf com.example.Channel` includes inherited members, a tag on a field applies to reading and writing, and the elements of a returned array can be changed unnoticed. Neither do tags limit time, memory or stack.
 - Security tags (2027-01-01), `jdk-tags.txt` and `zenodot-tags.txt`:
   - The members were selected by hand. To find forgotten ones, two lists of Java 17 were compared with the file: members with a parameter such as `File`, `Path`, `URL` or
     `InputSource`, and members that reach a check of the `SecurityManager` within three calls. The rest was reviewed and is untagged on purpose, e.g.

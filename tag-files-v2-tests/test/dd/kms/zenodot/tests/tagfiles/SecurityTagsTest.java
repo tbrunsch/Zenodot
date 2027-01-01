@@ -22,7 +22,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -129,9 +131,12 @@ public class SecurityTagsTest
 		TagFile jdk = read("jdk-tags.txt");
 		TagFile zenodot = read("zenodot-tags.txt");
 		for (TagFile file : new TagFile[]{ jdk, zenodot }) {
-			for (TagFile.Entry entry : file.getEntries()) {
-				assertTrue(file.getTagInfos().keySet().containsAll(entry.getTags()), entry::toString);
+			TagFile.EntryHandler handler = entry -> assertTrue(file.getTagInfos().keySet().containsAll(entry.getTags(1)), entry::toString);
+			Map<String, TagFile.EntryHandler> handlers = new HashMap<>();
+			for (String keyword : new String[]{ "method", "constructor", "membersOf" }) {
+				handlers.put(keyword, handler);
 			}
+			file.process(handlers);
 			file.getTagInfos().values().forEach(info -> assertTrue(file.getTagInfos().keySet().containsAll(info.getParents())));
 		}
 		zenodot.getTagInfos().forEach((tag, info) -> {

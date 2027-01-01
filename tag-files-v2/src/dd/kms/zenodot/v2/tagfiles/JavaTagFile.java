@@ -6,6 +6,7 @@ import dd.kms.zenodot.v2.core.access.TagFileProblem;
 import dd.kms.zenodot.v2.core.grammar.GrammarBuilder;
 import dd.kms.zenodot.v2.java.api.ResolverBuilder;
 import dd.kms.zenodot.v2.java.api.ZenodotExtension;
+import dd.kms.zenodot.v2.java.syntax.nodes.SynchronizedNode;
 
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -15,6 +16,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -22,17 +24,18 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * A {@link TagFile} whose constructs are written as follows:
+ * A {@link TagFile} with the following entries. Each has one or more tags.
  * <table>
- *     <caption>Constructs</caption>
- *     <tr><td>{@code com.example.Channel#rename(java.lang.String)}</td><td>a method</td></tr>
- *     <tr><td>{@code com.example.Channel#rename(*)}</td><td>all methods with this name</td></tr>
- *     <tr><td>{@code com.example.Channel#name}</td><td>a field</td></tr>
- *     <tr><td>{@code com.example.Channel#new(java.lang.String)}</td><td>a constructor</td></tr>
- *     <tr><td>{@code com.example.Channel#new(*)}</td><td>all constructors</td></tr>
- *     <tr><td>{@code com.example.Channel#*}</td><td>all members</td></tr>
- *     <tr><td>{@code com.example.Channel}</td><td>the class itself, but not its members; also the node class of an extension</td></tr>
- *     <tr><td>{@code synchronized}</td><td>{@code synchronized} statements</td></tr>
+ *     <caption>Entries</caption>
+ *     <tr><td>{@code @method com.example.Channel#rename(java.lang.String); tag}</td><td>a method</td></tr>
+ *     <tr><td>{@code @method com.example.Channel#rename(*); tag}</td><td>all methods with this name</td></tr>
+ *     <tr><td>{@code @field com.example.Channel#unit; tag}</td><td>a field</td></tr>
+ *     <tr><td>{@code @constructor com.example.Channel(java.lang.String); tag}</td><td>a constructor</td></tr>
+ *     <tr><td>{@code @constructor com.example.Channel(*); tag}</td><td>all constructors</td></tr>
+ *     <tr><td>{@code @membersOf com.example.Channel; tag}</td><td>all fields, methods and constructors</td></tr>
+ *     <tr><td>{@code @class com.example.Channel; tag}</td><td>the class itself, but not its members</td></tr>
+ *     <tr><td>{@code @syntaxNode com.example.PowerNode; tag}</td><td>syntax of an extension, described by the class of its node</td></tr>
+ *     <tr><td>{@code @synchronized tag}</td><td>{@code synchronized} statements</td></tr>
  * </table>
  * Class names are always qualified, also in parameter lists. Member classes are separated by {@code .} or {@code $}. Parameter types are
  * written without type arguments; a type variable such as {@code T} is replaced by its bound, usually {@code java.lang.Object}.<br>
@@ -40,7 +43,7 @@ import java.util.Set;
  * Which accesses an entry refers to is described in {@link dd.kms.zenodot.v2.java.api.tags.ClassMembers}.<br>
  * <br>
  * Loading the file loads the classes, but does not initialize them. Entries whose class or member does not exist are ignored and
- * reported by {@link #getWarnings()}. Check the warnings: an access to such a construct is not noticed.
+ * reported by {@link #getWarnings()}. Check the warnings: an access to such a construct is not noticed. Comments after the entries are an error.
  */
 public final class JavaTagFile implements ZenodotExtension
 {
@@ -64,27 +67,14 @@ public final class JavaTagFile implements ZenodotExtension
 	}
 
 	/**
-	 * @throws TagFileException if a construct of the file does not have one of the forms described above
+	 * @throws TagFileException if an entry does not have one of the forms described above
 	 */
 	public static JavaTagFile load(TagFile file) throws TagFileException {
-		Map<Object, Set<String>> tagsByConstruct = new LinkedHashMap<>();
-		List<TagFileProblem> errors = new ArrayList<>();
-		List<TagFileProblem> warnings = new ArrayList<>(file.getWarnings());
-		for (TagFile.Entry entry : file.getEntries()) {
-			try {
-				Object construct = ConstructParser.parse(entry.getConstruct());
-				tagsByConstruct.computeIfAbsent(construct, c -> new LinkedHashSet<>()).addAll(entry.getTags());
-			} catch (ConstructParser.InvalidConstructException e) {
-				(file.hasNewerVersion() ? warnings : errors).add(new TagFileProblem(entry.getLine(), e.getMessage()));
-			} catch (ConstructParser.UnknownConstructException e) {
-				warnings.add(new TagFileProblem(entry.getLine(), e.getMessage()));
-			}
-		}
-		if (!errors.isEmpty()) {
-			throw new TagFileException(errors);
-		}
+		EntryLoader loader = new EntryLoader();
+		List<TagFileProblem> warnings = new ArrayList<>(file.process(loader.getHandlers()));
+		warnings.addAll(loader.warnings);
 		warnings.sort(Comparator.comparingInt(TagFileProblem::getLine));
-		return new JavaTagFile(file, tagsByConstruct, warnings);
+		return new JavaTagFile(file, loader.tagsByConstruct, warnings);
 	}
 
 	/**
@@ -118,8 +108,8 @@ public final class JavaTagFile implements ZenodotExtension
 	}
 
 	/**
-	 * The entries that are ignored because their class or member does not exist, and lines that are skipped because the file has a
-	 * {@link TagFile#hasNewerVersion() newer version}, sorted by their lines
+	 * The entries that are ignored because their class or member does not exist, and those that are skipped because the file has a
+	 * newer version (see {@link TagFile#process(Map)}), sorted by their lines
 	 */
 	public List<TagFileProblem> getWarnings() {
 		return warnings;
@@ -134,5 +124,63 @@ public final class JavaTagFile implements ZenodotExtension
 				resolver.tagDescription(tag, info.getDescription());
 			}
 		});
+	}
+
+	private static final class EntryLoader
+	{
+		private final Map<Object, Set<String>>	tagsByConstruct	= new LinkedHashMap<>();
+		private final Map<String, Integer>		linesByEntry	= new HashMap<>();
+		private final List<TagFileProblem>		warnings		= new ArrayList<>();
+
+		Map<String, TagFile.EntryHandler> getHandlers() {
+			Map<String, TagFile.EntryHandler> handlers = new HashMap<>();
+			handlers.put("method",			entry -> addConstruct(entry, ConstructParser::parseMethod));
+			handlers.put("field",			entry -> addConstruct(entry, ConstructParser::parseField));
+			handlers.put("constructor",		entry -> addConstruct(entry, ConstructParser::parseConstructor));
+			handlers.put("membersOf",		entry -> addConstruct(entry, ConstructParser::parseMembersOf));
+			handlers.put("class",			entry -> addConstruct(entry, ConstructParser::parseClass));
+			handlers.put("syntaxNode",		entry -> addConstruct(entry, ConstructParser::parseNodeClass));
+			handlers.put("synchronized",	this::addSynchronized);
+			return handlers;
+		}
+
+		private void addConstruct(TagFile.Entry entry, ConstructFinder finder) throws TagFileException {
+			entry.expectNoComment();
+			entry.expectParameters(entry.getKeyword(), "tags");
+			Set<String> tags = entry.getTags(1);
+			String text = entry.getParameters().get(0).replaceAll("\\s*([(),])\\s*", "$1");
+			checkIsNew(entry, "@" + entry.getKeyword() + " " + text);
+			try {
+				addTags(finder.find(text), tags);
+			} catch (ConstructParser.InvalidConstructException e) {
+				throw entry.createException(e.getMessage());
+			} catch (ConstructParser.UnknownConstructException e) {
+				warnings.add(new TagFileProblem(entry.getLine(), e.getMessage()));
+			}
+		}
+
+		private void addSynchronized(TagFile.Entry entry) throws TagFileException {
+			entry.expectNoComment();
+			entry.expectParameters("tags");
+			checkIsNew(entry, "@" + entry.getKeyword());
+			addTags(SynchronizedNode.class, entry.getTags(0));
+		}
+
+		private void addTags(Object construct, Set<String> tags) {
+			tagsByConstruct.computeIfAbsent(construct, c -> new LinkedHashSet<>()).addAll(tags);
+		}
+
+		private void checkIsNew(TagFile.Entry entry, String text) throws TagFileException {
+			Integer previousLine = linesByEntry.putIfAbsent(text, entry.getLine());
+			if (previousLine != null) {
+				throw entry.createException("'" + text + "' already occurs in line " + previousLine);
+			}
+		}
+	}
+
+	@FunctionalInterface
+	private interface ConstructFinder
+	{
+		Object find(String text) throws ConstructParser.InvalidConstructException, ConstructParser.UnknownConstructException;
 	}
 }

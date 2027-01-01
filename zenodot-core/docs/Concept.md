@@ -544,7 +544,7 @@ of constructs (warn, ask for permission, block). Zenodot only delivers the infor
 - **`synchronized`** (decided on 2026-12-31): reported like a node of an extension, with the node class `SynchronizedNode` as construct
   and the lock as instance. A script could otherwise block threads of the host that need the same lock, and waiting for a lock cannot be
   interrupted. The security tag files contain no tag for it (decided on 2027-01-01), because a question for each `synchronized` block would be annoying. A host can
-  tag it in its own file with the entry `synchronized`.
+  tag it in its own file with the entry `@synchronized`.
 - **Implicit calls** (decided on 2026-12-31) are reported like explicit ones, at the expression with the object: `iterator()` in an
   enhanced `for`, `toString()` in a string concatenation, `close()` in a `try` statement with resources. Otherwise, `for (String s : names)`
   would read what a listener denies for `names.iterator()`. Not reported: `hasNext()` and `next()`, because a listener that
@@ -584,13 +584,17 @@ Tags:
 - **Relations**: any module can say that a tag belongs to another tag (e.g. "file modification" belongs to "file"),
   also for tags introduced by other modules. A tag can belong to several tags. Circular relations are an error (decided on
   2026-12-31, they were allowed before): a hierarchy is easier to understand than arbitrary relations, and a circle is most likely a mistake.
-- **Tag files** (decided on 2026-12-31): a text file with one entry per line, e.g. `sqrt  math`, and lines such as `@tag load -> file: Loads a formula`
-  that describe tags. The reader (`TagFile`) is in `zenodot-core` and knows nothing about Java, so a DSL can use it without further modules.
-  The module `tag-files-v2` translates entries such as `com.example.Channel#rename(*)` into Java constructs. An entry whose class or member does not exist is a
-  warning, wrong syntax an error. There is no entry for whole packages. A tag on a field applies to reading and writing.
-- **Version of tag files** (decided on 2027-01-01): the first line must be `tag file v1.0`. Another major version is an error, because a file that is misunderstood could lose tags without notice. If only the minor version is
-  higher, unknown lines are skipped with a warning. So a minor version may only add lines of a new kind, e.g. `@argument …`, and must not extend existing entries: an older reader would skip the whole
-  entry and lose its tags.
+- **Tag files** (decided on 2026-12-31, syntax changed on 2027-01-01): a text file with one entry per line, e.g. `@method com.example.Channel#rename(*); write access`. An entry whose class or member does not exist is a
+  warning, wrong syntax an error. Tags cannot be assigned to whole packages. A tag on a field applies to reading and writing.
+  - **Generic syntax**: each entry has the form `@keyword parameter; parameter // comment`. So the reader in `zenodot-core` (`TagFile`) can read every line without knowing Java. It only understands `@tag`, which describes a tag:
+    `@tag load; file // Loads a formula`. All other keywords belong to a language. The module `tag-files-v2` processes those for Java; a DSL can define e.g. `@function`. Before, the lines for tags and for constructs had
+    different syntaxes, and the kind of a construct followed from characters such as `#`.
+  - **Unknown keywords** are reported by the core. Otherwise, each language would have to do it, and if it forgot to, a typing mistake would make tags disappear without notice.
+  - **One keyword per kind** of construct in Java, although `#` and `(` already show it: an entry is easier to read, and constructors and `synchronized` need no artificial names.
+  - **Comments after entries**: the description for `@tag`, an error for all Java entries. If they were ignored, they could not get a meaning later, because files would contain notes there.
+- **Version of tag files** (decided on 2027-01-01): the first line must be `tag file v1.0`. It has no keyword, because it identifies the file and is no entry. Another major version is an error, because a file that is misunderstood
+  could lose tags without notice. If only the minor version is higher, entries with an unknown keyword are skipped with a warning, and everything else is checked as usual. So a minor version may only add keywords and must not extend
+  existing entries, e.g. by a comment: an older reader would lose their tags.
 - **Security tags** (decided on 2027-01-01): `tag-files-v2` contains a tag file for the JDK (Java 8 to 25) and one for Zenodot. A tag says what a call can cause,
   either directly or later without another tagged call (e.g. setting a file that the application then reads automatically), and only opening a file or connection is
   tagged. Purely dangerous classes such as `Files` have an additional entry for all members, so that new methods are covered: for a tag that warns or denies, too much is better than too little. The files support the decision of a user, but do not replace it. There is no

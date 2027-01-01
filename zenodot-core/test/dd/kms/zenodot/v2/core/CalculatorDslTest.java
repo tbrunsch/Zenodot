@@ -249,7 +249,7 @@ class CalculatorDslTest
 	@Test
 	void testTagFile() throws TagFileException {
 		Tags.Builder tags = Tags.builder();
-		TagFile.parse("tag file v1.0\n@tag math -> fast: Only calculates\nsqrt math").addTo(tags);
+		TagFile.parse("tag file v1.0\n@tag math; fast // Only calculates\n@function sqrt; math").addTo(tags, "function");
 		Set<String> effectiveTags = new HashSet<>();
 		List<String> descriptions = new ArrayList<>();
 		Evaluator<Scope<Object>> evaluator = evaluatorBuilder()

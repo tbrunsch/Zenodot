@@ -1,5 +1,7 @@
 package dd.kms.zenodot.v2.core.access;
 
+import dd.kms.zenodot.v2.core.common.Nullable;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.Reader;
@@ -17,24 +19,22 @@ import java.util.regex.Pattern;
  * <pre>
  * tag file v1.0
  * // functions of the calculator
- * &#64;tag math -&gt; harmless, fast: Only calculates
+ * &#64;tag math; harmless, fast // Only calculates
  * &#64;tag file
  *
- * sqrt        math
- * load(*)     file, slow
+ * &#64;function sqrt; math
+ * &#64;function load; file, slow
  * </pre>
  * <ul>
- *     <li>The first line contains the version of the format. Files with another major version are not read. In a file with a higher minor version, lines
- *     this class does not understand are skipped and reported by {@link #getWarnings()}. In all other files, they are errors.</li>
- *     <li>An entry consists of a construct, whitespace and one or more tags, separated by commas. Tags may contain spaces.
- *     The construct ends at the first whitespace that is not in parentheses.</li>
- *     <li>{@code @tag} describes a tag. The tags it belongs to (see {@link Tags}) follow after {@code ->}, a description after
- *     {@code :}. Both are optional, and so is the whole line.</li>
- *     <li>Empty lines and lines that start with {@code //} are ignored.</li>
+ *     <li>The first line contains the version of the format. Files with another major version are not read. In a file with a higher minor version, entries
+ *     with an unknown keyword are skipped with a warning. In all other files, they are errors.</li>
+ *     <li>All other lines have the form {@code @keyword parameter; parameter // comment}. The parameters and the comment are optional. A comment starts at
+ *     the beginning of a line or after whitespace, so a parameter can contain {@code http://}. Empty lines are ignored.</li>
+ *     <li>{@code @tag} describes a tag. The parameters are its name and the tags it belongs to (see {@link Tags}), separated by commas. The comment is
+ *     the description of the tag. Everything except the name is optional, and so is the whole line. Tags may contain spaces.</li>
  * </ul>
- * This class does not know what a construct is. A language whose constructs are names, e.g. of functions, passes the file to
- * {@link #addTo(Tags.Builder)}. Other languages translate the constructs of the {@link #getEntries() entries}. For Java, the
- * module {@code tag-files-v2} does this.
+ * This class only understands {@code @tag}. All other keywords belong to a language, which processes their entries with {@link #process(Map)}. If its
+ * constructs are names, e.g. of functions, then {@link #addTo(Tags.Builder, String)} is enough. For Java, the module {@code tag-files-v2} does this.
  */
 public final class TagFile
 {
@@ -42,21 +42,23 @@ public final class TagFile
 	private static final int		MINOR_VERSION	= 0;
 	private static final Pattern	VERSION_LINE	= Pattern.compile("tag file v(\\d{1,5})\\.(\\d{1,5})");
 
-	private static final String		TAG_KEYWORD		= "@tag";
-	private static final String		COMMENT			= "//";
-	private static final String		PARENT_ARROW	= "->";
-	private static final String[]	NOT_IN_TAGS		= { PARENT_ARROW, COMMENT, ":", "(", ")", "#", "@" };
+	private static final Pattern	ENTRY			= Pattern.compile("@(?<keyword>[A-Za-z]\\w*)(?:\\s+(?<parameters>.*))?");
+	private static final Pattern	COMMENT			= Pattern.compile("(?:^|\\s)//(?<text>.*)");
+	private static final String		TAG_KEYWORD		= "tag";
+
+	/**
+	 * Most of these texts indicate that a separator has been forgotten or mistyped
+	 */
+	private static final String[]	NOT_IN_TAGS		= { "->", "//", ":", "(", ")", "#", "@" };
 
 	private final List<Entry>				entries;
 	private final Map<String, TagInfo>		tagInfos;
 	private final boolean					newerVersion;
-	private final List<TagFileProblem>		warnings;
 
-	private TagFile(List<Entry> entries, Map<String, TagInfo> tagInfos, boolean newerVersion, List<TagFileProblem> warnings) {
-		this.entries = Collections.unmodifiableList(entries);
+	private TagFile(List<Entry> entries, Map<String, TagInfo> tagInfos, boolean newerVersion) {
+		this.entries = entries;
 		this.tagInfos = Collections.unmodifiableMap(tagInfos);
 		this.newerVersion = newerVersion;
-		this.warnings = Collections.unmodifiableList(warnings);
 	}
 
 	/**
@@ -97,62 +99,109 @@ public final class TagFile
 	}
 
 	/**
-	 * The entries in the order of the file
-	 */
-	public List<Entry> getEntries() {
-		return entries;
-	}
-
-	/**
-	 * The tags that are described by a {@code @tag} line, in the order of the file. An entry may use other tags as well.
+	 * The tags that are described by a {@code @tag} line, in the order of the file. Entries may use other tags as well.
 	 */
 	public Map<String, TagInfo> getTagInfos() {
 		return tagInfos;
 	}
 
 	/**
-	 * Returns true if the file has a higher minor version than this class knows. A language should then ignore constructs it does not understand and warn about
-	 * them, like this class does with lines.
+	 * Calls the handler of its keyword for each entry, in the order of the file. Entries with {@code @tag} are not among them, see {@link #getTagInfos()}.
+	 *
+	 * @param handlersByKeyword	the keywords of the language without {@code @}
+	 * @return warnings about the entries that have been skipped because their keyword is not known and the file has a newer minor version. Check them: an
+	 * access to a construct whose entry is missing is not noticed.
+	 * @throws TagFileException with the errors of all entries: those of the handlers, and unknown keywords
 	 */
-	public boolean hasNewerVersion() {
-		return newerVersion;
+	public List<TagFileProblem> process(Map<String, EntryHandler> handlersByKeyword) throws TagFileException {
+		if (handlersByKeyword.containsKey(TAG_KEYWORD)) {
+			throw new IllegalArgumentException("The keyword '@" + TAG_KEYWORD + "' has a fixed meaning");
+		}
+		List<TagFileProblem> errors = new ArrayList<>();
+		List<TagFileProblem> warnings = new ArrayList<>();
+		for (Entry entry : entries) {
+			EntryHandler handler = handlersByKeyword.get(entry.getKeyword());
+			if (handler != null) {
+				try {
+					handler.handle(entry);
+				} catch (TagFileException e) {
+					errors.addAll(e.getErrors());
+				}
+			} else if (newerVersion) {
+				warnings.add(new TagFileProblem(entry.getLine(), "Skipped, because the file has a newer version: Unknown keyword '@" + entry.getKeyword() + "'"));
+			} else {
+				Set<String> keywords = new TreeSet<>(handlersByKeyword.keySet());
+				keywords.add(TAG_KEYWORD);
+				errors.add(new TagFileProblem(entry.getLine(), "Unknown keyword '@" + entry.getKeyword() + "'. Expected @" + String.join(", @", keywords)));
+			}
+		}
+		if (!errors.isEmpty()) {
+			throw new TagFileException(errors);
+		}
+		return Collections.unmodifiableList(warnings);
 	}
 
 	/**
-	 * The lines that have been skipped because the file has a {@link #hasNewerVersion() newer version}. Check them: an access to a construct whose line is
-	 * missing is not noticed.
+	 * Adds the relations between tags, their descriptions and the tags of the entries. This suits languages that report names as constructs: each entry
+	 * consists of {@code @keyword}, a name and its tags. The constructs are the names as {@code String}s. Comments after the entries are an error.
+	 *
+	 * @param keyword	the only keyword besides {@code @tag}, without {@code @}, e.g. "function"
+	 * @return the warnings of {@link #process(Map)}
+	 * @throws TagFileException see {@link #process(Map)}. In this case, nothing is added.
 	 */
-	public List<TagFileProblem> getWarnings() {
-		return warnings;
-	}
-
-	/**
-	 * Adds the relations between tags, their descriptions and the tags of the entries. The constructs are the {@code String}s of the file. This suits
-	 * languages that report names as constructs.
-	 */
-	public void addTo(Tags.Builder builder) {
+	public List<TagFileProblem> addTo(Tags.Builder builder, String keyword) throws TagFileException {
+		Map<String, Entry> entriesByName = new LinkedHashMap<>();
+		List<TagFileProblem> warnings = process(Collections.singletonMap(keyword, entry -> {
+			entry.expectNoComment();
+			entry.expectParameters("name", "tags");
+			entry.getTags(1);
+			String name = entry.getParameters().get(0);
+			Entry previousEntry = entriesByName.putIfAbsent(name, entry);
+			if (previousEntry != null) {
+				throw entry.createException("'" + name + "' already occurs in line " + previousEntry.getLine());
+			}
+		}));
 		tagInfos.forEach((tag, info) -> {
 			info.getParents().forEach(parent -> builder.relation(tag, parent));
 			if (!info.getDescription().isEmpty()) {
 				builder.description(tag, info.getDescription());
 			}
 		});
-		entries.forEach(entry -> builder.tag(entry.getConstruct(), entry.getTags().toArray(new String[0])));
+		for (Map.Entry<String, Entry> entry : entriesByName.entrySet()) {
+			builder.tag(entry.getKey(), entry.getValue().getTags(1).toArray(new String[0]));
+		}
+		return warnings;
 	}
 
 	/**
-	 * A construct with its tags
+	 * Processes the entries with a certain keyword, see {@link #process(Map)}
+	 */
+	@FunctionalInterface
+	public interface EntryHandler
+	{
+		/**
+		 * @throws TagFileException if the entry is not correct, see {@link Entry#createException(String)}
+		 */
+		void handle(Entry entry) throws TagFileException;
+	}
+
+	/**
+	 * A line with a keyword other than {@code @tag}
 	 */
 	public static final class Entry
 	{
 		private final int			line;
-		private final String		construct;
-		private final Set<String>	tags;
+		private final String		keyword;
+		private final List<String>	parameters;
 
-		private Entry(int line, String construct, Set<String> tags) {
+		@Nullable
+		private final String		comment;
+
+		private Entry(int line, String keyword, List<String> parameters, @Nullable String comment) {
 			this.line = line;
-			this.construct = construct;
-			this.tags = Collections.unmodifiableSet(tags);
+			this.keyword = keyword;
+			this.parameters = Collections.unmodifiableList(parameters);
+			this.comment = comment;
 		}
 
 		/**
@@ -163,19 +212,80 @@ public final class TagFile
 		}
 
 		/**
-		 * The construct without whitespace, e.g. {@code f(int,int)} for {@code f(int, int)}
+		 * The keyword without {@code @}
 		 */
-		public String getConstruct() {
-			return construct;
+		public String getKeyword() {
+			return keyword;
 		}
 
-		public Set<String> getTags() {
-			return tags;
+		/**
+		 * The texts between the semicolons without whitespace at the beginning and the end. They can be empty.
+		 */
+		public List<String> getParameters() {
+			return parameters;
+		}
+
+		/**
+		 * The text after {@code //}, or {@code null} if there is no comment
+		 */
+		@Nullable
+		public String getComment() {
+			return comment;
+		}
+
+		/**
+		 * Checks that the entry has these parameters and that none of them is empty
+		 *
+		 * @param names	describe the parameters for the error message, e.g. "name" and "tags"
+		 */
+		public void expectParameters(String... names) throws TagFileException {
+			if (parameters.size() != names.length || parameters.contains("")) {
+				throw createException("Expected '@" + keyword + " <" + String.join(">; <", names) + ">'");
+			}
+		}
+
+		/**
+		 * For languages that do not use the comment. If they ignored it, they could not give it a meaning later, because files could contain notes there
+		 * that are not meant for it.
+		 */
+		public void expectNoComment() throws TagFileException {
+			if (comment != null) {
+				throw createException("Comments after '@" + keyword + "' entries are not allowed. Write them in a separate line.");
+			}
+		}
+
+		/**
+		 * Reads a parameter that consists of one or more tags, separated by commas
+		 *
+		 * @throws TagFileException if a tag is missing or contains a character that is not allowed
+		 */
+		public Set<String> getTags(int parameterIndex) throws TagFileException {
+			Set<String> tags = new LinkedHashSet<>();
+			for (String part : parameters.get(parameterIndex).split(",", -1)) {
+				String tag = part.trim();
+				if (tag.isEmpty()) {
+					throw createException("Missing tag");
+				}
+				for (String text : NOT_IN_TAGS) {
+					if (tag.contains(text)) {
+						throw createException("'" + text + "' is not allowed in the tag '" + tag + "'");
+					}
+				}
+				tags.add(tag);
+			}
+			return Collections.unmodifiableSet(tags);
+		}
+
+		/**
+		 * Creates an exception for an error in this entry
+		 */
+		public TagFileException createException(String message) {
+			return new TagFileException(Collections.singletonList(new TagFileProblem(line, message)));
 		}
 
 		@Override
 		public String toString() {
-			return construct + " " + String.join(", ", tags);
+			return "@" + keyword + (parameters.isEmpty() ? "" : " " + String.join("; ", parameters)) + (comment == null ? "" : " // " + comment);
 		}
 	}
 
@@ -211,10 +321,8 @@ public final class TagFile
 	{
 		private final List<TagFileProblem>		errors				= new ArrayList<>();
 		private final List<Entry>				entries				= new ArrayList<>();
-		private final Map<String, Integer>		linesByConstruct	= new HashMap<>();
 		private final Map<String, TagInfo>		tagInfos			= new LinkedHashMap<>();
 		private final Map<String, Integer>		linesByTag			= new HashMap<>();
-		private final List<TagFileProblem>		warnings			= new ArrayList<>();
 		private boolean							newerVersion;
 		private int								lineNumber;
 
@@ -222,7 +330,11 @@ public final class TagFile
 			if (parseVersion(lines.isEmpty() ? "" : lines.get(0).trim())) {
 				for (String line : lines) {
 					lineNumber++;
-					parseLine(line.trim());
+					try {
+						parseLine(line.trim());
+					} catch (TagFileException e) {
+						errors.addAll(e.getErrors());
+					}
 				}
 				checkRelations();
 			}
@@ -230,7 +342,7 @@ public final class TagFile
 				errors.sort(Comparator.comparingInt(TagFileProblem::getLine));
 				throw new TagFileException(errors);
 			}
-			return new TagFile(entries, tagInfos, newerVersion, warnings);
+			return new TagFile(entries, tagInfos, newerVersion);
 		}
 
 		/**
@@ -250,94 +362,53 @@ public final class TagFile
 			return true;
 		}
 
-		private void parseLine(String line) {
-			if (line.isEmpty() || line.startsWith(COMMENT)) {
+		private void parseLine(String line) throws TagFileException {
+			if (lineNumber == 1) {
+				// already checked
 				return;
 			}
-			if (line.startsWith("tag file ")) {
-				if (lineNumber > 1) {
-					error("The version is only allowed in the first line");
+			Matcher commentMatcher = COMMENT.matcher(line);
+			String comment = commentMatcher.find() ? commentMatcher.group("text").trim() : null;
+			String text = comment == null ? line : line.substring(0, commentMatcher.start()).trim();
+			if (text.isEmpty()) {
+				return;
+			}
+			Matcher matcher = ENTRY.matcher(text);
+			if (!matcher.matches()) {
+				String message = text.startsWith("tag file ") ? "The version is only allowed in the first line" : "Expected '@' and a keyword, e.g. '@" + TAG_KEYWORD + "'";
+				errors.add(new TagFileProblem(lineNumber, message));
+				return;
+			}
+			List<String> parameters = new ArrayList<>();
+			if (matcher.group("parameters") != null) {
+				for (String parameter : matcher.group("parameters").split(";", -1)) {
+					parameters.add(parameter.trim());
 				}
-				return;
 			}
-			if (line.startsWith("@")) {
-				parseTagInfo(line);
+			Entry entry = new Entry(lineNumber, matcher.group("keyword"), parameters, comment);
+			if (entry.getKeyword().equals(TAG_KEYWORD)) {
+				parseTagInfo(entry);
 			} else {
-				parseEntry(line);
+				entries.add(entry);
 			}
 		}
 
-		private void parseTagInfo(String line) {
-			int endOfKeyword = findWhitespace(line);
-			if (!line.substring(0, endOfKeyword).equals(TAG_KEYWORD)) {
-				syntaxError("Expected '" + TAG_KEYWORD + " <name>'");
-				return;
+		private void parseTagInfo(Entry entry) throws TagFileException {
+			int numParameters = entry.getParameters().size();
+			if (numParameters == 0 || numParameters > 2) {
+				throw entry.createException("Expected '@tag <name>' or '@tag <name>; <tags it belongs to>'");
 			}
-			String text = line.substring(endOfKeyword);
-			int colon = text.indexOf(':');
-			String description = colon < 0 ? "" : text.substring(colon + 1).trim();
-			String relation = colon < 0 ? text : text.substring(0, colon);
-			int arrow = relation.indexOf(PARENT_ARROW);
-			String tag = (arrow < 0 ? relation : relation.substring(0, arrow)).trim();
-			Set<String> parents = arrow < 0 ? new LinkedHashSet<>() : parseTags(relation.substring(arrow + PARENT_ARROW.length()));
-			if (tag.contains(",")) {
-				syntaxError("Only one tag can be described per line");
-			} else if (checkTag(tag) && !isSkipped()) {
-				checkIsNew(linesByTag, tag, "Tag");
-				tagInfos.put(tag, new TagInfo(parents, description));
+			Set<String> tags = entry.getTags(0);
+			if (tags.size() > 1) {
+				throw entry.createException("Only one tag can be described per line");
 			}
-		}
-
-		private void parseEntry(String line) {
-			int depth = 0;
-			int end = 0;
-			while (end < line.length() && (depth > 0 || !Character.isWhitespace(line.charAt(end)))) {
-				char c = line.charAt(end++);
-				depth += c == '(' ? 1 : c == ')' ? -1 : 0;
-			}
-			if (depth != 0) {
-				syntaxError(depth > 0 ? "Missing ')'" : "Missing '('");
-				return;
-			}
-			String construct = line.substring(0, end).replaceAll("\\s+", "");
-			Set<String> tags = parseTags(line.substring(end));
-			if (isSkipped()) {
-				return;
-			}
-			checkIsNew(linesByConstruct, construct, "Construct");
-			entries.add(new Entry(lineNumber, construct, tags));
-		}
-
-		private Set<String> parseTags(String text) {
-			Set<String> tags = new LinkedHashSet<>();
-			for (String part : text.split(",", -1)) {
-				String tag = part.trim();
-				if (checkTag(tag)) {
-					tags.add(tag);
-				}
-			}
-			return tags;
-		}
-
-		private boolean checkTag(String tag) {
-			if (tag.isEmpty()) {
-				syntaxError("Missing tag");
-				return false;
-			}
-			for (String text : NOT_IN_TAGS) {
-				if (tag.contains(text)) {
-					syntaxError("'" + text + "' is not allowed in the tag '" + tag + "'");
-					return false;
-				}
-			}
-			return true;
-		}
-
-		private void checkIsNew(Map<String, Integer> lines, String name, String kind) {
-			Integer previousLine = lines.putIfAbsent(name, lineNumber);
+			String tag = tags.iterator().next();
+			Set<String> parents = numParameters == 1 ? Collections.emptySet() : entry.getTags(1);
+			Integer previousLine = linesByTag.putIfAbsent(tag, lineNumber);
 			if (previousLine != null) {
-				error(kind + " '" + name + "' already occurs in line " + previousLine);
+				throw entry.createException("Tag '" + tag + "' already occurs in line " + previousLine);
 			}
+			tagInfos.put(tag, new TagInfo(parents, entry.getComment() == null ? "" : entry.getComment()));
 		}
 
 		private void checkRelations() {
@@ -350,33 +421,6 @@ public final class TagFile
 				// to find further cycles
 				parentTagsByTag.get(lastTag).remove(cycle.get(cycle.size() - 1));
 			}
-		}
-
-		/**
-		 * The line can be correct in a newer version
-		 */
-		private void syntaxError(String message) {
-			if (!newerVersion) {
-				error(message);
-			} else if (!isSkipped()) {
-				warnings.add(new TagFileProblem(lineNumber, "Skipped, because the file has a newer version: " + message));
-			}
-		}
-
-		private boolean isSkipped() {
-			return !warnings.isEmpty() && warnings.get(warnings.size() - 1).getLine() == lineNumber;
-		}
-
-		private void error(String message) {
-			errors.add(new TagFileProblem(lineNumber, message));
-		}
-
-		private static int findWhitespace(String line) {
-			int end = 0;
-			while (end < line.length() && !Character.isWhitespace(line.charAt(end))) {
-				end++;
-			}
-			return end;
 		}
 	}
 }

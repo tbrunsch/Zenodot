@@ -10,12 +10,12 @@ import dd.kms.zenodot.v2.java.api.Parsers;
 import dd.kms.zenodot.v2.java.api.Variables;
 import dd.kms.zenodot.v2.java.api.result.ConstructReport;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
+import dd.kms.zenodot.v2.java.syntax.nodes.SynchronizedNode;
 import dd.kms.zenodot.v2.tagfiles.JavaTagFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -44,43 +44,43 @@ public class JavaTagFileTest
 	 */
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', value = {
-		"C#getName()                            | c.getName();                                | getName",
-		"C#rename(java.lang.String)             | c.rename(\"a\");                            | rename",
-		"C#rename(java.lang.String)             | c.rename(\"a\", 1);                         | ''",
-		"C#rename(java.lang.String, int)        | c.rename(\"a\", 1);                         | rename",
-		"C#rename(*)                            | c.rename(\"a\"); c.rename(\"a\", 1);        | rename",
-		"C#format(java.lang.String, java.lang.Object...) | c.format(\"%s\", 1);               | format",
-		"C#format(java.lang.String, java.lang.Object[])  | c.format(\"%s\", 1);               | format",
-		"C#getValue(int[], double[][])          | c.getValue(new int[0], new double[0][0]);   | getValue",
+		"@method C#getName()                             | c.getName();                                | getName",
+		"@method C#rename(java.lang.String)              | c.rename(\"a\");                            | rename",
+		"@method C#rename(java.lang.String)              | c.rename(\"a\", 1);                         | ''",
+		"@method C#rename(java.lang.String, int)         | c.rename(\"a\", 1);                         | rename",
+		"@method C#rename(*)                             | c.rename(\"a\"); c.rename(\"a\", 1);        | rename",
+		"@method C#format(java.lang.String, java.lang.Object...)  | c.format(\"%s\", 1);               | format",
+		"@method C#format(java.lang.String, java.lang.Object[])   | c.format(\"%s\", 1);               | format",
+		"@method C#getValue(int[], double[][])           | c.getValue(new int[0], new double[0][0]);   | getValue",
 		// type variables are replaced by their bounds, type arguments are omitted
-		"C#getValues(java.lang.Class, java.util.List) | c.getValues(Integer.class, null);     | getValues",
-		"java.util.List#add(java.lang.Object)   | list.add(1);                                | add",
+		"@method C#getValues(java.lang.Class, java.util.List)  | c.getValues(Integer.class, null);     | getValues",
+		"@method java.util.List#add(java.lang.Object)    | list.add(1);                                | add",
 		// written in the code, and the version with Object that the compiler generates
-		"C#compareTo(C)                         | c.compareTo(c);                             | compareTo",
-		"C#compareTo(java.lang.Object)          | c.compareTo(c);                             | compareTo",
-		"java.lang.Comparable#compareTo(java.lang.Object) | c.compareTo(c);                   | compareTo",
+		"@method C#compareTo(C)                          | c.compareTo(c);                             | compareTo",
+		"@method C#compareTo(java.lang.Object)           | c.compareTo(c);                             | compareTo",
+		"@method java.lang.Comparable#compareTo(java.lang.Object)  | c.compareTo(c);                   | compareTo",
 		// inherited members
-		"C#getId()                              | c.getId();                                  | getId",
-		"C#id                                   | int i = c.id;                               | id",
-		"C#toString()                           | c.toString(); list.toString();              | toString",
-		"java.util.List#hashCode()              | list.hashCode();                            | hashCode",
-		"java.util.List#containsAll(*)          | list.containsAll(list);                     | containsAll",
+		"@method C#getId()                               | c.getId();                                  | getId",
+		"@field C#id                                     | int i = c.id;                               | id",
+		"@method C#toString()                            | c.toString(); list.toString();              | toString",
+		"@method java.util.List#hashCode()               | list.hashCode();                            | hashCode",
+		"@method java.util.List#containsAll(*)           | list.containsAll(list);                     | containsAll",
 		// fields, static members, constructors
-		"C#unit                                 | c.unit = \"V\";                             | unit",
-		"C#MAX_LENGTH                           | int i = Channel.MAX_LENGTH;                 | MAX_LENGTH",
-		"C#create(java.lang.String)             | Channel.create(\"a\");                      | create",
-		"C#new()                                | new Channel();                              | C",
-		"C#new(java.lang.String)                | new Channel();                              | ''",
-		"C#new(*)                               | new Channel(\"a\");                         | C",
-		"C#*                                    | new Channel().getName(); list.size();       | C getName",
+		"@field C#unit                                   | c.unit = \"V\";                             | unit",
+		"@field C#MAX_LENGTH                             | int i = Channel.MAX_LENGTH;                 | MAX_LENGTH",
+		"@method C#create(java.lang.String)              | Channel.create(\"a\");                      | create",
+		"@constructor C()                                | new Channel();                              | C",
+		"@constructor C(java.lang.String)                | new Channel();                              | ''",
+		"@constructor C(*)                               | new Channel(\"a\");                         | C",
+		"@membersOf C                                    | new Channel().getName(); list.size();       | C getName",
 		// member classes
-		"C.State#name()                         | c.getState().name();                        | name",
-		"C$State#name()                         | c.getState().name();                        | name",
-		"java.lang.Enum#name()                  | c.getState().name();                        | name",
-		"CBase#createBase()                     | ChannelBase.createBase();                   | createBase"
+		"@method C.State#name()                          | c.getState().name();                        | name",
+		"@method C$State#name()                          | c.getState().name();                        | name",
+		"@method java.lang.Enum#name()                   | c.getState().name();                        | name",
+		"@method CBase#createBase()                      | ChannelBase.createBase();                   | createBase"
 	})
 	public void testEntry(String entry, String script, String expectedMembers) throws Exception {
-		JavaTagFile file = load(entry + " tag");
+		JavaTagFile file = load(entry + "; tag");
 		assertEquals(Collections.emptyList(), file.getWarnings());
 		assertEquals(expectedMembers.replaceAll("\\bC\\b", Channel.class.getName()), String.join(" ", getTaggedMembers(createParser(file), script)));
 	}
@@ -97,7 +97,7 @@ public class JavaTagFileTest
 
 	@Test
 	public void testClassEntry() throws Exception {
-		CodeParser parser = createParser(load("C tag"));
+		CodeParser parser = createParser(load("@class C; tag"));
 		List<ConstructUse> uses = parser.getConstructs("Channel d = new Channel(); d.getName();").getUses().stream().filter(use -> !use.getTags().isEmpty()).collect(Collectors.toList());
 		assertFalse(uses.isEmpty());
 		assertTrue(uses.stream().allMatch(use -> use.getConstruct() == Channel.class), uses::toString);
@@ -105,21 +105,22 @@ public class JavaTagFileTest
 
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', value = {
-		"C#getNam()                   | Class 'C' has no method 'getNam()'",
-		"C#rename(int)                | Class 'C' has no method 'rename(int)'",
-		"C#renam(*)                   | Class 'C' has no method 'renam'",
-		"C#getName                    | Class 'C' has no field 'getName'. Methods are followed by '('.",
-		"C#new(int, int)              | Class 'C' has no constructor 'new(int, int)'",
-		"java.util.List#new(*)        | Class 'java.util.List' has no constructor",
-		"C#createBase()               | 'createBase' is static, so the entry must name the class that declares it: 'CBase'",
-		"C#createBase(*)              | 'createBase' is static, so the entry must name the class that declares it: 'CBase'",
-		"C#rename(String)             | Unknown class 'String'. The name must contain the package.",
-		"com.example.Missing#*        | Unknown class 'com.example.Missing'",
-		// packages cannot be tagged by a file
-		"java.util                    | Unknown class 'java.util'"
+		"@method C#getNam()                    | Class 'C' has no method 'getNam()'",
+		"@method C#rename(int)                 | Class 'C' has no method 'rename(int)'",
+		"@method C#renam(*)                    | Class 'C' has no method 'renam'",
+		"@field C#getName                      | Class 'C' has no field 'getName'. Methods are followed by '('.",
+		"@constructor C(int, int)              | Class 'C' has no constructor '(int, int)'",
+		"@constructor java.util.List(*)        | Class 'java.util.List' has no constructor",
+		"@method C#createBase()                | 'createBase' is static, so the entry must name the class that declares it: 'CBase'",
+		"@method C#createBase(*)               | 'createBase' is static, so the entry must name the class that declares it: 'CBase'",
+		"@method C#rename(String)              | Unknown class 'String'. The name must contain the package.",
+		"@membersOf com.example.Missing        | Unknown class 'com.example.Missing'",
+		// packages cannot be tagged
+		"@class java.util                      | Unknown class 'java.util'",
+		"@syntaxNode C                         | Class 'C' is no class of a syntax node, because it does not implement 'dd.kms.zenodot.v2.core.nodes.Node'"
 	})
 	public void testWarnings(String entry, String message) throws Exception {
-		JavaTagFile file = load("// comment\n" + entry + " tag\nC#getName() tag");
+		JavaTagFile file = load("// comment\n" + entry + "; tag\n@method C#getName(); tag");
 		assertEquals(1, file.getWarnings().size());
 		TagFileProblem warning = file.getWarnings().get(0);
 		assertEquals(message.replaceAll("\\bC(?=Base\\b|\\b)", Channel.class.getName()), warning.getMessage());
@@ -129,12 +130,76 @@ public class JavaTagFileTest
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {
-		"C#", "#getName()", "C#getName()x", "C#new", "C#rename(java.util.List<java.lang.String>)", "java.util.*", "C#get*", "C#rename(,)", "C##name", "C#1name", "C#rename(*,int)", ".C"
+	@CsvSource(delimiter = '|', value = {
+		"@method C#                     | 'C#' is not correct. Expected 'package.Class#method(package.Type, int)' or 'package.Class#method(*)'.",
+		"@method #getName()             | '#getName()' is not correct. Expected 'package.Class#method(package.Type, int)' or 'package.Class#method(*)'.",
+		"@method C#getName()x           | 'C#getName()x' is not correct. Expected 'package.Class#method(package.Type, int)' or 'package.Class#method(*)'.",
+		"@method C#unit                 | 'C#unit' is not correct. Expected 'package.Class#method(package.Type, int)' or 'package.Class#method(*)'.",
+		"@method C#get*                 | 'C#get*' is not correct. Expected 'package.Class#method(package.Type, int)' or 'package.Class#method(*)'.",
+		"@method C#rename(,)            | 'C#rename(,)' is not correct. Expected 'package.Class#method(package.Type, int)' or 'package.Class#method(*)'.",
+		"@method C#rename(*,int)        | 'C#rename(*,int)' is not correct. Expected 'package.Class#method(package.Type, int)' or 'package.Class#method(*)'.",
+		"@method C##name()              | 'C##name()' is not correct. Expected 'package.Class#method(package.Type, int)' or 'package.Class#method(*)'.",
+		"@method C#rename(java.util.List<int>) | 'C#rename(java.util.List<int>)' is not correct. Write types without type arguments.",
+		"@field C#getName()             | 'C#getName()' is not correct. Expected 'package.Class#field'.",
+		"@field C#1name                 | 'C#1name' is not correct. Expected 'package.Class#field'.",
+		"@constructor C                 | 'C' is not correct. Expected 'package.Class(package.Type, int)' or 'package.Class(*)'.",
+		"@constructor C#new()           | 'C#new()' is not correct. Expected 'package.Class(package.Type, int)' or 'package.Class(*)'.",
+		"@membersOf C#*                 | 'C#*' is not correct. Expected 'package.Class'.",
+		"@class java.util.*             | 'java.util.*' is not correct. Expected 'package.Class'.",
+		"@class .C                      | '.C' is not correct. Expected 'package.Class'.",
+		// the semicolon is missing
+		"@class C tag                   | 'C tag' is not correct. Expected 'package.Class'.",
+		"@method C#getName(); a         | Expected '@method <method>; <tags>'",
+		"@syntaxNode C; tag             | Expected '@syntaxNode <syntaxNode>; <tags>'",
+		"@methd C#getName()             | Unknown keyword '@methd'. Expected @class, @constructor, @field, @membersOf, @method, @synchronized, @syntaxNode, @tag",
+		"@member C                      | Unknown keyword '@member'. Expected @class, @constructor, @field, @membersOf, @method, @synchronized, @syntaxNode, @tag"
 	})
-	public void testErrors(String entry) {
-		TagFileException e = assertThrows(TagFileException.class, () -> load("C#getName() tag\n" + entry + " tag\nC#getNam() tag\n" + entry + "x# tag"));
+	public void testErrors(String entry, String message) {
+		// all errors are reported, but no warnings
+		TagFileException e = assertThrows(TagFileException.class, () -> load("@method C#getName(); tag\n" + entry + "; tag\n@method C#getNam(); tag\n@class C#; tag"));
 		assertEquals(Arrays.asList(3, 5), e.getErrors().stream().map(TagFileProblem::getLine).collect(Collectors.toList()));
+		assertEquals(message.replaceAll("\\bC\\b", Channel.class.getName()), e.getErrors().get(0).getMessage());
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', value = {
+		"@class C                       | Expected '@class <class>; <tags>'",
+		"@class C;                      | Expected '@class <class>; <tags>'",
+		"@class C; a,                   | Missing tag",
+		"@class C; a; b                 | Expected '@class <class>; <tags>'",
+		"@synchronized                  | Expected '@synchronized <tags>'",
+		"@synchronized C; thread        | Expected '@synchronized <tags>'",
+		// a file can contain notes, so the comments could not get a meaning later if they were ignored
+		"@class C; a // to do           | Comments after '@class' entries are not allowed. Write them in a separate line.",
+		"@synchronized a //             | Comments after '@synchronized' entries are not allowed. Write them in a separate line."
+	})
+	public void testWrongParameters(String line, String message) {
+		TagFileException e = assertThrows(TagFileException.class, () -> load(line));
+		assertEquals(Collections.singletonList("Line 2: " + message), e.getErrors().stream().map(TagFileProblem::toString).collect(Collectors.toList()));
+	}
+
+	@Test
+	public void testDuplicates() {
+		TagFileException e = assertThrows(TagFileException.class, () -> load(String.join("\n",
+			"@method java.util.List#add(int, java.lang.Object); a",
+			"@method java.util.List#add(int,java.lang.Object); b",
+			"@class java.util.List; a",
+			"@membersOf java.util.List; a",
+			"@synchronized a",
+			"@synchronized b")));
+		assertEquals(Arrays.asList(
+			"Line 3: '@method java.util.List#add(int,java.lang.Object)' already occurs in line 2",
+			"Line 7: '@synchronized' already occurs in line 6"), e.getErrors().stream().map(TagFileProblem::toString).collect(Collectors.toList()));
+	}
+
+	/**
+	 * The entry for the syntax of an extension. {@code synchronized} shows that the listeners get the class of the node as construct.
+	 */
+	@Test
+	public void testSyntaxNode() throws Exception {
+		JavaTagFile file = load("@syntaxNode " + SynchronizedNode.class.getName() + "; thread");
+		assertEquals(Collections.emptyList(), file.getWarnings());
+		assertEquals(Collections.singleton("thread"), createParser(file).getConstructs("synchronized (list) { list.clear(); }").getTags());
 	}
 
 	/**
@@ -142,7 +207,7 @@ public class JavaTagFileTest
 	 */
 	@Test
 	public void testSynchronized() throws Exception {
-		JavaTagFile file = load("synchronized thread");
+		JavaTagFile file = load("@synchronized thread");
 		assertEquals(Collections.emptyList(), file.getWarnings());
 		String script = "synchronized (list) { list.clear(); }";
 		assertEquals(Collections.singleton("thread"), createParser(file).getConstructs(script).getTags());
@@ -158,18 +223,20 @@ public class JavaTagFileTest
 	}
 
 	/**
-	 * Entries of a new form are skipped, e.g. one for a package
+	 * Only entries with an unknown keyword are skipped
 	 */
 	@Test
 	public void testNewerMinorVersion() throws Exception {
-		JavaTagFile file = load("1.1", "java.util.* tag\n@unknown\nC#getNam() tag\nC#getName() tag");
-		assertEquals(Arrays.asList(2, 3, 4), file.getWarnings().stream().map(TagFileProblem::getLine).collect(Collectors.toList()));
+		JavaTagFile file = load("1.1", "@unknown C; tag // comment\n@method C#getNam(); tag\n@method C#getName(); tag");
+		assertEquals(Arrays.asList(2, 3), file.getWarnings().stream().map(TagFileProblem::getLine).collect(Collectors.toList()));
 		assertEquals(Collections.singleton("getName"), getTaggedMembers(createParser(file), "c.getName(); list.size();"));
+		TagFileException e = assertThrows(TagFileException.class, () -> load("1.1", "@unknown C\n@class C#getName(); tag\n@class C; tag // comment"));
+		assertEquals(Arrays.asList(3, 4), e.getErrors().stream().map(TagFileProblem::getLine).collect(Collectors.toList()));
 	}
 
 	@Test
 	public void testRelations() throws Exception {
-		CodeParser parser = createParser(load("@tag tag -> allowed, reading\nC#getName() tag"));
+		CodeParser parser = createParser(load("@tag tag; allowed, reading\n@method C#getName(); tag"));
 		assertEquals(new HashSet<>(Arrays.asList("tag", "allowed", "reading")), parser.getTags().getEffectiveTags(Collections.singleton("tag")));
 	}
 
@@ -178,7 +245,7 @@ public class JavaTagFileTest
 	 */
 	@Test
 	public void testCircularRelationWithSettings() throws Exception {
-		JavaTagFile file = load("@tag a -> b");
+		JavaTagFile file = load("@tag a; b");
 		assertThrows(IllegalArgumentException.class, () -> Parsers.createCodeParser(ParserSettingsBuilder.create().extension(file).tagRelation("b", "a").build()));
 	}
 
@@ -187,7 +254,7 @@ public class JavaTagFileTest
 	 */
 	@Test
 	public void testSeveralFiles() throws Exception {
-		CodeParser parser = createParser(load("C#getName() tag"), load("C#* other"));
+		CodeParser parser = createParser(load("@method C#getName(); tag"), load("@membersOf C; other"));
 		Set<String> tags = parser.getConstructs("c.getName();").getUses().iterator().next().getTags();
 		assertEquals(new HashSet<>(Arrays.asList("tag", "other")), tags);
 	}
@@ -197,7 +264,7 @@ public class JavaTagFileTest
 	 */
 	@Test
 	public void testTagsAreMerged() throws Exception {
-		CodeParser parser = createParser(load("C.State#name() tag\nC$State#name() other"));
+		CodeParser parser = createParser(load("@method C.State#name(); tag\n@method C$State#name(); other"));
 		Set<String> tags = parser.getConstructs("c.getState().name();").getUses().get(1).getTags();
 		assertEquals(new HashSet<>(Arrays.asList("tag", "other")), tags);
 	}
@@ -205,7 +272,7 @@ public class JavaTagFileTest
 	@Test
 	public void testLoadingInitializesNoClass() throws Exception {
 		Channel.numChannels = 0;
-		CodeParser parser = createParser(load("C.Initialized#* tag\nC.Initialized#touch() tag"));
+		CodeParser parser = createParser(load("@membersOf C.Initialized; tag\n@method C.Initialized#touch(); tag"));
 		assertTrue(parser.getConstructs("Channel.Initialized.touch();").isComplete());
 		assertEquals(0, Channel.numChannels);
 		parser.evaluate("Channel.Initialized.touch();");
@@ -247,7 +314,7 @@ public class JavaTagFileTest
 				}
 			}
 		};
-		String text = "tag file v1.0\n" + LibraryUser.class.getName() + "#read(*) tag\n" + LibraryUser.class.getName() + " tag\njava.util.List#size() tag";
+		String text = "tag file v1.0\n@method " + LibraryUser.class.getName() + "#read(*); tag\n@class " + LibraryUser.class.getName() + "; tag\n@method java.util.List#size(); tag";
 		Object tagFile = loader.loadClass(TagFile.class.getName()).getMethod("parse", String.class).invoke(null, text);
 		Object file = loader.loadClass(JavaTagFile.class.getName()).getMethod("load", tagFile.getClass()).invoke(null, tagFile);
 		List<?> warnings = (List<?>) file.getClass().getMethod("getWarnings").invoke(file);
@@ -266,7 +333,7 @@ public class JavaTagFileTest
 	@Test
 	public void testFile(@TempDir Path directory) throws Exception {
 		Path path = directory.resolve("tags.txt");
-		Files.write(path, "\uFEFFtag file v1.0\r\njava.util.List#size() tag\r\n".getBytes(StandardCharsets.UTF_8));
+		Files.write(path, "\uFEFFtag file v1.0\r\n@method java.util.List#size(); tag\r\n".getBytes(StandardCharsets.UTF_8));
 		assertEquals(Collections.singleton("size"), getTaggedMembers(createParser(JavaTagFile.load(path)), "list.size();"));
 	}
 

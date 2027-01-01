@@ -47,7 +47,7 @@ them.
 ## Tags and access listeners
 
 An access listener is called before every access of a script: a field read or write, a call of a method or
-constructor (also through a method reference), nodes of extensions, and `synchronized` (construct `SynchronizedNode.class`, in tag files `synchronized`; instance: the lock). It may block the access by throwing an
+constructor (also through a method reference), nodes of extensions, and `synchronized` (construct `SynchronizedNode.class`, in tag files `@synchronized`; instance: the lock). It may block the access by throwing an
 exception. `access.getKind()` says whether the script reads, writes or calls the construct. Tags are data on constructs (classes, fields, methods, constructors, `PackageRef`s and node classes of
 extensions), so that a listener can react to groups of constructs.
 
@@ -193,12 +193,12 @@ With many members, a text file is easier to maintain than calls of `tag`. The mo
 tag file v1.0
 
 // Channel scripts of the analysis agent
-@tag read: Reads measurement data
-@tag write access -> security: Changes channels
+@tag read // Reads measurement data
+@tag write access; security // Changes channels
 
-com.example.Channel#getName()                 read
-com.example.Channel#rename(java.lang.String)  write access
-java.lang.Iterable#iterator()                 read
+@method com.example.Channel#getName();                read
+@method com.example.Channel#rename(java.lang.String); write access
+@method java.lang.Iterable#iterator();                read
 ```
 
 ```java
@@ -210,25 +210,28 @@ ParserSettings settings = ParserSettingsBuilder.create()
 ```
 
 - The first line contains the version of the format, see [below](#versions-of-the-format).
-- An entry consists of a construct, whitespace and one or more tags, separated by commas.
-- `@tag` describes a tag: `@tag write access -> security, undoable: Changes channels`. The tags after `->` are those it belongs to, like in `tagRelation`.
+- All other lines have the form `@keyword parameter; parameter // comment`. A comment starts at the beginning of a line or after whitespace.
+- `@tag` describes a tag: `@tag write access; security, undoable // Changes channels`. The tags after the semicolon are those it belongs to, like in `tagRelation`.
   They are optional, and so are the description and the whole line. The description is part of `getTagAssignments()`. A tag without such a line is no error, so check the spelling.
-- Comments are separate lines that start with `//`. The file is in UTF-8.
+- All other keywords assign tags, separated by commas. They cannot be followed by a comment; write it in a separate line.
+- The file is in UTF-8.
 
-| Construct | Meaning |
+| Entry | Meaning |
 |---|---|
-| `com.example.Channel#rename(java.lang.String)` | a method |
-| `com.example.Channel#rename(*)` | all methods with this name |
-| `com.example.Channel#unit` | a field, for reading and writing |
-| `com.example.Channel#new(java.lang.String)` | a constructor, `new(*)` all constructors |
-| `com.example.Channel#*` | all members |
-| `com.example.Channel` | the class itself, but not its members; also the node class of an extension |
-| `synchronized` | `synchronized` statements |
+| `@method com.example.Channel#rename(java.lang.String); tag` | a method |
+| `@method com.example.Channel#rename(*); tag` | all methods with this name |
+| `@field com.example.Channel#unit; tag` | a field, for reading and writing |
+| `@constructor com.example.Channel(java.lang.String); tag` | a constructor |
+| `@constructor com.example.Channel(*); tag` | all constructors |
+| `@membersOf com.example.Channel; tag` | all fields, methods and constructors |
+| `@class com.example.Channel; tag` | the class itself, but not its members. The tag applies when a script creates an object of the class or of a subclass. |
+| `@syntaxNode com.example.PowerNode; tag` | syntax of an extension, described by the class of its node |
+| `@synchronized tag` | `synchronized` statements |
 
 - Class names are always qualified, also in parameter lists. Types are written without type arguments. A type variable is replaced by its bound, so the
   method `add(E)` of a list is `java.util.List#add(java.lang.Object)`.
-- The entries follow the rules of `ClassMembers` (see above). `com.example.Channel#toString()` means `toString()` of channels only.
-- `Channel#*` contains everything that could also be a single entry, including inherited methods such as `getClass()`, and methods that are added
+- The entries follow the rules of `ClassMembers` (see above). `@method com.example.Channel#toString()` means `toString()` of channels only.
+- `@membersOf` contains everything that could also be a single entry, including inherited methods such as `getClass()`, and methods that are added
   to `Channel` or its super types later.
 - Static members need the class that declares them. There is no entry for all classes of a package.
 - Wrong syntax and circular relations lead to a `TagFileException` with all errors. An entry whose class or member does not exist is ignored and listed in
@@ -240,7 +243,8 @@ Several files can be used together: add one extension for each.
 #### Versions of the format
 
 - **Another major version**, e.g. `tag file v2.0`: the file is not read at all. Otherwise, lines could be misunderstood and tags could get lost without notice.
-- **A higher minor version**, e.g. `tag file v1.1`: lines and entries of an unknown form are skipped and listed in `getWarnings()`. The other ones have the same meaning as before.
+- **A higher minor version**, e.g. `tag file v1.1`: only entries with an unknown keyword are skipped and listed in `getWarnings()`. A minor version only adds keywords, so everything else has the same
+  meaning as before, and mistakes are errors.
 - **The same or a lower minor version**: everything that is not understood is an error, so that typing mistakes are found.
 - **A missing version** is an error.
 
@@ -644,21 +648,24 @@ run.beforeAccess(callee, node, name, AccessKind.CALL, null, new Object[]{ argume
 return Math.sqrt(((Number) argument).doubleValue());
 ```
 
-The tags can also come from a file (`TagFile`). In this DSL, the constructs are the names of functions, so the file can contain them as they are:
+The tags can also come from a file (`TagFile`). The core only understands `@tag`. All other keywords belong to the language, here `@function`:
 
 ```
 tag file v1.0
 
 // functions of the calculator
-@tag math -> fast: Only calculates
+@tag math; fast // Only calculates
 
-sqrt    math
+@function sqrt; math
 ```
 
 ```java
 Tags.Builder tags = Tags.builder();
-TagFile.read(Paths.get("calculator-tags.txt")).addTo(tags);
+TagFile.read(Paths.get("calculator-tags.txt")).addTo(tags, "function");
 ```
+
+`addTo` is enough if the constructs are names, like the functions of this DSL, and if one keyword suffices. Otherwise, pass a handler for each keyword to `TagFile.process`. It reports
+unknown keywords and collects the errors of all entries, so a typing mistake such as `@functoin` cannot make a tag disappear unnoticed.
 
 A DSL with its own evaluator instead of `Evaluator` can call the listeners with `AccessNotifier`.
 

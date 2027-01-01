@@ -1,7 +1,7 @@
 package dd.kms.zenodot.v2.tagfiles;
 
+import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.java.api.tags.ClassMembers;
-import dd.kms.zenodot.v2.java.syntax.nodes.SynchronizedNode;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
@@ -25,63 +25,97 @@ final class ConstructParser
 {
 	private static final String			NAME			= "[\\p{javaJavaIdentifierStart}][\\p{javaJavaIdentifierPart}]*";
 	private static final String			CLASS_NAME		= NAME + "(?:\\." + NAME + ")*";
+	private static final Pattern		CLASS			= Pattern.compile(CLASS_NAME);
 	private static final String			TYPE			= CLASS_NAME + "(?:\\[\\])*(?:\\.\\.\\.)?";
-	private static final Pattern		CONSTRUCT		= Pattern.compile("(?<class>" + CLASS_NAME + ")(?:#(?:(?<all>\\*)|(?<name>" + NAME + ")(?:\\((?<parameters>\\*|" + TYPE + "(?:," + TYPE + ")*)?\\))?))?");
-	private static final String			CONSTRUCTOR		= "new";
-
-	/**
-	 * A keyword, so it cannot be the name of a class
-	 */
-	private static final String			SYNCHRONIZED	= "synchronized";
+	private static final String			PARAMETERS		= "\\((?<parameters>\\*|" + TYPE + "(?:," + TYPE + ")*)?\\)";
+	private static final Pattern		METHOD			= Pattern.compile("(?<class>" + CLASS_NAME + ")#(?<name>" + NAME + ")" + PARAMETERS);
+	private static final Pattern		CONSTRUCTOR		= Pattern.compile("(?<class>" + CLASS_NAME + ")" + PARAMETERS);
+	private static final Pattern		FIELD			= Pattern.compile("(?<class>" + CLASS_NAME + ")#(?<name>" + NAME + ")");
 
 	private static final List<Class<?>>	PRIMITIVE_TYPES	= Arrays.asList(boolean.class, char.class, byte.class, short.class, int.class, long.class, float.class, double.class);
 
-	/**
-	 * @param text	a construct without whitespace
+	/*
+	 * The texts contain no whitespace
 	 */
-	static Object parse(String text) throws InvalidConstructException, UnknownConstructException {
-		if (SYNCHRONIZED.equals(text)) {
-			return SynchronizedNode.class;
-		}
-		Matcher matcher = CONSTRUCT.matcher(text);
-		if (!matcher.matches()) {
-			throw new InvalidConstructException("'" + text + "' is no construct. "
-				+ (text.contains("<") ? "Write types without type arguments." : "Expected 'package.Class', 'package.Class#field', 'package.Class#method(package.Type, int)', 'package.Class#method(*)' or 'package.Class#*'."));
-		}
+	static Object parseMethod(String text) throws InvalidConstructException, UnknownConstructException {
+		Matcher matcher = match(METHOD, text, "package.Class#method(package.Type, int)' or 'package.Class#method(*)");
 		String name = matcher.group("name");
-		String parameters = matcher.group("parameters");
-		boolean isExecutable = text.endsWith(")");
-		if (CONSTRUCTOR.equals(name) && !isExecutable) {
-			throw new InvalidConstructException("Expected '(' after '" + text + "'");
+		return findMembers(findClass(matcher.group("class")), clazz -> isAll(matcher)
+			? findAllMethods(clazz, name)
+			: ClassMembers.member(clazz, findMethod(clazz, name, findParameterTypes(matcher), name + getSignature(matcher))));
+	}
+
+	static Object parseConstructor(String text) throws InvalidConstructException, UnknownConstructException {
+		Matcher matcher = match(CONSTRUCTOR, text, "package.Class(package.Type, int)' or 'package.Class(*)");
+		return findMembers(findClass(matcher.group("class")), clazz -> isAll(matcher)
+			? findAllConstructors(clazz)
+			: ClassMembers.member(clazz, findConstructor(clazz, findParameterTypes(matcher), getSignature(matcher))));
+	}
+
+	static Object parseField(String text) throws InvalidConstructException, UnknownConstructException {
+		Matcher matcher = match(FIELD, text, "package.Class#field");
+		return findMembers(findClass(matcher.group("class")), clazz -> ClassMembers.member(clazz, findField(clazz, matcher.group("name"))));
+	}
+
+	static Object parseMembersOf(String text) throws InvalidConstructException, UnknownConstructException {
+		return ClassMembers.all(parseClass(text));
+	}
+
+	static Class<?> parseClass(String text) throws InvalidConstructException, UnknownConstructException {
+		match(CLASS, text, "package.Class");
+		return findClass(text);
+	}
+
+	static Object parseNodeClass(String text) throws InvalidConstructException, UnknownConstructException {
+		Class<?> clazz = parseClass(text);
+		if (!Node.class.isAssignableFrom(clazz)) {
+			throw new UnknownConstructException("Class '" + clazz.getName() + "' is no class of a syntax node, because it does not implement '" + Node.class.getName() + "'");
 		}
-		Class<?> clazz = findClass(matcher.group("class"));
+		return clazz;
+	}
+
+	private static Matcher match(Pattern pattern, String text, String expectedForms) throws InvalidConstructException {
+		Matcher matcher = pattern.matcher(text);
+		if (!matcher.matches()) {
+			throw new InvalidConstructException("'" + text + "' is not correct. " + (text.contains("<") ? "Write types without type arguments." : "Expected '" + expectedForms + "'."));
+		}
+		return matcher;
+	}
+
+	private static Object findMembers(Class<?> clazz, MemberFinder finder) throws UnknownConstructException {
 		try {
-			return findMembers(clazz, matcher.group("all") != null, name, parameters, isExecutable);
+			return finder.find(clazz);
 		} catch (LinkageError e) {
 			throw new UnknownConstructException("The members of class '" + clazz.getName() + "' cannot be read: " + e);
 		}
 	}
 
-	private static Object findMembers(Class<?> clazz, boolean all, String name, String parameters, boolean isExecutable) throws UnknownConstructException {
-		if (all) {
-			return ClassMembers.all(clazz);
-		}
-		if (name == null) {
-			return clazz;
-		}
-		if (!isExecutable) {
-			return ClassMembers.member(clazz, findField(clazz, name));
-		}
-		if ("*".equals(parameters)) {
-			return findAll(clazz, name);
-		}
+	@FunctionalInterface
+	private interface MemberFinder
+	{
+		Object find(Class<?> clazz) throws UnknownConstructException;
+	}
+
+	/*
+	 * Parameters
+	 */
+	private static boolean isAll(Matcher matcher) {
+		return "*".equals(matcher.group("parameters"));
+	}
+
+	private static String getSignature(Matcher matcher) {
+		String parameters = matcher.group("parameters");
+		return "(" + (parameters == null ? "" : parameters.replace(",", ", ")) + ")";
+	}
+
+	private static Class<?>[] findParameterTypes(Matcher matcher) throws UnknownConstructException {
+		String parameters = matcher.group("parameters");
 		String[] typeNames = parameters == null ? new String[0] : parameters.split(",");
 		Class<?>[] parameterTypes = new Class<?>[typeNames.length];
 		for (int i = 0; i < typeNames.length; i++) {
 			parameterTypes[i] = findType(typeNames[i]);
 		}
-		String signature = name + "(" + (parameters == null ? "" : parameters.replace(",", ", ")) + ")";
-		return ClassMembers.member(clazz, name.equals(CONSTRUCTOR) ? findConstructor(clazz, parameterTypes, signature) : findMethod(clazz, name, parameterTypes, signature));
+		return parameterTypes;
 	}
 
 	/*
@@ -151,6 +185,13 @@ final class ConstructParser
 		}
 	}
 
+	private static ClassMembers findAllConstructors(Class<?> clazz) throws UnknownConstructException {
+		if (clazz.getDeclaredConstructors().length == 0) {
+			throw new UnknownConstructException("Class '" + clazz.getName() + "' has no constructor");
+		}
+		return ClassMembers.constructors(clazz);
+	}
+
 	private static Method findMethod(Class<?> clazz, String name, Class<?>[] parameterTypes, String signature) throws UnknownConstructException {
 		for (Class<?> c : getClassAndSuperTypes(clazz)) {
 			for (Method method : c.getDeclaredMethods()) {
@@ -163,13 +204,7 @@ final class ConstructParser
 		throw new UnknownConstructException("Class '" + clazz.getName() + "' has no method '" + signature + "'");
 	}
 
-	private static ClassMembers findAll(Class<?> clazz, String name) throws UnknownConstructException {
-		if (name.equals(CONSTRUCTOR)) {
-			if (clazz.getDeclaredConstructors().length == 0) {
-				throw new UnknownConstructException("Class '" + clazz.getName() + "' has no constructor");
-			}
-			return ClassMembers.constructors(clazz);
-		}
+	private static ClassMembers findAllMethods(Class<?> clazz, String name) throws UnknownConstructException {
 		Method inheritedStaticMethod = null;
 		for (Class<?> c : getClassAndSuperTypes(clazz)) {
 			for (Method method : c.getDeclaredMethods()) {

@@ -98,7 +98,7 @@ public class TagBypassTest
 			.timeout(Duration.ofSeconds(20))
 			.extension(JavaTagFile.jdk())
 			.extension(JavaTagFile.zenodot())
-			.extension(JavaTagFileTest.load("@tag deleting -> security\nC#delete() deleting"))
+			.extension(JavaTagFileTest.load("@tag deleting; security\n@method C#delete(); deleting"))
 			.accessListener(access -> {
 				if (access.getTags(true).contains("security")) {
 					throw new SecurityException("The user has refused the access");

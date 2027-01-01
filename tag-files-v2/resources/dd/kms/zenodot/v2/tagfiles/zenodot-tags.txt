@@ -5,90 +5,90 @@ tag file v1.0
 // A script can use the classes of Zenodot, too, and execute code that is not checked by the listeners of the parser executing the script.
 // The tags are the same as those in jdk-tags.txt.
 
-@tag security: Can do harm or reveal data. Members without this tag are not necessarily safe
-@tag file: Names, reads or changes files
-@tag file reference -> file: Creates an object that stands for a file, but does not access the file
-@tag file access -> file, security: Accesses the file system
-@tag file read -> file access: Reads files, directories or their attributes
-@tag code execution -> security: Executes code that Zenodot does not see, e.g. native functions
-@tag code injection -> code execution: Executes text as code
-@tag reflection -> code execution: Finds or accesses members by their names
-@tag class loading -> code execution: Loads classes or native libraries by their names
+@tag security // Can do harm or reveal data. Members without this tag are not necessarily safe
+@tag file // Names, reads or changes files
+@tag file reference; file // Creates an object that stands for a file, but does not access the file
+@tag file access; file, security // Accesses the file system
+@tag file read; file access // Reads files, directories or their attributes
+@tag code execution; security // Executes code that Zenodot does not see, e.g. native functions
+@tag code injection; code execution // Executes text as code
+@tag reflection; code execution // Finds or accesses members by their names
+@tag class loading; code execution // Loads classes or native libraries by their names
 
-dd.kms.zenodot.v2.core.access.TagFile#read(java.nio.file.Path)  file read
+@method dd.kms.zenodot.v2.core.access.TagFile#read(java.nio.file.Path); file read
 
-dd.kms.zenodot.v2.core.eval.EvaluationRun#evaluate(*)  code injection
+@method dd.kms.zenodot.v2.core.eval.EvaluationRun#evaluate(*); code injection
 
-dd.kms.zenodot.v2.core.eval.Evaluator#evaluate(*)  code injection
+@method dd.kms.zenodot.v2.core.eval.Evaluator#evaluate(*); code injection
 
-dd.kms.zenodot.v2.directories.FileDirectoryStructure#getChildren(*)         file read
-dd.kms.zenodot.v2.directories.FileDirectoryStructure#getFile(*)             file reference
-dd.kms.zenodot.v2.directories.FileDirectoryStructure#getRootDirectories(*)  file read
-dd.kms.zenodot.v2.directories.FileDirectoryStructure#resolve(*)             file reference
+@method dd.kms.zenodot.v2.directories.FileDirectoryStructure#getChildren(*);        file read
+@method dd.kms.zenodot.v2.directories.FileDirectoryStructure#getFile(*);            file reference
+@method dd.kms.zenodot.v2.directories.FileDirectoryStructure#getRootDirectories(*); file read
+@method dd.kms.zenodot.v2.directories.FileDirectoryStructure#resolve(*);            file reference
 
-dd.kms.zenodot.v2.directories.PathDirectoryStructure#getChildren(*)         file read
-dd.kms.zenodot.v2.directories.PathDirectoryStructure#getFile(*)             file reference
-dd.kms.zenodot.v2.directories.PathDirectoryStructure#getRootDirectories(*)  file read
-dd.kms.zenodot.v2.directories.PathDirectoryStructure#resolve(*)             file reference
-dd.kms.zenodot.v2.directories.PathDirectoryStructure#toPath(*)              file read
+@method dd.kms.zenodot.v2.directories.PathDirectoryStructure#getChildren(*);        file read
+@method dd.kms.zenodot.v2.directories.PathDirectoryStructure#getFile(*);            file reference
+@method dd.kms.zenodot.v2.directories.PathDirectoryStructure#getRootDirectories(*); file read
+@method dd.kms.zenodot.v2.directories.PathDirectoryStructure#resolve(*);            file reference
+@method dd.kms.zenodot.v2.directories.PathDirectoryStructure#toPath(*);             file read
 
-dd.kms.zenodot.v2.java.api.ClassParser#evaluate(*)  class loading
+@method dd.kms.zenodot.v2.java.api.ClassParser#evaluate(*); class loading
 
-dd.kms.zenodot.v2.java.api.CompiledExpression#evaluate(*)  code injection
+@method dd.kms.zenodot.v2.java.api.CompiledExpression#evaluate(*); code injection
 
-dd.kms.zenodot.v2.java.api.CompiledLambdaExpression#evaluate(*)  code injection
+@method dd.kms.zenodot.v2.java.api.CompiledLambdaExpression#evaluate(*); code injection
 
-dd.kms.zenodot.v2.java.api.JavaParser#compile(*)         code injection
-dd.kms.zenodot.v2.java.api.JavaParser#compileForType(*)  code injection
-dd.kms.zenodot.v2.java.api.JavaParser#evaluate(*)        code injection
+@method dd.kms.zenodot.v2.java.api.JavaParser#compile(*);        code injection
+@method dd.kms.zenodot.v2.java.api.JavaParser#compileForType(*); code injection
+@method dd.kms.zenodot.v2.java.api.JavaParser#evaluate(*);       code injection
 
-dd.kms.zenodot.v2.java.api.LambdaExpressionParser#compile(*)         code injection
-dd.kms.zenodot.v2.java.api.LambdaExpressionParser#compileForType(*)  code injection
-dd.kms.zenodot.v2.java.api.LambdaExpressionParser#evaluate(*)        code injection
+@method dd.kms.zenodot.v2.java.api.LambdaExpressionParser#compile(*);        code injection
+@method dd.kms.zenodot.v2.java.api.LambdaExpressionParser#compileForType(*); code injection
+@method dd.kms.zenodot.v2.java.api.LambdaExpressionParser#evaluate(*);       code injection
 
-dd.kms.zenodot.v2.java.api.eval.EvaluationContext#accessMember(*)    reflection
-dd.kms.zenodot.v2.java.api.eval.EvaluationContext#evaluate(*)        code injection
-dd.kms.zenodot.v2.java.api.eval.EvaluationContext#evaluateObject(*)  code injection
+@method dd.kms.zenodot.v2.java.api.eval.EvaluationContext#accessMember(*);   reflection
+@method dd.kms.zenodot.v2.java.api.eval.EvaluationContext#evaluate(*);       code injection
+@method dd.kms.zenodot.v2.java.api.eval.EvaluationContext#evaluateObject(*); code injection
 
-dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder#importClassesByName(*)  class loading
+@method dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder#importClassesByName(*); class loading
 
-dd.kms.zenodot.v2.java.common.ClassInfo#asClass(*)  class loading
+@method dd.kms.zenodot.v2.java.common.ClassInfo#asClass(*); class loading
 
-dd.kms.zenodot.v2.java.common.ConstructorScanner#getConstructors(*)  reflection
+@method dd.kms.zenodot.v2.java.common.ConstructorScanner#getConstructors(*); reflection
 
-dd.kms.zenodot.v2.java.common.FieldScanner#getFields(*)  reflection
+@method dd.kms.zenodot.v2.java.common.FieldScanner#getFields(*); reflection
 
-dd.kms.zenodot.v2.java.common.GeneralizedExecutable#getWrappedExecutable(*)  reflection
+@method dd.kms.zenodot.v2.java.common.GeneralizedExecutable#getWrappedExecutable(*); reflection
 
-dd.kms.zenodot.v2.java.common.GeneralizedField#get(*)              reflection
-dd.kms.zenodot.v2.java.common.GeneralizedField#getBoolean(*)       reflection
-dd.kms.zenodot.v2.java.common.GeneralizedField#getByte(*)          reflection
-dd.kms.zenodot.v2.java.common.GeneralizedField#getChar(*)          reflection
-dd.kms.zenodot.v2.java.common.GeneralizedField#getDouble(*)        reflection
-dd.kms.zenodot.v2.java.common.GeneralizedField#getFloat(*)         reflection
-dd.kms.zenodot.v2.java.common.GeneralizedField#getInt(*)           reflection
-dd.kms.zenodot.v2.java.common.GeneralizedField#getLong(*)          reflection
-dd.kms.zenodot.v2.java.common.GeneralizedField#getShort(*)         reflection
-dd.kms.zenodot.v2.java.common.GeneralizedField#getWrappedField(*)  reflection
-dd.kms.zenodot.v2.java.common.GeneralizedField#set(*)              reflection
-dd.kms.zenodot.v2.java.common.GeneralizedField#setAccessible(*)    reflection
-dd.kms.zenodot.v2.java.common.GeneralizedField#setBoolean(*)       reflection
-dd.kms.zenodot.v2.java.common.GeneralizedField#setByte(*)          reflection
-dd.kms.zenodot.v2.java.common.GeneralizedField#setChar(*)          reflection
-dd.kms.zenodot.v2.java.common.GeneralizedField#setDouble(*)        reflection
-dd.kms.zenodot.v2.java.common.GeneralizedField#setFloat(*)         reflection
-dd.kms.zenodot.v2.java.common.GeneralizedField#setInt(*)           reflection
-dd.kms.zenodot.v2.java.common.GeneralizedField#setLong(*)          reflection
-dd.kms.zenodot.v2.java.common.GeneralizedField#setShort(*)         reflection
+@method dd.kms.zenodot.v2.java.common.GeneralizedField#get(*);             reflection
+@method dd.kms.zenodot.v2.java.common.GeneralizedField#getBoolean(*);      reflection
+@method dd.kms.zenodot.v2.java.common.GeneralizedField#getByte(*);         reflection
+@method dd.kms.zenodot.v2.java.common.GeneralizedField#getChar(*);         reflection
+@method dd.kms.zenodot.v2.java.common.GeneralizedField#getDouble(*);       reflection
+@method dd.kms.zenodot.v2.java.common.GeneralizedField#getFloat(*);        reflection
+@method dd.kms.zenodot.v2.java.common.GeneralizedField#getInt(*);          reflection
+@method dd.kms.zenodot.v2.java.common.GeneralizedField#getLong(*);         reflection
+@method dd.kms.zenodot.v2.java.common.GeneralizedField#getShort(*);        reflection
+@method dd.kms.zenodot.v2.java.common.GeneralizedField#getWrappedField(*); reflection
+@method dd.kms.zenodot.v2.java.common.GeneralizedField#set(*);             reflection
+@method dd.kms.zenodot.v2.java.common.GeneralizedField#setAccessible(*);   reflection
+@method dd.kms.zenodot.v2.java.common.GeneralizedField#setBoolean(*);      reflection
+@method dd.kms.zenodot.v2.java.common.GeneralizedField#setByte(*);         reflection
+@method dd.kms.zenodot.v2.java.common.GeneralizedField#setChar(*);         reflection
+@method dd.kms.zenodot.v2.java.common.GeneralizedField#setDouble(*);       reflection
+@method dd.kms.zenodot.v2.java.common.GeneralizedField#setFloat(*);        reflection
+@method dd.kms.zenodot.v2.java.common.GeneralizedField#setInt(*);          reflection
+@method dd.kms.zenodot.v2.java.common.GeneralizedField#setLong(*);         reflection
+@method dd.kms.zenodot.v2.java.common.GeneralizedField#setShort(*);        reflection
 
-dd.kms.zenodot.v2.java.common.MethodScanner#getMethods(*)  reflection
+@method dd.kms.zenodot.v2.java.common.MethodScanner#getMethods(*); reflection
 
-dd.kms.zenodot.v2.java.impl.interpreter.Interpreter#compile(*)      code injection
-dd.kms.zenodot.v2.java.impl.interpreter.Interpreter#evaluate(*)     code injection
-dd.kms.zenodot.v2.java.impl.interpreter.Interpreter#resolveName(*)  class loading
+@method dd.kms.zenodot.v2.java.impl.interpreter.Interpreter#compile(*);     code injection
+@method dd.kms.zenodot.v2.java.impl.interpreter.Interpreter#evaluate(*);    code injection
+@method dd.kms.zenodot.v2.java.impl.interpreter.Interpreter#resolveName(*); class loading
 
-dd.kms.zenodot.v2.java.impl.utils.ClassUtils#getClassUnchecked(*)   class loading
-dd.kms.zenodot.v2.java.impl.utils.ClassUtils#loadClass(*)           class loading
-dd.kms.zenodot.v2.java.impl.utils.ClassUtils#normalizeClassName(*)  class loading
+@method dd.kms.zenodot.v2.java.impl.utils.ClassUtils#getClassUnchecked(*);  class loading
+@method dd.kms.zenodot.v2.java.impl.utils.ClassUtils#loadClass(*);          class loading
+@method dd.kms.zenodot.v2.java.impl.utils.ClassUtils#normalizeClassName(*); class loading
 
-dd.kms.zenodot.v2.tagfiles.JavaTagFile#load(java.nio.file.Path)  file read
+@method dd.kms.zenodot.v2.tagfiles.JavaTagFile#load(java.nio.file.Path); file read
