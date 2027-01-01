@@ -30,6 +30,7 @@
         <module>directory-completions-v2-tests</module>
         <module>tag-files-v2</module>
         <module>tag-files-v2-tests</module>
+        <module>zenodot-script-tests</module>
         <module>zenodot-documentation</module>
     </modules>
 
