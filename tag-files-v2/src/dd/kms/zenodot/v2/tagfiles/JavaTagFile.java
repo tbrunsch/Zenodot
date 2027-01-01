@@ -32,6 +32,7 @@ import java.util.Set;
  *     <tr><td>{@code com.example.Channel#new(*)}</td><td>all constructors</td></tr>
  *     <tr><td>{@code com.example.Channel#*}</td><td>all members</td></tr>
  *     <tr><td>{@code com.example.Channel}</td><td>the class itself, but not its members; also the node class of an extension</td></tr>
+ *     <tr><td>{@code synchronized}</td><td>{@code synchronized} statements</td></tr>
  * </table>
  * Class names are always qualified, also in parameter lists. Member classes are separated by {@code .} or {@code $}. Parameter types are
  * written without type arguments; a type variable such as {@code T} is replaced by its bound, usually {@code java.lang.Object}.<br>

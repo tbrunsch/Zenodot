@@ -47,7 +47,7 @@ them.
 ## Tags and access listeners
 
 An access listener is called before every access of a script: a field read or write, a call of a method or
-constructor (also through a method reference), nodes of extensions, and `synchronized` (construct `SynchronizedNode.class`, instance: the lock). It may block the access by throwing an
+constructor (also through a method reference), nodes of extensions, and `synchronized` (construct `SynchronizedNode.class`, in tag files `synchronized`; instance: the lock). It may block the access by throwing an
 exception. `access.getKind()` says whether the script reads, writes or calls the construct. Tags are data on constructs (classes, fields, methods, constructors, `PackageRef`s and node classes of
 extensions), so that a listener can react to groups of constructs.
 
@@ -222,7 +222,8 @@ ParserSettings settings = ParserSettingsBuilder.create()
 | `com.example.Channel#unit` | a field, for reading and writing |
 | `com.example.Channel#new(java.lang.String)` | a constructor, `new(*)` all constructors |
 | `com.example.Channel#*` | all members |
-| `com.example.Channel` | the class itself, but not its members; also the node class of an extension or `SynchronizedNode` |
+| `com.example.Channel` | the class itself, but not its members; also the node class of an extension |
+| `synchronized` | `synchronized` statements |
 
 - Class names are always qualified, also in parameter lists. Types are written without type arguments. A type variable is replaced by its bound, so the
   method `add(E)` of a list is `java.util.List#add(java.lang.Object)`.

@@ -166,8 +166,8 @@ even with `catch (Throwable t)` or `finally`. There are some limits:
   `Parsers.preloadClasses()` when the application starts, otherwise this time counts as time of the script.
 
 **Threads**: a thread that a script has started continues after the timeout. The JDK file has the tag
-"thread" for the methods that start one, which belongs to "security". `synchronized` could block threads of the application. It is reported to the listener with the
-construct `SynchronizedNode.class`, to which an application can assign a tag.
+"thread" for the methods that start one, which belongs to "security". `synchronized` could block threads of the application. It has no tag, because
+a question for each `synchronized` block would be annoying. An application can tag it with the line `synchronized  thread` in its own tag file.
 
 **Memory**: Zenodot does not limit it. If the memory is used up, the script gets an `OutOfMemoryError`, but another thread of the
 application can get it as well. The timeout only reduces the risk, because a script can fill the memory within a second. Java does

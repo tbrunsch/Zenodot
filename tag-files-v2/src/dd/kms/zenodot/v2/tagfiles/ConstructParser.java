@@ -1,6 +1,7 @@
 package dd.kms.zenodot.v2.tagfiles;
 
 import dd.kms.zenodot.v2.java.api.tags.ClassMembers;
+import dd.kms.zenodot.v2.java.syntax.nodes.SynchronizedNode;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
@@ -28,12 +29,20 @@ final class ConstructParser
 	private static final Pattern		CONSTRUCT		= Pattern.compile("(?<class>" + CLASS_NAME + ")(?:#(?:(?<all>\\*)|(?<name>" + NAME + ")(?:\\((?<parameters>\\*|" + TYPE + "(?:," + TYPE + ")*)?\\))?))?");
 	private static final String			CONSTRUCTOR		= "new";
 
+	/**
+	 * A keyword, so it cannot be the name of a class
+	 */
+	private static final String			SYNCHRONIZED	= "synchronized";
+
 	private static final List<Class<?>>	PRIMITIVE_TYPES	= Arrays.asList(boolean.class, char.class, byte.class, short.class, int.class, long.class, float.class, double.class);
 
 	/**
 	 * @param text	a construct without whitespace
 	 */
 	static Object parse(String text) throws InvalidConstructException, UnknownConstructException {
+		if (SYNCHRONIZED.equals(text)) {
+			return SynchronizedNode.class;
+		}
 		Matcher matcher = CONSTRUCT.matcher(text);
 		if (!matcher.matches()) {
 			throw new InvalidConstructException("'" + text + "' is no construct. "

@@ -5,6 +5,7 @@ import dd.kms.zenodot.v2.core.access.TagFile;
 import dd.kms.zenodot.v2.core.access.TagFileException;
 import dd.kms.zenodot.v2.core.access.TagFileProblem;
 import dd.kms.zenodot.v2.java.api.CodeParser;
+import dd.kms.zenodot.v2.java.api.EvaluationException;
 import dd.kms.zenodot.v2.java.api.Parsers;
 import dd.kms.zenodot.v2.java.api.Variables;
 import dd.kms.zenodot.v2.java.api.result.ConstructReport;
@@ -131,6 +132,26 @@ public class JavaTagFileTest
 	public void testErrors(String entry) {
 		TagFileException e = assertThrows(TagFileException.class, () -> load("C#getName() tag\n" + entry + " tag\nC#getNam() tag\n" + entry + "x# tag"));
 		assertEquals(Arrays.asList(3, 5), e.getErrors().stream().map(TagFileProblem::getLine).collect(Collectors.toList()));
+	}
+
+	/**
+	 * Nobody has to know the name of the node class
+	 */
+	@Test
+	public void testSynchronized() throws Exception {
+		JavaTagFile file = load("synchronized thread");
+		assertEquals(Collections.emptyList(), file.getWarnings());
+		String script = "synchronized (list) { list.clear(); }";
+		assertEquals(Collections.singleton("thread"), createParser(file).getConstructs(script).getTags());
+		List<Object> denied = new ArrayList<>();
+		CodeParser parser = Parsers.createParserBuilder(ParserSettingsBuilder.create().extension(file).accessListener(access -> {
+			if (access.getTags().contains("thread")) {
+				denied.add(access.getInstance());
+				throw new SecurityException("denied");
+			}
+		}).build()).variables(createVariables()).createCodeParser();
+		assertThrows(EvaluationException.class, () -> parser.evaluate(script));
+		assertEquals(Collections.singletonList(Collections.emptyList()), denied);
 	}
 
 	/**

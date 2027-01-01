@@ -543,7 +543,8 @@ of constructs (warn, ask for permission, block). Zenodot only delivers the infor
   trusted, like a method without a tag.
 - **`synchronized`** (decided on 2026-12-31): reported like a node of an extension, with the node class `SynchronizedNode` as construct
   and the lock as instance. A script could otherwise block threads of the host that need the same lock, and waiting for a lock cannot be
-  interrupted. A host can tag the node class.
+  interrupted. The security tag files contain no tag for it (decided on 2027-01-01), because a question for each `synchronized` block would be annoying. A host can
+  tag it in its own file with the entry `synchronized`.
 - **Implicit calls** (decided on 2026-12-31) are reported like explicit ones, at the expression with the object: `iterator()` in an
   enhanced `for`, `toString()` in a string concatenation, `close()` in a `try` statement with resources. Otherwise, `for (String s : names)`
   would read what a listener denies for `names.iterator()`. Not reported: `hasNext()` and `next()`, because a listener that
