@@ -128,7 +128,7 @@ public class ReflectionTargetsTest
 	}
 
 	private CodeParser createParser(ParserSettingsBuilder settings) {
-		return Parsers.createParserBuilder(settings.importClasses(Item.class, Base.class).build())
+		return Parsers.createParserBuilder(settings.reportUnknownPackages(false).importClasses(Item.class, Base.class).build())
 			.variables(Variables.create().createVariable("item", item, true))
 			.createCodeParser();
 	}

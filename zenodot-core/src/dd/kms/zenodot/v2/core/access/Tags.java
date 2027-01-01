@@ -4,6 +4,7 @@ import dd.kms.zenodot.v2.core.common.Nullable;
 
 import java.util.*;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 
 /**
  * Tags assigned to constructs and relations between tags.<br>
@@ -26,12 +27,14 @@ public final class Tags
 	}
 
 	private final Map<Object, Set<String>>								tagsByConstruct;
+	private final Map<String, Function<Object, ?>>						rulesByTag;
 	private final Map<String, Set<String>>								parentTagsByTag;
 	private final Map<String, String>									descriptions;
 	private final BiFunction<Object, Class<?>, ? extends Collection<?>>	inheritance;
 
-	private Tags(Map<Object, Set<String>> tagsByConstruct, Map<String, Set<String>> parentTagsByTag, Map<String, String> descriptions, BiFunction<Object, Class<?>, ? extends Collection<?>> inheritance) {
+	private Tags(Map<Object, Set<String>> tagsByConstruct, Map<String, Function<Object, ?>> rulesByTag, Map<String, Set<String>> parentTagsByTag, Map<String, String> descriptions, BiFunction<Object, Class<?>, ? extends Collection<?>> inheritance) {
 		this.tagsByConstruct = copy(tagsByConstruct);
+		this.rulesByTag = new LinkedHashMap<>(rulesByTag);
 		this.parentTagsByTag = copy(parentTagsByTag);
 		this.descriptions = new HashMap<>(descriptions);
 		List<String> cycle = findCycle(parentTagsByTag);
@@ -92,8 +95,11 @@ public final class Tags
 		return tags.isEmpty() ? Collections.emptySet() : Collections.unmodifiableSet(new LinkedHashSet<>(tags));
 	}
 
+	/**
+	 * Returns true if no construct has a tag
+	 */
 	public boolean isEmpty() {
-		return tagsByConstruct.isEmpty();
+		return tagsByConstruct.isEmpty() && rulesByTag.isEmpty();
 	}
 
 	/**
@@ -115,13 +121,18 @@ public final class Tags
 		if (construct instanceof UnknownTarget) {
 			return effective ? getEffectiveTags(Collections.singleton(UnknownTarget.TAG)) : Collections.singleton(UnknownTarget.TAG);
 		}
-		if (tagsByConstruct.isEmpty()) {
+		if (isEmpty()) {
 			return Collections.emptySet();
 		}
 		Set<String> tags = new LinkedHashSet<>(tagsByConstruct.getOrDefault(construct, Collections.emptySet()));
 		for (Object ancestor : inheritance.apply(construct, targetClass)) {
 			tags.addAll(tagsByConstruct.getOrDefault(ancestor, Collections.emptySet()));
 		}
+		rulesByTag.forEach((tag, rule) -> {
+			if (rule.apply(construct) != null) {
+				tags.add(tag);
+			}
+		});
 		return effective ? getEffectiveTags(tags) : unmodifiableCopy(tags);
 	}
 
@@ -133,7 +144,7 @@ public final class Tags
 		if (construct instanceof UnknownTarget) {
 			return Collections.singletonList(createTagAssignment(UnknownTarget.TAG, construct));
 		}
-		if (tagsByConstruct.isEmpty()) {
+		if (isEmpty()) {
 			return Collections.emptyList();
 		}
 		Set<Object> taggedConstructs = new LinkedHashSet<>();
@@ -145,6 +156,12 @@ public final class Tags
 				assignments.add(createTagAssignment(tag, taggedConstruct));
 			}
 		}
+		rulesByTag.forEach((tag, rule) -> {
+			Object taggedConstruct = rule.apply(construct);
+			if (taggedConstruct != null) {
+				assignments.add(createTagAssignment(tag, taggedConstruct));
+			}
+		});
 		return Collections.unmodifiableList(assignments);
 	}
 
@@ -184,6 +201,7 @@ public final class Tags
 	public static final class Builder
 	{
 		private final Map<Object, Set<String>>							tagsByConstruct		= new LinkedHashMap<>();
+		private final Map<String, Function<Object, ?>>					rulesByTag			= new LinkedHashMap<>();
 		private final Map<String, Set<String>>							parentTagsByTag		= new LinkedHashMap<>();
 		private final Map<String, String>								descriptions		= new HashMap<>();
 		private BiFunction<Object, Class<?>, ? extends Collection<?>>	inheritance			= (construct, targetClass) -> Collections.emptyList();
@@ -192,6 +210,20 @@ public final class Tags
 
 		public Builder tag(Object construct, String... tags) {
 			tagsByConstruct.computeIfAbsent(construct, c -> new LinkedHashSet<>()).addAll(Arrays.asList(tags));
+			return this;
+		}
+
+		/**
+		 * Assigns a tag with a rule. This suits tags for everything that has <i>not</i> been declared, because these constructs cannot be listed.
+		 *
+		 * @param rule	gets a construct and returns what the tag is assigned to (see {@link TagAssignment#getConstruct()}), e.g. the construct itself or a
+		 *				group it belongs to, or {@code null} if the construct does not get the tag. Inherited constructs are not passed to the rule.
+		 * @throws IllegalArgumentException if there is already a rule for this tag
+		 */
+		public Builder rule(String tag, Function<Object, ?> rule) {
+			if (rulesByTag.putIfAbsent(tag, Objects.requireNonNull(rule)) != null) {
+				throw new IllegalArgumentException("There is already a rule for the tag '" + tag + "'");
+			}
 			return this;
 		}
 
@@ -229,7 +261,7 @@ public final class Tags
 		 * @throws IllegalArgumentException if a tag belongs to itself, directly or through other tags
 		 */
 		public Tags build() {
-			return new Tags(tagsByConstruct, parentTagsByTag, descriptions, inheritance);
+			return new Tags(tagsByConstruct, rulesByTag, parentTagsByTag, descriptions, inheritance);
 		}
 	}
 }

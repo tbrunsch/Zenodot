@@ -653,6 +653,14 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   - `java.util.spi.ToolProvider` runs `javac` and `jar` within the process. No list contained it; it was found by chance.
   - Loading the JDK file takes about 130 ms the first time and 25 ms afterwards. A script with three calls and a listener takes 132 instead of 66 µs with it (Java 17,
     minimum of 12 rounds).
+- Unknown packages (2027-01-01):
+  - For a `List` that is an object of an unknown class, static typing reports `List.size()`, dynamic typing the method of the class. A `Path` is an object of `sun.nio.fs.WindowsPath`. So neither the reported nor the executed method alone
+    decides whether a package is known (`UnknownPackageTest`).
+  - The JDK file declares 187 packages: the 183 that the `java.*` modules export in Java 17 or 25, and 4 that have been removed, but have entries. 56 packages of Java 8 and 11 have been removed without an entry, e.g.
+    `org.omg.PortableServer` and `javax.activation`. They are unknown, because there is no record that somebody has looked at them.
+  - Cost with a listener (Java 17, one run, minimum of 12 rounds): with the JDK tag file, a script with four calls takes 146 µs without and 148 µs with the tag. Without any tag, it takes 158 instead of 95 µs, because otherwise
+    no tags have to be looked up. 1,000 calls of the same method in a loop take 1.3 ms in all cases, because the result is cached per run.
+  - A script that creates the node of an extension as an object does not get the tag, because the class of the node stands for the syntax.
 - Accesses that depend on the arguments (2027-01-01):
   - In code, an analysis knows only class literals and other literals that are written in the call. Variables, `"a" + "b"` and `true ? A.class : B.class` were unknown, also in loops and lambdas. With `Constants`, constant
     expressions are known, too. Under mixed and dynamic typing, an expression also knew variables of the host, with their value at the time of the check. This value is not used.
@@ -661,6 +669,6 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   - 23 of the 24 cases of `ReflectionTargetsTest` fail without the providers for reflection; the other one checks that errors stay the same.
   - Cost with a listener and the JDK tag file (Java 25, one run each, minimum of 12 rounds): 1.8 instead of 1.6 µs for `new StringBuilder()`, 2.4 instead of 2.0 µs for `new ArrayList<String>()`, because the class is a second access. The
     call of a method takes 1.1 µs before and after. The reports do not take longer.
-- Test counts of the last full run: `zenodot-core` 118, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
-  23,341 (4 skipped as in the old suite), `zenodot-documentation` 58, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196,
-  `tag-files-v2-tests` 112.
+- Test counts of the last full run: `zenodot-core` 152, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
+  23,376 (4 skipped as in the old suite), `zenodot-documentation` 58, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196,
+  `tag-files-v2-tests` 146.

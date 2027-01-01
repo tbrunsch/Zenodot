@@ -15,6 +15,8 @@ tag file v1.0
 @tag reflection; code execution // Finds or accesses members by their names
 @tag class loading; code execution // Loads classes or native libraries by their names
 
+@knownPackage dd.kms.zenodot.v2.**
+
 @method dd.kms.zenodot.v2.core.access.TagFile#read(java.nio.file.Path); file read
 
 @method dd.kms.zenodot.v2.core.eval.EvaluationRun#evaluate(*); code injection

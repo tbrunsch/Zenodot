@@ -76,6 +76,7 @@ public class TagTest
 
 	private static CodeParser createParser(Method taggedMethod, List<Object> accessedConstructs, boolean block) {
 		return Parsers.createCodeParser(ParserSettingsBuilder.create()
+			.reportUnknownPackages(false)
 			.minimumMethodAccessModifier(AccessModifier.PACKAGE_PRIVATE)
 			.extension((grammar, resolver) -> resolver
 				.tag(taggedMethod, WRITE_ACCESS)

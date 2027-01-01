@@ -103,10 +103,25 @@ need attention:
 - **Methods whose effect depends on the arguments**: `app.create(Label.class)` is harmless, but `app.create(ScriptRunner.class)` is not. For such a method, the application can register what a call
   really accesses, see [Accesses that depend on the arguments](ExtensionGuide.md#accesses-that-depend-on-the-arguments).
 - **Other libraries**: the class path of an application contains thousands of classes. The two files only cover Java and Zenodot. If a library can
-  load files, execute scripts or call methods by their names, then the application has to tag it.
+  load files, execute scripts or call methods by their names, then the application has to tag it. Libraries nobody has looked at can be found, see below.
 - **Objects of the application**: a script can call `task.run()` for a `Runnable` of the application without a question, whatever it does.
 - **New methods**: nobody decides automatically about a method that is added next year.
 - **Arrays**: access to the elements is not reported. So a script can change them, even if the field with the array is final.
+
+**Unknown packages:** a method without a tag can be harmless, or nobody has looked at it. Zenodot can tell one from the other if the application declares the packages somebody has looked at:
+
+```java
+settingsBuilder
+    .knownPackage("com.example.channels")
+    .tagRelation("unknown package", "security");
+```
+
+- Each access to another package has the tag "unknown package". If a script uses a library nobody has thought of, the user is asked. The JDK and the Zenodot file declare the packages they cover.
+- **Without the second line, the listener of chapter 2 does not notice these accesses**, because the tag does not belong to "security" by default. With it, the application has to declare its own packages first.
+- "Known" does not mean "harmless": the critical methods of a known package still need their tags.
+- A method also counts as known if it overrides one of a known package. So `task.run()` is still not noticed, no matter which class implements `Runnable`.
+
+The [Extension Guide](ExtensionGuide.md#unknown-packages) contains the exact rules.
 
 So the tags stop mistakes, and they stop an agent that does something critical in the usual way. They do not stop somebody who looks for a gap on purpose. Tags
 are one layer of protection, see [chapter 8](#8-how-much-protection-is-enough).

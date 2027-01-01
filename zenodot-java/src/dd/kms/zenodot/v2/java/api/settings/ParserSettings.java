@@ -22,11 +22,12 @@ public final class ParserSettings
 	private final AccessModifier			minimumFieldAccessModifier;
 	private final AccessModifier			minimumMethodAccessModifier;
 	private final boolean					considerAllClassesForClassCompletions;
+	private final boolean					reportUnknownPackages;
 	private final List<ZenodotExtension>	extensions;
 	@Nullable
 	private ResolverConfiguration			configuration;
 
-	ParserSettings(EvaluationMode evaluationMode, CompletionMode completionMode, Imports imports, Optional<Duration> timeout, AccessModifier minimumFieldAccessModifier, AccessModifier minimumMethodAccessModifier, boolean considerAllClassesForClassCompletions, List<ZenodotExtension> extensions) {
+	ParserSettings(EvaluationMode evaluationMode, CompletionMode completionMode, Imports imports, Optional<Duration> timeout, AccessModifier minimumFieldAccessModifier, AccessModifier minimumMethodAccessModifier, boolean considerAllClassesForClassCompletions, boolean reportUnknownPackages, List<ZenodotExtension> extensions) {
 		this.evaluationMode = evaluationMode;
 		this.completionMode = completionMode;
 		this.imports = imports;
@@ -34,6 +35,7 @@ public final class ParserSettings
 		this.minimumFieldAccessModifier = minimumFieldAccessModifier;
 		this.minimumMethodAccessModifier = minimumMethodAccessModifier;
 		this.considerAllClassesForClassCompletions = considerAllClassesForClassCompletions;
+		this.reportUnknownPackages = reportUnknownPackages;
 		this.extensions = ImmutableList.copyOf(extensions);
 	}
 
@@ -70,6 +72,13 @@ public final class ParserSettings
 	 */
 	public boolean isConsiderAllClassesForClassCompletions() {
 		return considerAllClassesForClassCompletions;
+	}
+
+	/**
+	 * See {@link ParserSettingsBuilder#reportUnknownPackages(boolean)}
+	 */
+	public boolean isReportUnknownPackages() {
+		return reportUnknownPackages;
 	}
 
 	public List<ZenodotExtension> getExtensions() {

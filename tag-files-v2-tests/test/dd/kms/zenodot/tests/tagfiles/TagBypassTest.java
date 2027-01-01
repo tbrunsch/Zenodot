@@ -11,6 +11,7 @@ import dd.kms.zenodot.v2.java.types.JavaTypes;
 import dd.kms.zenodot.v2.tagfiles.JavaTagFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Duration;
@@ -73,17 +74,17 @@ public class TagBypassTest
 	 * What tags cannot protect against
 	 */
 	@ParameterizedTest
-	@ValueSource(strings = {
+	@CsvSource(delimiter = '|', value = {
 		// a method of the application that calls the tagged one
-		"task.run();",
-		// a library without tags that calls methods by their names
-		"dd.kms.zenodot.tests.tagfiles.TagBypassTest.OtherLibrary.call(channel, \"delete\");"
+		"task.run();                                                                            | []",
+		// a library without tags that calls methods by their names. This is only noticed if the host reacts to unknown packages.
+		"dd.kms.zenodot.tests.tagfiles.TagBypassTest.OtherLibrary.call(channel, \"delete\");    | [unknown package]"
 	})
-	public void testUntaggedMethodCallsOthers(String script) throws Exception {
+	public void testUntaggedMethodCallsOthers(String script, String expectedTags) throws Exception {
 		CodeParser parser = createParser();
 		ConstructReport report = parser.getConstructs(script);
 		assertTrue(report.isComplete());
-		assertEquals("[]", report.getTags().toString());
+		assertEquals(expectedTags, report.getTags().toString());
 		parser.evaluate(script);
 		assertNull(channel.getName());
 	}

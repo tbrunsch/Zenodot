@@ -5,6 +5,8 @@ import dd.kms.zenodot.v2.core.access.AccessTargetProvider;
 import dd.kms.zenodot.v2.core.eval.RunGuard;
 import dd.kms.zenodot.v2.java.api.ZenodotExtension;
 import dd.kms.zenodot.v2.java.api.tags.ClassMembers;
+import dd.kms.zenodot.v2.java.api.tags.JavaConstructs;
+import dd.kms.zenodot.v2.java.api.tags.PackagePattern;
 import dd.kms.zenodot.v2.java.api.tags.PackageRef;
 import dd.kms.zenodot.v2.java.common.AccessModifier;
 import dd.kms.zenodot.v2.java.impl.utils.ClassUtils;
@@ -42,6 +44,7 @@ public final class ParserSettingsBuilder
 		builder.minimumFieldAccessModifier = settings.getMinimumFieldAccessModifier();
 		builder.minimumMethodAccessModifier = settings.getMinimumMethodAccessModifier();
 		builder.considerAllClassesForClassCompletions = settings.isConsiderAllClassesForClassCompletions();
+		builder.reportUnknownPackages = settings.isReportUnknownPackages();
 		builder.extensions.addAll(settings.getExtensions());
 		return builder;
 	}
@@ -55,6 +58,7 @@ public final class ParserSettingsBuilder
 	private AccessModifier				minimumFieldAccessModifier				= AccessModifier.PUBLIC;
 	private AccessModifier				minimumMethodAccessModifier				= AccessModifier.PUBLIC;
 	private boolean						considerAllClassesForClassCompletions	= false;
+	private boolean						reportUnknownPackages					= true;
 	private final List<ZenodotExtension>	extensions							= new ArrayList<>();
 
 	private ParserSettingsBuilder() {}
@@ -219,6 +223,35 @@ public final class ParserSettingsBuilder
 	}
 
 	/**
+	 * Declares that somebody has looked at a package, i.e. that its critical members have tags. This does not mean that they are allowed. All accesses to
+	 * other packages get the tag {@link JavaConstructs#UNKNOWN_PACKAGE_TAG "unknown package"}, also if no package has been declared at all. Zenodot does not
+	 * deny them; a listener can ask the user, for example.<br>
+	 * <br>
+	 * A method is known if it, or a method it overrides, is declared in a known package. So {@code list.size()} is known if {@code java.util} is known, no matter
+	 * which class implements the list. When an object is created, only the access to its class gets the tag, but not the one to the constructor. Classes without a
+	 * package are never known.<br>
+	 * <br>
+	 * The tag files of the module {@code tag-files-v2} declare the packages of Java and Zenodot. The declarations of all files, extensions and calls of this
+	 * method are combined.
+	 *
+	 * @param packagePattern	{@code com.example} for one package, {@code com.example.**} for a package with all its subpackages. It is not checked whether the
+	 *							package exists.
+	 * @throws IllegalArgumentException if the text has another form
+	 */
+	public ParserSettingsBuilder knownPackage(String packagePattern) {
+		PackagePattern.parse(packagePattern);
+		return extension((grammar, resolver) -> resolver.knownPackage(packagePattern));
+	}
+
+	/**
+	 * If false, no access gets the tag "unknown package" (see {@link #knownPackage(String)}). The default is true. Extensions cannot change this setting.
+	 */
+	public ParserSettingsBuilder reportUnknownPackages(boolean reportUnknownPackages) {
+		this.reportUnknownPackages = reportUnknownPackages;
+		return this;
+	}
+
+	/**
 	 * Registers what calls of a method or constructor, or accesses to another construct, cause depending on their arguments:
 	 * <pre>
 	 * accessTargets(App.class.getMethod("create", Class.class), call -&gt; Collections.singletonList(AccessTarget.call(call.getArgument(0))))
@@ -233,6 +266,6 @@ public final class ParserSettingsBuilder
 
 	public ParserSettings build() {
 		Imports imports = new Imports(importedClasses, importedPackages, staticMemberClasses);
-		return new ParserSettings(evaluationMode, completionMode, imports, timeout, minimumFieldAccessModifier, minimumMethodAccessModifier, considerAllClassesForClassCompletions, extensions);
+		return new ParserSettings(evaluationMode, completionMode, imports, timeout, minimumFieldAccessModifier, minimumMethodAccessModifier, considerAllClassesForClassCompletions, reportUnknownPackages, extensions);
 	}
 }

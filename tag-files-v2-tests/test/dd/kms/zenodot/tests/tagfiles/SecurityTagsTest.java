@@ -1,6 +1,7 @@
 package dd.kms.zenodot.tests.tagfiles;
 
 import dd.kms.zenodot.v2.core.access.AccessDecision;
+import dd.kms.zenodot.v2.core.access.AccessKind;
 import dd.kms.zenodot.v2.core.access.TagFile;
 import dd.kms.zenodot.v2.core.access.TagRules;
 import dd.kms.zenodot.v2.java.api.CodeParser;
@@ -8,6 +9,7 @@ import dd.kms.zenodot.v2.java.api.EvaluationException;
 import dd.kms.zenodot.v2.java.api.Parsers;
 import dd.kms.zenodot.v2.java.api.result.ConstructReport;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
+import dd.kms.zenodot.v2.java.api.tags.PackagePattern;
 import dd.kms.zenodot.v2.tagfiles.JavaTagFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -28,6 +30,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -136,6 +139,7 @@ public class SecurityTagsTest
 			for (String keyword : new String[]{ "method", "constructor", "membersOf" }) {
 				handlers.put(keyword, handler);
 			}
+			handlers.put("knownPackage", entry -> {});
 			file.process(handlers);
 			file.getTagInfos().values().forEach(info -> assertTrue(file.getTagInfos().keySet().containsAll(info.getParents())));
 		}
@@ -146,7 +150,8 @@ public class SecurityTagsTest
 	}
 
 	/**
-	 * Creating an object that stands for a file does no harm. All other tags belong to "security".
+	 * Creating an object that stands for a file does no harm, and a host that asks for "security" shall not be asked about all of its own packages. All
+	 * other tags belong to "security".
 	 */
 	@Test
 	public void testSecurity() throws Exception {
@@ -158,7 +163,50 @@ public class SecurityTagsTest
 					otherTags.add(tag);
 				}
 			}
+			otherTags.remove("unknown package");
 			assertEquals(new TreeSet<>(Arrays.asList("file", "file reference")), otherTags, name);
+		}
+	}
+
+	/**
+	 * All packages of the {@code java.*} modules are known, but not internal ones and those of the application
+	 */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', value = {
+		"java.util.List<String> l = new java.util.ArrayList<>(); l.add(\"a\");    | ''",
+		// implemented by a class of an internal package
+		"java.nio.file.Paths.get(\"a\").getFileName().toString();                 | file reference",
+		"new dd.kms.zenodot.v2.core.access.TagFile.Entry[0].getClass();             | ''",
+		"new dd.kms.zenodot.tests.tagfiles.Channel(\"a\").getName();              | unknown package",
+		"new dd.kms.zenodot.tests.tagfiles.Channel(\"a\").toString();             | unknown package",
+		"org.junit.jupiter.api.Assertions.fail();                                   | unknown package"
+	})
+	public void testKnownPackages(String script, String expectedTags) {
+		CodeParser parser = Parsers.createCodeParser(ParserSettingsBuilder.create().extension(JDK).extension(ZENODOT).build());
+		ConstructReport report = parser.getConstructs(script);
+		assertEquals(Collections.emptyList(), report.getErrors());
+		Set<String> tags = report.getUses().stream().filter(use -> use.getKind() != AccessKind.REFERENCE).flatMap(use -> use.getTags().stream()).collect(Collectors.toCollection(TreeSet::new));
+		assertEquals(expectedTags, String.join(", ", tags));
+	}
+
+	/**
+	 * Whoever writes an entry has looked at the package
+	 */
+	@Test
+	public void testPackagesWithEntriesAreKnown() throws Exception {
+		for (String name : new String[]{ "jdk-tags.txt", "zenodot-tags.txt" }) {
+			List<PackagePattern> knownPackages = new ArrayList<>();
+			Set<String> classes = new TreeSet<>();
+			Map<String, TagFile.EntryHandler> handlers = new HashMap<>();
+			for (String keyword : new String[]{ "method", "constructor", "membersOf" }) {
+				handlers.put(keyword, entry -> classes.add(entry.getParameters().get(0).replaceFirst("[#(].*", "")));
+			}
+			handlers.put("knownPackage", entry -> knownPackages.add(PackagePattern.parse(entry.getParameters().get(0))));
+			read(name).process(handlers);
+			// the class can be a member class, and "org.omg.CORBA" is a package
+			classes.removeIf(className -> Stream.iterate(className, outer -> outer.replaceFirst("\\.?[^.]*$", "")).limit(4).skip(1)
+				.anyMatch(packageName -> knownPackages.stream().anyMatch(knownPackage -> knownPackage.matches(packageName))));
+			assertEquals(Collections.emptySet(), classes, name);
 		}
 	}
 

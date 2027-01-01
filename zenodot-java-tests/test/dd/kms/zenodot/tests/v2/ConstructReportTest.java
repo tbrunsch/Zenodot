@@ -38,6 +38,7 @@ public class ConstructReportTest
 	@Test
 	public void testTags() throws Exception {
 		CodeParser parser = Parsers.createCodeParser(ParserSettingsBuilder.create()
+			.reportUnknownPackages(false)
 			.tag(List.class.getMethod("clear"), "delete")
 			.tagRelation("delete", "critical")
 			.tag(Object.class.getMethod("toString"), "text")

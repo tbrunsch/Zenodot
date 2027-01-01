@@ -222,6 +222,7 @@ public class MethodReferenceTest
 
 	private static ParserSettingsBuilder createSettings(EvaluationMode mode) {
 		return ParserSettingsBuilder.create()
+			.reportUnknownPackages(false)
 			.evaluationMode(mode)
 			.importPackages(Arrays.asList("java.util", "java.util.function", "java.util.stream", "java.util.concurrent"))
 			.minimumFieldAccessModifier(AccessModifier.PACKAGE_PRIVATE)

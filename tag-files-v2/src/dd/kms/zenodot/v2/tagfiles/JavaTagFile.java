@@ -6,6 +6,7 @@ import dd.kms.zenodot.v2.core.access.TagFileProblem;
 import dd.kms.zenodot.v2.core.grammar.GrammarBuilder;
 import dd.kms.zenodot.v2.java.api.ResolverBuilder;
 import dd.kms.zenodot.v2.java.api.ZenodotExtension;
+import dd.kms.zenodot.v2.java.api.tags.PackagePattern;
 import dd.kms.zenodot.v2.java.syntax.nodes.SynchronizedNode;
 
 import java.io.IOException;
@@ -24,7 +25,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * A {@link TagFile} with the following entries. Each has one or more tags.
+ * A {@link TagFile} with the following entries. Each has one or more tags, except for known packages.
  * <table>
  *     <caption>Entries</caption>
  *     <tr><td>{@code @method com.example.Channel#rename(java.lang.String); tag}</td><td>a method</td></tr>
@@ -36,6 +37,9 @@ import java.util.Set;
  *     <tr><td>{@code @class com.example.Channel; tag}</td><td>the class itself, but not its members</td></tr>
  *     <tr><td>{@code @syntaxNode com.example.PowerNode; tag}</td><td>syntax of an extension, described by the class of its node</td></tr>
  *     <tr><td>{@code @synchronized tag}</td><td>{@code synchronized} statements</td></tr>
+ *     <tr><td>{@code @knownPackage com.example}</td><td>a package somebody has looked at, see
+ *     {@link dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder#knownPackage(String)}</td></tr>
+ *     <tr><td>{@code @knownPackage com.example.**}</td><td>the same with all subpackages</td></tr>
  * </table>
  * Class names are always qualified, also in parameter lists. Member classes are separated by {@code .} or {@code $}. Parameter types are
  * written without type arguments; a type variable such as {@code T} is replaced by its bound, usually {@code java.lang.Object}.<br>
@@ -49,11 +53,13 @@ public final class JavaTagFile implements ZenodotExtension
 {
 	private final TagFile					file;
 	private final Map<Object, Set<String>>	tagsByConstruct;
+	private final List<PackagePattern>		knownPackages;
 	private final List<TagFileProblem>		warnings;
 
-	private JavaTagFile(TagFile file, Map<Object, Set<String>> tagsByConstruct, List<TagFileProblem> warnings) {
+	private JavaTagFile(TagFile file, Map<Object, Set<String>> tagsByConstruct, List<PackagePattern> knownPackages, List<TagFileProblem> warnings) {
 		this.file = file;
 		this.tagsByConstruct = Collections.unmodifiableMap(tagsByConstruct);
+		this.knownPackages = Collections.unmodifiableList(knownPackages);
 		this.warnings = Collections.unmodifiableList(warnings);
 	}
 
@@ -74,7 +80,7 @@ public final class JavaTagFile implements ZenodotExtension
 		List<TagFileProblem> warnings = new ArrayList<>(file.process(loader.getHandlers()));
 		warnings.addAll(loader.warnings);
 		warnings.sort(Comparator.comparingInt(TagFileProblem::getLine));
-		return new JavaTagFile(file, loader.tagsByConstruct, warnings);
+		return new JavaTagFile(file, loader.tagsByConstruct, loader.knownPackages, warnings);
 	}
 
 	/**
@@ -84,7 +90,8 @@ public final class JavaTagFile implements ZenodotExtension
 	 * {@link #getWarnings()} is usually not empty.<br>
 	 * <br>
 	 * The file names what is known to be dangerous. This helps to ask a user before an access, but it is only
-	 * one layer of protection: other libraries are missing, and so are members nobody has thought of.
+	 * one layer of protection: other libraries are missing, and so are members nobody has thought of. The packages of these modules are declared as known. So all
+	 * accesses to other packages have the tag "unknown package", which does not belong to "security".
 	 */
 	public static JavaTagFile jdk() {
 		return loadResource("jdk-tags.txt");
@@ -118,6 +125,7 @@ public final class JavaTagFile implements ZenodotExtension
 	@Override
 	public void configure(GrammarBuilder grammar, ResolverBuilder resolver) {
 		tagsByConstruct.forEach((construct, tags) -> resolver.tag(construct, tags.toArray(new String[0])));
+		knownPackages.forEach(knownPackage -> resolver.knownPackage(knownPackage.toString()));
 		file.getTagInfos().forEach((tag, info) -> {
 			info.getParents().forEach(parent -> resolver.tagRelation(tag, parent));
 			if (!info.getDescription().isEmpty()) {
@@ -129,6 +137,7 @@ public final class JavaTagFile implements ZenodotExtension
 	private static final class EntryLoader
 	{
 		private final Map<Object, Set<String>>	tagsByConstruct	= new LinkedHashMap<>();
+		private final List<PackagePattern>		knownPackages	= new ArrayList<>();
 		private final Map<String, Integer>		linesByEntry	= new HashMap<>();
 		private final List<TagFileProblem>		warnings		= new ArrayList<>();
 
@@ -141,6 +150,7 @@ public final class JavaTagFile implements ZenodotExtension
 			handlers.put("class",			entry -> addConstruct(entry, ConstructParser::parseClass));
 			handlers.put("syntaxNode",		entry -> addConstruct(entry, ConstructParser::parseNodeClass));
 			handlers.put("synchronized",	this::addSynchronized);
+			handlers.put("knownPackage",	this::addKnownPackage);
 			return handlers;
 		}
 
@@ -164,6 +174,18 @@ public final class JavaTagFile implements ZenodotExtension
 			entry.expectParameters("tags");
 			checkIsNew(entry, "@" + entry.getKeyword());
 			addTags(SynchronizedNode.class, entry.getTags(0));
+		}
+
+		private void addKnownPackage(TagFile.Entry entry) throws TagFileException {
+			entry.expectNoComment();
+			entry.expectParameters("package");
+			String text = entry.getParameters().get(0);
+			checkIsNew(entry, "@" + entry.getKeyword() + " " + text);
+			try {
+				knownPackages.add(PackagePattern.parse(text));
+			} catch (IllegalArgumentException e) {
+				throw entry.createException(e.getMessage());
+			}
 		}
 
 		private void addTags(Object construct, Set<String> tags) {

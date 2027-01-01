@@ -61,6 +61,12 @@ public interface ResolverBuilder
 	ResolverBuilder tagDescription(String tag, String description);
 
 	/**
+	 * Declares a package as known, e.g. the one of the classes an extension offers to scripts. See
+	 * {@link dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder#knownPackage(String)}.
+	 */
+	ResolverBuilder knownPackage(String packagePattern);
+
+	/**
 	 * Registers what calls of a method or constructor, or accesses to another construct, cause depending on their arguments:
 	 * <pre>
 	 * accessTargets(App.class.getMethod("create", Class.class), call -&gt; Collections.singletonList(AccessTarget.call(call.getArgument(0))))

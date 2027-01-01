@@ -185,6 +185,48 @@ file has tags for those of the JDK.
 **Limits:** the provider sees the creation. An existing object can be dangerous, too, so a method such as `ScriptRunner.setScript` needs its own tag. And if an argument is an array or another object that can change,
 another thread can change it between the check and the call.
 
+### Unknown packages
+
+What has no tag may be harmless, or nobody may have looked at it. To tell one from the other, declare the packages somebody has looked at:
+
+```java
+ParserSettings settings = ParserSettingsBuilder.create()
+	.extension(JavaTagFile.jdk())
+	.knownPackage("com.example.channels")
+	.knownPackage("com.example.analysis.**")
+	.accessListener(access -> {
+		if (access.getTags().contains(JavaConstructs.UNKNOWN_PACKAGE_TAG) && !askUser(access)) {
+			throw new SecurityException("The user has refused the access");
+		}
+	})
+	.build();
+```
+
+**Each access to a package that is not declared has the tag `unknown package`.** "Known" does not mean "allowed": it means that the critical members of the package have tags. Zenodot does not deny anything, the listener
+decides.
+
+- `com.example.analysis.**` also contains `com.example.analysis` itself. Other forms, e.g. `com.example.*`, are an error. Zenodot does not check whether a package exists: with a typing mistake, the package remains unknown.
+- The declarations of the settings, of all extensions and of all [tag files](#tag-files) are combined. The JDK and the Zenodot file declare the packages they cover.
+- **The tag is active even if nothing is declared.** Otherwise, a rule for it would have no effect without notice if the declarations are forgotten. Without `JavaTagFile.jdk()`, even `"a".length()` has the tag.
+- **The tag does not belong to `security`.** A listener that only asks for `security` does not notice unknown packages. If it should, add `tagRelation("unknown package", "security")`, or the line
+  `@tag unknown package; security` in a tag file. This is not the default, because such a listener would ask about each call of the application's own packages until they are declared.
+- `reportUnknownPackages(false)` switches the tag off. Extensions cannot do this.
+
+**Which package counts?** Example: `org.lib` is unknown, `java.util` is known, and `org.lib.Client` implements `List`.
+
+| Script | Tag | Reason |
+|---|---|---|
+| `new org.lib.Client()` | yes | The package of the class counts. Only the access to the class has the tag, not the one to the constructor, so there is one question. |
+| `client.send()` | yes | `send` is declared in `org.lib`. |
+| `client.size()` | no | It implements `List.size()`, and `java.util` is known. |
+| `Client.create()`, `client.name` | yes | For static methods and fields, the class that declares them counts. |
+
+A method is known if it, **or a method it overrides**, is declared in a known package. If only the executed method counted, then `path.getFileName()` would be unknown, because a `Path` is an object of an internal class such as
+`sun.nio.fs.WindowsPath`. And if only the method counted that is reported, then the result would depend on the typing: `list.size()` is reported as `List.size()` or, with the runtime class, as `Client.size()`.
+The price: an unknown class behind a known interface is not noticed when it is called, e.g. `task.run()` for a `Runnable`. It is noticed when the script creates it or gets it from a method of an unknown package.
+
+Classes without a package are never known. Syntax of extensions never has the tag, because the host has registered the extension itself. Classes that are only named have the tag in a report, but do not count for `getTags()`, as usual.
+
 ### Tag files
 
 With many members, a text file is easier to maintain than calls of `tag`. The module `tag-files-v2` reads such files:
@@ -213,7 +255,7 @@ ParserSettings settings = ParserSettingsBuilder.create()
 - All other lines have the form `@keyword parameter; parameter // comment`. A comment starts at the beginning of a line or after whitespace.
 - `@tag` describes a tag: `@tag write access; security, undoable // Changes channels`. The tags after the semicolon are those it belongs to, like in `tagRelation`.
   They are optional, and so are the description and the whole line. The description is part of `getTagAssignments()`. A tag without such a line is no error, so check the spelling.
-- All other keywords assign tags, separated by commas. They cannot be followed by a comment; write it in a separate line.
+- All other keywords except `@knownPackage` assign tags, separated by commas. They cannot be followed by a comment; write it in a separate line.
 - The file is in UTF-8.
 
 | Entry | Meaning |
@@ -227,13 +269,15 @@ ParserSettings settings = ParserSettingsBuilder.create()
 | `@class com.example.Channel; tag` | the class itself, but not its members. The tag applies when a script creates an object of the class or of a subclass. |
 | `@syntaxNode com.example.PowerNode; tag` | syntax of an extension, described by the class of its node |
 | `@synchronized tag` | `synchronized` statements |
+| `@knownPackage com.example` | a package somebody has looked at, see [Unknown packages](#unknown-packages) |
+| `@knownPackage com.example.**` | the same with all subpackages |
 
 - Class names are always qualified, also in parameter lists. Types are written without type arguments. A type variable is replaced by its bound, so the
   method `add(E)` of a list is `java.util.List#add(java.lang.Object)`.
 - The entries follow the rules of `ClassMembers` (see above). `@method com.example.Channel#toString()` means `toString()` of channels only.
 - `@membersOf` contains everything that could also be a single entry, including inherited methods such as `getClass()`, and methods that are added
   to `Channel` or its super types later.
-- Static members need the class that declares them. There is no entry for all classes of a package.
+- Static members need the class that declares them. Tags cannot be assigned to all classes of a package.
 - Wrong syntax and circular relations lead to a `TagFileException` with all errors. An entry whose class or member does not exist is ignored and listed in
   `getWarnings()`, and so is one whose class needs a library that is missing. Check them: an access to such a member is not noticed.
 - Loading a file does not initialize the classes. They are found with the class loader of Zenodot, like the classes in a script.
@@ -315,6 +359,7 @@ user, the single tags are usually better, because `security` also contains calls
 | `environment` | `security` | `System.getenv`, `System.getProperty` |
 | `desktop` | `security` | `Robot`, clipboard, printers |
 | `unknown target` | `security` | no entry, see [Accesses that depend on the arguments](#accesses-that-depend-on-the-arguments) |
+| `unknown package` | | no entry, see [Unknown packages](#unknown-packages) |
 
 - **The files are only one layer of protection.** They name what is known to be dangerous. Other libraries are missing, and so are members nobody has thought of.
   See [What tags do not see](IntroductionSecurity.md#4-what-tags-do-not-see).

@@ -109,7 +109,7 @@ public class ProtectionTest
 			if (access.getTags().contains("secret")) {
 				throw new SecurityException("denied");
 			}
-		}).tag(accept, "secret").tag(delete, "secret").build();
+		}).tag(accept, "secret").tag(delete, "secret").reportUnknownPackages(false).build();
 		for (String expression : new String[]{ "printer.accept(\"a\")", "both.delete()" }) {
 			CodeParser parser = Parsers.createCodeParser(settings);
 			List<ConstructUse> uses = parser.getConstructs(expression + ";", new Implementations()).getUses();

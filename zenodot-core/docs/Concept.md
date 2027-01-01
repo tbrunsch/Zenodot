@@ -573,6 +573,16 @@ Tags:
   - **A provider returns constructs, no tags.** So the tags of the targets can be in a tag file, and the same rules apply as for an access in the text.
   - **Unknown targets** are accesses, too, with the tag `unknown target` and the reason. Rejected: denying the call if the provider fails. The user decides, not Zenodot.
   - **In the report**, only class literals, `null` and constant expressions are known, also for expressions: a variable of the host can have another value when the text is executed.
+- **Unknown packages** (decided on 2027-01-01): the host and the tag files declare the packages somebody has looked at. Accesses to all others have the tag `unknown package`. Without it, a library nobody has thought of looks as harmless as
+  a method that has been reviewed. Zenodot does not deny anything by itself.
+  - **Always active**, also without any declaration. Rejected: active as soon as one package is declared. A host with a rule for this tag and forgotten declarations would not notice that the rule has no effect, and one line in a
+    file would change the behaviour of the whole application. `reportUnknownPackages(false)` switches the tag off. It is only a method of the settings, so that an extension cannot do this unnoticed.
+  - **Not below `security`**: a host with a rule for `security` would be asked about each call of its own packages. This must be documented, because such a host does not notice unknown packages.
+  - **Methods** are known if they or a method they override is declared in a known package. Rejected: the package of the reported method, because it depends on the typing, and the package of the executed method, because objects of known
+    types often have internal classes, e.g. `sun.nio.fs.WindowsPath`.
+  - **Creating an object**: only the class has the tag, because a provider may only report the class. With a tag on the constructor as well, there would be two questions.
+  - **Subpackages** are only included with `.**`, as in the patterns of `java.io.ObjectInputFilter`. The JDK file lists its packages one by one, so a package of a later Java version is unknown.
+  - **In the core**, `Tags.Builder.rule` assigns a tag by a rule. So a DSL can do the same, e.g. for functions that have not been declared.
 - **Creating an object** (decided on 2027-01-01) is an access to the constructor, whose target is the class. So a tag on a class applies to its creation and that of its subclasses, no matter whether a script uses `new` or a method of the application.
   Rejected: letting constructors inherit the tags of their class. This would be an exception to the rule that members do not have the tags of their class.
 - **Members of a class** (decided on 2026-12-31): `ClassMembers` stands for one member, all methods with a name or all members of a class. An access belongs

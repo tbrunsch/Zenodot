@@ -52,7 +52,7 @@ public class AccessListenerTest
 
 	@Test
 	public void testReportContainsUntaggedUses() throws Exception {
-		CodeParser parser = createParser(access -> {});
+		CodeParser parser = Parsers.createCodeParser(createSettings(access -> {}).reportUnknownPackages(false).build());
 		List<ConstructUse> uses = parser.getConstructs(CODE, new TestClass()).getUses();
 		Set<Object> constructs = uses.stream().map(ConstructUse::getConstruct).collect(Collectors.toSet());
 		Method count = TestClass.class.getDeclaredMethod("count");

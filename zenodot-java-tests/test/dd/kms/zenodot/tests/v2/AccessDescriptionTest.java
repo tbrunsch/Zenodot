@@ -97,6 +97,6 @@ public class AccessDescriptionTest
 			.createVariable("file", new java.io.File("does not exist"), true)
 			.createVariable("list", dd.kms.zenodot.v2.java.types.JavaTypes.parameterized(List.class, String.class), Arrays.asList("a"), true)
 			.createVariable("point", new java.awt.Point(1, 2), true);
-		return Parsers.createParserBuilder(settings.build()).variables(variables).createCodeParser();
+		return Parsers.createParserBuilder(settings.reportUnknownPackages(false).build()).variables(variables).createCodeParser();
 	}
 }

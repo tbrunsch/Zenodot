@@ -1,5 +1,6 @@
 package dd.kms.zenodot.tests.tagfiles;
 
+import dd.kms.zenodot.v2.core.access.AccessKind;
 import dd.kms.zenodot.v2.core.access.ConstructUse;
 import dd.kms.zenodot.v2.core.access.TagFile;
 import dd.kms.zenodot.v2.core.access.TagFileException;
@@ -10,6 +11,7 @@ import dd.kms.zenodot.v2.java.api.Parsers;
 import dd.kms.zenodot.v2.java.api.Variables;
 import dd.kms.zenodot.v2.java.api.result.ConstructReport;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
+import dd.kms.zenodot.v2.java.api.tags.JavaConstructs;
 import dd.kms.zenodot.v2.java.syntax.nodes.SynchronizedNode;
 import dd.kms.zenodot.v2.tagfiles.JavaTagFile;
 import org.junit.jupiter.api.Test;
@@ -18,6 +20,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -30,6 +33,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -151,8 +155,8 @@ public class JavaTagFileTest
 		"@class C tag                   | 'C tag' is not correct. Expected 'package.Class'.",
 		"@method C#getName(); a         | Expected '@method <method>; <tags>'",
 		"@syntaxNode C; tag             | Expected '@syntaxNode <syntaxNode>; <tags>'",
-		"@methd C#getName()             | Unknown keyword '@methd'. Expected @class, @constructor, @field, @membersOf, @method, @synchronized, @syntaxNode, @tag",
-		"@member C                      | Unknown keyword '@member'. Expected @class, @constructor, @field, @membersOf, @method, @synchronized, @syntaxNode, @tag"
+		"@methd C#getName()             | Unknown keyword '@methd'. Expected @class, @constructor, @field, @knownPackage, @membersOf, @method, @synchronized, @syntaxNode, @tag",
+		"@member C                      | Unknown keyword '@member'. Expected @class, @constructor, @field, @knownPackage, @membersOf, @method, @synchronized, @syntaxNode, @tag"
 	})
 	public void testErrors(String entry, String message) {
 		// all errors are reported, but no warnings
@@ -171,6 +175,9 @@ public class JavaTagFileTest
 		"@synchronized C; thread        | Expected '@synchronized <tags>'",
 		// a file can contain notes, so the comments could not get a meaning later if they were ignored
 		"@class C; a // to do           | Comments after '@class' entries are not allowed. Write them in a separate line.",
+		"@knownPackage java.util // all |  Comments after '@knownPackage' entries are not allowed. Write them in a separate line.",
+		"@knownPackage java.util; tag   | Expected '@knownPackage <package>'",
+		"@knownPackage java.util.*      | 'java.util.*' is not correct. Expected 'com.example' for one package or 'com.example.**' for a package with all its subpackages.",
 		"@synchronized a //             | Comments after '@synchronized' entries are not allowed. Write them in a separate line."
 	})
 	public void testWrongParameters(String line, String message) {
@@ -232,6 +239,27 @@ public class JavaTagFileTest
 		assertEquals(Collections.singleton("getName"), getTaggedMembers(createParser(file), "c.getName(); list.size();"));
 		TagFileException e = assertThrows(TagFileException.class, () -> load("1.1", "@unknown C\n@class C#getName(); tag\n@class C; tag // comment"));
 		assertEquals(Arrays.asList(3, 4), e.getErrors().stream().map(TagFileProblem::getLine).collect(Collectors.toList()));
+	}
+
+	/**
+	 * The declarations of all files and of the settings are combined
+	 */
+	@Test
+	public void testKnownPackages() throws Exception {
+		String script = "list.size(); new java.util.concurrent.atomic.AtomicInteger(); new java.io.File(\"a\"); c.getName();";
+		ParserSettingsBuilder settings = ParserSettingsBuilder.create().extension(load("@knownPackage java.lang"));
+		assertEquals(Arrays.asList("size", AtomicInteger.class.getName(), File.class.getName(), "getName"), getUnknown(settings, script));
+		settings.extension(load("@knownPackage java.util.**")).extension(load("@knownPackage java.util"));
+		assertEquals(Arrays.asList(File.class.getName(), "getName"), getUnknown(settings, script));
+		settings.knownPackage("java.io");
+		assertEquals(Arrays.asList("getName"), getUnknown(settings, script));
+	}
+
+	private static List<String> getUnknown(ParserSettingsBuilder settings, String script) {
+		return Parsers.createParserBuilder(settings.build()).variables(createVariables()).createCodeParser().getConstructs(script).getUses().stream()
+			.filter(use -> use.getKind() != AccessKind.REFERENCE && use.getTags().contains(JavaConstructs.UNKNOWN_PACKAGE_TAG))
+			.map(use -> use.getConstruct() instanceof Class ? ((Class<?>) use.getConstruct()).getName() : ((java.lang.reflect.Member) use.getConstruct()).getName())
+			.collect(Collectors.toList());
 	}
 
 	@Test
@@ -346,7 +374,7 @@ public class JavaTagFileTest
 	}
 
 	private static CodeParser createParser(JavaTagFile... files) {
-		ParserSettingsBuilder settings = ParserSettingsBuilder.create().importClasses(Channel.class, ChannelBase.class);
+		ParserSettingsBuilder settings = ParserSettingsBuilder.create().reportUnknownPackages(false).importClasses(Channel.class, ChannelBase.class);
 		for (JavaTagFile file : files) {
 			settings.extension(file);
 		}

@@ -194,6 +194,7 @@ public class AccessTargetsTest
 	private ParserSettingsBuilder createSettings() {
 		try {
 			return ParserSettingsBuilder.create()
+				.reportUnknownPackages(false)
 				.importClasses(App.class, SpecialApp.class, Label.class, ScriptRunner.class, SpecialRunner.class)
 				.tag(ScriptRunner.class, "critical")
 				.accessTargets(App.class.getMethod("create", Class.class), call -> Collections.singletonList(AccessTarget.call(call.getArgument(0))))

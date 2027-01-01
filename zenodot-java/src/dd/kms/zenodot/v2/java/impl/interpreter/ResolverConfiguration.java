@@ -18,9 +18,13 @@ import dd.kms.zenodot.v2.java.api.completion.CompletionProvider;
 import dd.kms.zenodot.v2.java.api.completion.StringLiteralCompletionProvider;
 import dd.kms.zenodot.v2.java.api.eval.NodeHandler;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
+import dd.kms.zenodot.v2.java.api.tags.JavaConstructs;
+import dd.kms.zenodot.v2.java.api.tags.PackagePattern;
+import dd.kms.zenodot.v2.java.api.tags.PackageRef;
 import dd.kms.zenodot.v2.java.common.ReflectionUtils;
 import dd.kms.zenodot.v2.java.impl.utils.ClassUtils;
 import dd.kms.zenodot.v2.java.syntax.JavaGrammar;
+import dd.kms.zenodot.v2.java.syntax.nodes.SynchronizedNode;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
@@ -45,6 +49,7 @@ public final class ResolverConfiguration implements ResolverBuilder
 	private final Tags.Builder														tagsBuilder					= Tags.builder().inheritance(TagInheritance::getAncestors);
 	private final AccessTargets.Builder												accessTargetsBuilder		= AccessTargets.builder().inheritance(TagInheritance::getAncestors);
 	private final List<AccessListener>												accessListeners				= new ArrayList<>();
+	private final KnownPackages														knownPackages				= new KnownPackages();
 
 	/**
 	 * The node classes the Java handlers are registered for. Nodes whose handler is registered for another class
@@ -73,6 +78,9 @@ public final class ResolverConfiguration implements ResolverBuilder
 			extension.configure(grammarBuilder, this);
 		}
 		grammar = grammarBuilder.build();
+		if (settings.isReportUnknownPackages()) {
+			tagsBuilder.rule(JavaConstructs.UNKNOWN_PACKAGE_TAG, this::findUnknownPackage);
+		}
 		tags = tagsBuilder.build();
 		accessTargets = accessTargetsBuilder.generalProvider(ResolverConfiguration::getCreatedClass).build();
 		frozen = true;
@@ -84,6 +92,16 @@ public final class ResolverConfiguration implements ResolverBuilder
 
 	public Tags getTags() {
 		return tags;
+	}
+
+	/**
+	 * The host has registered the extension itself, so its syntax is known
+	 */
+	@Nullable
+	private PackageRef findUnknownPackage(Object construct) {
+		boolean isSyntax = construct == SynchronizedNode.class
+			|| construct instanceof Class && Node.class.isAssignableFrom((Class<?>) construct) && isExtensionNodeClass(((Class<?>) construct).asSubclass(Node.class));
+		return isSyntax ? null : knownPackages.findUnknownPackage(construct);
 	}
 
 	AccessTargets getAccessTargets() {
@@ -220,6 +238,13 @@ public final class ResolverConfiguration implements ResolverBuilder
 	public ResolverBuilder tagDescription(String tag, String description) {
 		checkNotFrozen();
 		tagsBuilder.description(tag, description);
+		return this;
+	}
+
+	@Override
+	public ResolverBuilder knownPackage(String packagePattern) {
+		checkNotFrozen();
+		knownPackages.add(PackagePattern.parse(packagePattern));
 		return this;
 	}
 

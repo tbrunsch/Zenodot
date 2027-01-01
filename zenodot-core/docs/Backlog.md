@@ -7,25 +7,7 @@ Script, Java 8, Java > 8, Extras, Tags, Agents, Docs.
 
 ## P1: run typical agent scripts safely
 
-Two items are open. They need a design first.
-
-### Packages the host has thought about
-
-Theme: Security, Tags.
-
-**Problem:** what has no tag is not noticed. Nobody has looked at most of the packages on the class path of a large application, and a new library adds more. An access to them looks as harmless as
-an access to a method that has been reviewed.
-
-**Idea:** the host declares the packages it has thought about. This does not mean "allowed": the dangerous members of these packages have tags. An access to any other package gets a tag such as `unknown package`, and the listener decides, like for
-`unknown target`. Zenodot does not reject anything by itself.
-
-**To decide:**
-- **Subpackages:** does `com.example` include `com.example.internal`? A new subpackage would then count as reviewed.
-- **No question twice:** creating an object is an access to the constructor and to the class. Only one of them should get the tag.
-- **Inherited members:** `channel.toString()` can be declared in `Object`, in `Channel` or in a class of another package. Which one counts?
-- **Place:** in the tag file, next to the tags of the package, or in the settings?
-
-**Limit:** a dangerous method that is added to a reviewed package is not noticed.
+One item is open. It needs a design first.
 
 ### Remembered decisions
 
@@ -74,7 +56,7 @@ application against scripts.
 
 | Item | Theme | Note |
 |---|---|---|
-| Packages in tag files | Tags | There is no entry for all classes of a package. A placeholder like `ClassMembers` would be easy to add, but it allows too much: `java.lang` contains `Runtime` and `ProcessBuilder`. |
+| Packages in tag files | Tags | Tags cannot be assigned to all classes of a package (`@knownPackage` only says that somebody has looked at it). A placeholder like `ClassMembers` would be easy to add, but it allows too much: `java.lang` contains `Runtime` and `ProcessBuilder`. |
 | Arguments in tag files | Security, Tags | A tag file could name the argument that matters for a call, e.g. the file for `@constructor java.io.FileOutputStream(*)`. Then messages and rules know what is critical, and this knowledge is in one place. The same syntax could declare simple targets such as "argument 0 is the class that is created", for which a host needs an `AccessTargetProvider` today. |
 | Rules with a function | Security, Tags | `TagRules` only looks at tags. A rule such as `access -> isInDirectory(access, directory) ? ALLOW : ASK` could look at the values, too. It can only decide at runtime, because most values are not known in a check. Fits well to the arguments in tag files. |
 | Fields that can only be read | Tags | A tag on a field applies to reading and writing. An entry form such as `Channel#unit (read)` would need tags that depend on the `AccessKind`. For now, a host needs its own listener for this. |
