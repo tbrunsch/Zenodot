@@ -17,6 +17,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -207,6 +210,57 @@ public class JavaTagFileTest
 		assertEquals(0, Channel.numChannels);
 		parser.evaluate("Channel.Initialized.touch();");
 		assertEquals(-1, Channel.numChannels);
+	}
+
+	/**
+	 * The members of a class can only be read if the classes in their signatures exist, e.g. those of an optional library
+	 */
+	@Test
+	public void testMissingLibrary() throws Exception {
+		ClassLoader loader = new ClassLoader(getClass().getClassLoader()) {
+			@Override
+			protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+				if (name.equals(Library.class.getName())) {
+					throw new ClassNotFoundException(name);
+				}
+				if (!name.startsWith("dd.kms.zenodot.")) {
+					return super.loadClass(name, resolve);
+				}
+				Class<?> loadedClass = findLoadedClass(name);
+				return loadedClass != null ? loadedClass : findClass(name);
+			}
+
+			@Override
+			protected Class<?> findClass(String name) throws ClassNotFoundException {
+				try (InputStream stream = getResourceAsStream(name.replace('.', '/') + ".class")) {
+					if (stream == null) {
+						throw new ClassNotFoundException(name);
+					}
+					ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+					byte[] buffer = new byte[4096];
+					for (int length = stream.read(buffer); length >= 0; length = stream.read(buffer)) {
+						bytes.write(buffer, 0, length);
+					}
+					return defineClass(name, bytes.toByteArray(), 0, bytes.size());
+				} catch (IOException e) {
+					throw new ClassNotFoundException(name, e);
+				}
+			}
+		};
+		String text = "tag file v1.0\n" + LibraryUser.class.getName() + "#read(*) tag\n" + LibraryUser.class.getName() + " tag\njava.util.List#size() tag";
+		Object tagFile = loader.loadClass(TagFile.class.getName()).getMethod("parse", String.class).invoke(null, text);
+		Object file = loader.loadClass(JavaTagFile.class.getName()).getMethod("load", tagFile.getClass()).invoke(null, tagFile);
+		List<?> warnings = (List<?>) file.getClass().getMethod("getWarnings").invoke(file);
+		assertEquals(1, warnings.size(), warnings::toString);
+		String message = (String) warnings.get(0).getClass().getMethod("getMessage").invoke(warnings.get(0));
+		assertTrue(message.startsWith("The members of class '" + LibraryUser.class.getName() + "' cannot be read: java.lang.NoClassDefFoundError"), message);
+	}
+
+	public static class Library {}
+
+	public static class LibraryUser
+	{
+		public void read(Library library) {}
 	}
 
 	@Test

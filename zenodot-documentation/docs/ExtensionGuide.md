@@ -232,7 +232,7 @@ ParserSettings settings = ParserSettingsBuilder.create()
   to `Channel` or its super types later.
 - Static members need the class that declares them. There is no entry for all classes of a package.
 - Wrong syntax and circular relations lead to a `TagFileException` with all errors. An entry whose class or member does not exist is ignored and listed in
-  `getWarnings()`. Check them: an access to such a member is not noticed.
+  `getWarnings()`, and so is one whose class needs a library that is missing. Check them: an access to such a member is not noticed.
 - Loading a file does not initialize the classes. They are found with the class loader of Zenodot, like the classes in a script.
 
 Several files can be used together: add one extension for each.

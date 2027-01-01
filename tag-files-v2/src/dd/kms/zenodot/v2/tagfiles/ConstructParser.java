@@ -55,7 +55,15 @@ final class ConstructParser
 			throw new InvalidConstructException("Expected '(' after '" + text + "'");
 		}
 		Class<?> clazz = findClass(matcher.group("class"));
-		if (matcher.group("all") != null) {
+		try {
+			return findMembers(clazz, matcher.group("all") != null, name, parameters, isExecutable);
+		} catch (LinkageError e) {
+			throw new UnknownConstructException("The members of class '" + clazz.getName() + "' cannot be read: " + e);
+		}
+	}
+
+	private static Object findMembers(Class<?> clazz, boolean all, String name, String parameters, boolean isExecutable) throws UnknownConstructException {
+		if (all) {
 			return ClassMembers.all(clazz);
 		}
 		if (name == null) {
