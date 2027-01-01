@@ -14,7 +14,7 @@ The [Introduction to the Core](IntroductionCore.md) shows in more depth how to b
 [Introduction to the Java Layer](IntroductionJava.md) how Java code is checked, executed and completed. The
 [Introduction to Security](IntroductionSecurity.md) shows how to protect an application against harmful scripts. The
 [Architecture](Architecture.md) describes the details, and the [Extension Guide](ExtensionGuide.md) shows step by step
-how to write an extension.
+how to write an extension. The [Instructions for AI Agents](AgentInstructions.md) are a text for agents that write scripts.
 
 ## 1. Overview
 
