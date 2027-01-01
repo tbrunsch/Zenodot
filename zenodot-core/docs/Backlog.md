@@ -18,7 +18,7 @@ components with one method. `app.create(Label.class)` is normal. `app.create(Fil
 critical: a component that executes scripts of another language gets around all checks of Zenodot. One tag for `create` is either too
 strict or misses the critical calls. `Method.invoke` has the same problem.
 
-**Today:** a listener can check `Access.getArguments()`, but each listener has to do this itself, and `AllowList` only looks at the tags of the method.
+**Today:** a listener can check `Access.getArguments()`, but each listener has to do this itself.
 
 **Idea:** a provider is registered for a method. Before the call, it gets the object and the arguments and returns what is really accessed, e.g. the class
 `ScriptRunner` for `app.create(ScriptRunner.class)`. The tags of this class can be in the tag file, so the file still shows all rules.
@@ -27,7 +27,7 @@ strict or misses the critical calls. `Method.invoke` has the same problem.
 - **Result of a provider:** constructs, tags or both? For `URL.openStream()`, which reads a file or uses the network, there is no construct to return.
 - **Effect on an allow list:** adding the tags of the target to those of the method is not enough. If `create` is allowed, it would stay allowed for a class without a
   tag. Proposal: the target is a second access, and both must be allowed.
-- **Check before the execution:** `getConstructs()` and `AllowList.check` do not know all arguments. Can they use those that are fixed in the text, e.g. `ScriptRunner.class`? For the
+- **Check before the execution:** `getConstructs()` does not know all arguments. Can they use those that are fixed in the text, e.g. `ScriptRunner.class`? For the
   others, the report should say that the target is unknown, and an allow list should reject the text or leave the decision to the host.
 - **Errors:** if a provider fails or cannot determine the target, the access should be denied.
 - **Arguments in several forms:** a method can also accept a name or an id instead of the class. The provider has to translate them like the application does.
@@ -65,6 +65,7 @@ application against scripts.
 
 | Item | Theme | Note |
 |---|---|---|
+| API description for agents | Agents | An agent writes better scripts if it knows the API. A generator could list the public members of selected classes as Java signatures, with their tags as comments. A first version that listed the members on an allow list was removed on 2027-01-01. To clarify first: what does an agent need, apart from what documentation or tools already offer? |
 | Memory limit | Security | Nothing limits the memory a script allocates, e.g. by a growing list. An `OutOfMemoryError` of an array creation is an exception of the script, but other threads of the host may run out of memory at the same time. |
 | Typed results | Extras | `evaluate` returns `Object`. A variant with an expected type, e.g. `evaluate(text, thisValue, Double.class)`, could convert the result and report a wrong type as error. |
 | Lambda parser with type arguments | Extras | `createLambdaParser` takes the parameter types as classes. With a `JavaType` such as `Function<Channel, Double>`, the parameters and the result would have type arguments. |

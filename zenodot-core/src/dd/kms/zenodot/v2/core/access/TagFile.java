@@ -14,7 +14,7 @@ import java.util.*;
  * A text file that assigns tags to constructs. Example:
  * <pre>
  * // functions of the calculator
- * &#64;tag math -&gt; allowed, fast: Only calculates
+ * &#64;tag math -&gt; harmless, fast: Only calculates
  * &#64;tag file
  *
  * sqrt        math

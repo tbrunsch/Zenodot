@@ -38,8 +38,7 @@ import java.util.Set;
  * Which accesses an entry refers to is described in {@link dd.kms.zenodot.v2.java.api.tags.ClassMembers}.<br>
  * <br>
  * Loading the file loads the classes, but does not initialize them. Entries whose class or member does not exist are ignored and
- * reported by {@link #getWarnings()}. An allow list is still safe then, because it denies what has no tag. But if a
- * tag is used to deny something, check the warnings: the construct is not protected.
+ * reported by {@link #getWarnings()}. Check the warnings: an access to such a construct is not noticed.
  */
 public final class JavaTagFile implements ZenodotExtension
 {
@@ -91,8 +90,8 @@ public final class JavaTagFile implements ZenodotExtension
 	 * file {@code jdk-tags.txt}. Which members exist depends on the version of Java, so
 	 * {@link #getWarnings()} is usually not empty.<br>
 	 * <br>
-	 * The file names what is known to be dangerous. This helps to ask a user before an access or to find dangerous entries of an allow
-	 * list, but forbidding these members does not protect an application: other libraries are missing, and so are members nobody has thought of.
+	 * The file names what is known to be dangerous. This helps to ask a user before an access, but it is only
+	 * one layer of protection: other libraries are missing, and so are members nobody has thought of.
 	 */
 	public static JavaTagFile jdk() {
 		return loadResource("jdk-tags.txt");
@@ -120,17 +119,6 @@ public final class JavaTagFile implements ZenodotExtension
 	 */
 	public List<TagFileProblem> getWarnings() {
 		return warnings;
-	}
-
-	TagFile getFile() {
-		return file;
-	}
-
-	/**
-	 * The constructs are {@link dd.kms.zenodot.v2.java.api.tags.ClassMembers} and classes.
-	 */
-	Map<Object, Set<String>> getTagsByConstruct() {
-		return tagsByConstruct;
 	}
 
 	@Override

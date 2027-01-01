@@ -14,13 +14,11 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.InputStreamReader;
 import java.io.Reader;
-import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -98,23 +96,6 @@ public class SecurityTagsTest
 		EvaluationException e = assertThrows(EvaluationException.class, () -> parser.evaluate("delete();", file.toFile()));
 		assertInstanceOf(SecurityException.class, e.getCause());
 		assertTrue(Files.exists(file));
-	}
-
-	/**
-	 * Finds the members an allow list should not contain, see the Extension Guide
-	 */
-	@Test
-	public void testCheckAllowList() throws Exception {
-		JavaTagFile allowList = JavaTagFile.load(TagFile.parse("java.util.List#* allowed\njava.util.List#size() harmless"));
-		CodeParser parser = Parsers.createCodeParser(ParserSettingsBuilder.create().extension(JDK).extension(allowList).build());
-		Set<String> dangerousMembers = new TreeSet<>();
-		for (Method method : List.class.getMethods()) {
-			Set<String> tags = parser.getTags().getTags(method, List.class, true);
-			if (tags.contains("allowed") && tags.contains("security")) {
-				dangerousMembers.add(method.getName() + " " + new TreeSet<>(tags));
-			}
-		}
-		assertEquals(Collections.singleton("parallelStream [allowed, security, thread]"), dangerousMembers);
 	}
 
 	/**

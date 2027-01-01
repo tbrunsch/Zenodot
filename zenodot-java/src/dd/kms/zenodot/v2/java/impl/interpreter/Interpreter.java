@@ -156,7 +156,7 @@ public final class Interpreter
 	}
 
 	private static ConstructReport createConstructReport(RunState analysis, List<Diagnostic> errors) {
-		return new ConstructReport(ImmutableList.copyOf(analysis.constructUses.values()), errors, analysis.unresolvedUntilRuntime);
+		return new ConstructReport(ImmutableList.copyOf(analysis.constructUses.values()), errors, analysis.unresolvedUntilRuntime, analysis.config.getTags());
 	}
 
 	/**

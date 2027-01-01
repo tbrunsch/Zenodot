@@ -1,7 +1,6 @@
 package dd.kms.zenodot.documentation;
 
-import dd.kms.zenodot.v2.core.access.AccessKind;
-import dd.kms.zenodot.v2.core.access.ConstructUse;
+import dd.kms.zenodot.v2.core.access.Access;
 import dd.kms.zenodot.v2.core.eval.ExecutionAbortedError;
 import dd.kms.zenodot.v2.core.eval.RunGuard;
 import dd.kms.zenodot.v2.java.api.CodeParser;
@@ -14,6 +13,7 @@ import dd.kms.zenodot.v2.java.api.Variables;
 import dd.kms.zenodot.v2.java.api.result.ConstructReport;
 import dd.kms.zenodot.v2.java.api.settings.ParserSettingsBuilder;
 import dd.kms.zenodot.v2.java.types.JavaTypes;
+import dd.kms.zenodot.v2.tagfiles.JavaTagFile;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -25,8 +25,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -52,24 +52,52 @@ public class SecurityIntroductionTest
 	private final List<Channel>	channels		= new ArrayList<>(Arrays.asList(channel, new Channel("B1")));
 
 	/**
-	 * Otherwise, the first script that needs a class by its name also needs the time for building the class index
+	 * Otherwise, the first script that needs a class by its name also needs the time for building the class index. The same holds for the
+	 * classes of Zenodot, so the first script gets more time.
 	 */
 	@BeforeAll
-	public static void preloadClasses() {
+	public static void warmUp() throws Exception {
 		Parsers.preloadClasses();
+		new SecurityIntroductionTest().createParser(createSettings(access -> true).timeout(Duration.ofSeconds(20))).evaluate(COUNT_SCRIPT);
 	}
 
 	/*
-	 * Forbidding
+	 * Asking the user
 	 */
-	private static ParserSettingsBuilder forbidDelete() {
+	private static ParserSettingsBuilder createSettings(Predicate<Access> askUser) throws NoSuchMethodException {
 		return ParserSettingsBuilder.create()
-			.importClasses(Channel.class)
+			.extension(JavaTagFile.jdk())
+			.extension(JavaTagFile.zenodot())
+			.tag(Channel.class.getMethod("delete"), "deletion")
+			.tagRelation("deletion", "security")
+			.timeout(Duration.ofSeconds(1))
 			.accessListener(access -> {
-				if (access.getConstruct().toString().contains("Channel.delete")) {
-					throw new SecurityException("delete() is not allowed");
+				if (access.getTags(true).contains("security") && !askUser.test(access)) {
+					throw new SecurityException("The user has refused the access");
 				}
 			});
+	}
+
+	/**
+	 * The user is only asked before {@code delete()}. What has happened before remains.
+	 */
+	@Test
+	public void testQuestion() throws Exception {
+		List<String> questions = new ArrayList<>();
+		CodeParser parser = createParser(createSettings(access -> !questions.add(access.getConstruct().toString())));
+		assertEquals(1, parser.evaluate(COUNT_SCRIPT));
+		assertEquals(0, questions.size());
+
+		EvaluationException e = assertThrows(EvaluationException.class, () -> parser.evaluate(HARMFUL_SCRIPT));
+		assertInstanceOf(SecurityException.class, e.getCause());
+		assertEquals(1, questions.size());
+		assertTrue(questions.get(0).endsWith("Channel.delete()"), questions.get(0));
+		assertEquals("x", channel.getName());
+		assertFalse(channel.deleted);
+
+		// the user agrees
+		createParser(createSettings(access -> true)).evaluate(HARMFUL_SCRIPT);
+		assertTrue(channel.deleted);
 	}
 
 	@ParameterizedTest
@@ -77,78 +105,29 @@ public class SecurityIntroductionTest
 		"channels.get(0).delete();",
 		"channels.forEach(c -> c.delete());",
 		"channels.forEach(Channel::delete);",
-		"try { channels.get(0).delete(); } catch (Throwable t) { }"
-	})
-	public void testForbiddenMember(String script) {
-		EvaluationException e = assertThrows(EvaluationException.class, () -> createParser(forbidDelete()).evaluate(script));
-		assertInstanceOf(SecurityException.class, e.getCause());
-		assertFalse(channel.deleted);
-	}
-
-	@ParameterizedTest
-	@ValueSource(strings = {
+		"try { channels.get(0).delete(); } catch (Throwable t) { }",
 		"Channel.class.getMethod(\"delete\").invoke(channels.get(0));",
 		"new java.beans.Expression(channels.get(0), \"delete\", new Object[0]).getValue();",
 		"import dd.kms.zenodot.v2.java.api.*; import dd.kms.zenodot.v2.java.api.settings.*;"
 			+ " Parsers.createCodeParser(ParserSettingsBuilder.create().build()).evaluate(\"delete();\", channels.get(0));"
 	})
-	public void testBypass(String script) throws Exception {
-		createParser(forbidDelete()).evaluate(script);
-		assertTrue(channel.deleted);
-
-		channel.deleted = false;
-		EvaluationException e = assertThrows(EvaluationException.class, () -> createParser(allowList().importClasses(Channel.class)).evaluate(script));
+	public void testWaysAroundTheQuestion(String script) throws Exception {
+		CodeParser parser = createParser(createSettings(access -> false));
+		assertTrue(needsAttention(parser, script));
+		EvaluationException e = assertThrows(EvaluationException.class, () -> parser.evaluate(script));
 		assertInstanceOf(SecurityException.class, e.getCause());
 		assertFalse(channel.deleted);
 	}
 
-	/*
-	 * Allowing
-	 */
-	private static ParserSettingsBuilder allowList() throws NoSuchMethodException {
-		return ParserSettingsBuilder.create()
-			.tag(Channel.class.getMethod("getName"), "allowed")
-			.tag(Channel.class.getMethod("rename", String.class), "allowed")
-			.tag(String.class.getMethod("startsWith", String.class), "allowed")
-			.tag(Iterable.class.getMethod("iterator"), "allowed")
-			.timeout(Duration.ofSeconds(1))
-			.accessListener(access -> {
-				if (!access.getTags(true).contains("allowed")) {
-					throw new SecurityException(access.getConstruct() + " is not allowed");
-				}
-			});
-	}
-
-	@Test
-	public void testAllowList() throws Exception {
-		CodeParser parser = createParser(allowList());
-		assertEquals(1, parser.evaluate(COUNT_SCRIPT));
-
-		// what has happened before the denied access remains
-		assertThrows(EvaluationException.class, () -> parser.evaluate(HARMFUL_SCRIPT));
-		assertEquals("x", channel.getName());
-		assertFalse(channel.deleted);
-	}
-
 	/**
-	 * An allowed method can call others, which Zenodot does not see
+	 * Zenodot does not see what a method without a tag calls
 	 */
 	@Test
-	public void testAllowedMethodCallsOthers() throws Exception {
-		assertThrows(EvaluationException.class, () -> createParser(allowList()).evaluate("return \"\" + channels;"));
-		CodeParser parser = createParser(allowList().tag(String.class.getMethod("valueOf", Object.class), "allowed"));
-		assertEquals("[A1, B1]", parser.evaluate("return String.valueOf(channels);"));
-	}
-
-	/**
-	 * A tag also applies to the methods that override the tagged one
-	 */
-	@Test
-	public void testTagIsInherited() throws Exception {
+	public void testUntaggedMethodCallsOthers() throws Exception {
 		Variables variables = Variables.create().createVariable("task", Runnable.class, (Runnable) channel::delete, true);
-		CodeParser parser = Parsers.createParserBuilder(allowList().tag(Runnable.class.getMethod("run"), "allowed").build()).variables(variables).createCodeParser();
-		// the body of a lambda is still checked
-		assertThrows(EvaluationException.class, () -> parser.evaluate("Runnable r = () -> System.gc(); r.run();"));
+		CodeParser parser = Parsers.createParserBuilder(createSettings(access -> false).build()).variables(variables).createCodeParser();
+		// the body of a lambda is checked
+		assertThrows(EvaluationException.class, () -> parser.evaluate("Runnable r = () -> System.exit(0); r.run();"));
 		parser.evaluate("task.run();");
 		assertTrue(channel.deleted);
 	}
@@ -156,30 +135,20 @@ public class SecurityIntroductionTest
 	/*
 	 * Checking in advance
 	 */
-	private static List<String> findForbiddenMembers(CodeParser parser, String script) throws ParseException {
-		ConstructReport report = parser.getConstructs(script, null);
-		if (!report.isComplete()) {
-			throw new IllegalArgumentException("The script has errors: " + report.getErrors());
-		}
-		return report.getUses().stream()
-			.filter(use -> use.getKind() != AccessKind.REFERENCE)
-			.filter(use -> !parser.getTags().getEffectiveTags(use.getTags()).contains("allowed"))
-			.map(ConstructUse::getConstruct)
-			.map(Object::toString)
-			.collect(Collectors.toList());
+	private static boolean needsAttention(CodeParser parser, String script) {
+		ConstructReport report = parser.getConstructs(script);
+		return !report.isComplete() || report.getTags().contains("security");
 	}
 
 	@Test
 	public void testCheckInAdvance() throws Exception {
-		CodeParser parser = createParser(allowList());
-		assertEquals(new ArrayList<>(), findForbiddenMembers(parser, COUNT_SCRIPT));
-		List<String> forbiddenMembers = findForbiddenMembers(parser, HARMFUL_SCRIPT);
-		assertEquals(1, forbiddenMembers.size());
-		assertTrue(forbiddenMembers.get(0).endsWith("Channel.delete()"), forbiddenMembers.get(0));
+		CodeParser parser = createParser(createSettings(access -> false));
+		assertFalse(needsAttention(parser, COUNT_SCRIPT));
+		assertTrue(needsAttention(parser, HARMFUL_SCRIPT));
 		assertEquals("A1", channel.getName());
 
-		// an error could hide accesses, so such a script must be rejected
-		assertThrows(IllegalArgumentException.class, () -> findForbiddenMembers(parser, "channels.foo().delete();"));
+		// an error could hide accesses
+		assertTrue(needsAttention(parser, "channels.foo().delete();"));
 	}
 
 	/*
@@ -191,7 +160,7 @@ public class SecurityIntroductionTest
 		"while (true) { try { while (true) { } } catch (Throwable t) { } finally { while (true) { } } }"
 	})
 	public void testTimeout(String script) throws Exception {
-		CodeParser parser = createParser(allowList().timeout(Duration.ofMillis(100)));
+		CodeParser parser = createParser(createSettings(access -> true).timeout(Duration.ofMillis(100)));
 		assertThrows(ExecutionAbortedException.class, () -> parser.evaluate(script));
 	}
 
@@ -218,7 +187,7 @@ public class SecurityIntroductionTest
 
 	@Test
 	public void testStackOverflowInApplication() throws Exception {
-		CodeParser parser = createParser(allowList().tag(Channel.class.getMethod("update"), "allowed").timeout(Duration.ofSeconds(20)));
+		CodeParser parser = createParser(createSettings(access -> true).timeout(Duration.ofSeconds(20)));
 		parser.evaluate("int f(Channel c) { c.update(); try { return f(c); } catch (StackOverflowError e) { return 1; } } f(first);");
 		assertEquals(channel.startedUpdates, channel.finishedUpdates + 1);
 	}
@@ -228,7 +197,7 @@ public class SecurityIntroductionTest
 	 */
 	@Test
 	public void testReturnedLambda() throws Exception {
-		CodeParser parser = createParser(allowList().timeout(Duration.ofMillis(100)));
+		CodeParser parser = createParser(createSettings(access -> false).timeout(Duration.ofSeconds(20)));
 		Supplier<?> delete = (Supplier<?>) parser.evaluate("java.util.function.Supplier<Integer> s = () -> { first.delete(); return 1; }; return s;");
 		assertThrows(RuntimeException.class, delete::get);
 		assertFalse(channel.deleted);

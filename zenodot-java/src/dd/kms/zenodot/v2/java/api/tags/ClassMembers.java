@@ -10,7 +10,7 @@ import java.util.Objects;
 
 /**
  * Stands for one, several or all members of a class when assigning tags, e.g.
- * {@code settingsBuilder.tag(ClassMembers.all(Channel.class), "allowed")}. It is no construct a script accesses, so it never
+ * {@code settingsBuilder.tag(ClassMembers.all(Channel.class), "measurement")}. It is no construct a script accesses, so it never
  * appears in a {@link dd.kms.zenodot.v2.core.access.ConstructUse} or {@link dd.kms.zenodot.v2.core.access.Access}.<br>
  * <br>
  * <b>Which accesses are meant?</b> The object whose member is accessed must be an instance of the class, and the class itself must

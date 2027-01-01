@@ -8,8 +8,8 @@ All examples are taken from tests, so they compile and work:
 | Example | Test |
 |---|---|
 | Tags | `zenodot-java-tests/.../tests/v2/TagTest` |
-| Access listeners, allow list | `zenodot-java-tests/.../tests/v2/AccessListenerTest` |
-| Tag files | `tag-files-v2-tests/.../JavaTagFileTest`, `AllowListTest`, `ApiDescriptionTest`, `SecurityTagsTest` |
+| Access listeners | `zenodot-java-tests/.../tests/v2/AccessListenerTest` |
+| Tag files | `tag-files-v2-tests/.../JavaTagFileTest`, `SecurityTagsTest`, `TagBypassTest` |
 | String literal completions | `zenodot-java-tests/.../tests/v2/StringLiteralExtensionTest` |
 | Operator `?.` | `zenodot-java-tests/.../tests/v2/SafeNavigationExtensionTest` |
 | Syntax with raw characters | module `custom-hierarchy-v2` |
@@ -67,32 +67,33 @@ ParserSettings settings = ParserSettingsBuilder.create()
 
 Extensions register tags and listeners with the methods of the same names of `ResolverBuilder`.
 
-An allow list is a tag, too. The listener blocks everything that does not have it (default-deny). Prefer it to blocking
-certain tags if scripts are not trusted: a construct that nobody has thought of is then blocked instead of allowed. Among
-these are the classes of Zenodot itself, with which a script could create a parser without any listener.
+Do not compare `access.getConstruct()` with a set of methods instead: in expressions under mixed and dynamic
+typing, `list.clear()` calls the method of the runtime class, e.g. `ArrayList.clear()`, which is not equal to
+`List.clear()`. Overriding methods inherit the tag.
+
+For scripts that only need a small API, a listener can also deny every access without a certain tag, because it is called for all accesses:
 
 ```java
 ParserSettings settings = ParserSettingsBuilder.create()
-	.tag(List.class.getMethod("size"), "allowed")
+	.tag(List.class.getMethod("size"), "reading")
 	.accessListener(access -> {
-		if (!access.getTags(true).contains("allowed")) {
+		if (!access.getTags(true).contains("reading")) {
 			throw new SecurityException(access.getConstruct() + " is not allowed");
 		}
 	})
 	.build();
 ```
 
-Do not compare `access.getConstruct()` with a set of methods instead: in expressions under mixed and dynamic
-typing, `list.size()` calls the method of the runtime class, e.g. `ArrayList.size()`, which is not equal to
-`List.size()`. Overriding methods inherit the tag.
+This is not practical for a large application, see [How much protection is enough?](IntroductionSecurity.md#8-how-much-protection-is-enough).
 
 - `parser.getConstructs(text, thisValue)` and `compiledExpression.getConstructs()` return a `ConstructReport`. Its uses
   are all constructs in the text, tagged or not, with source range and tags, e.g. to underline tagged ones while the
-  user types or to check a script against an allow list before it runs. Nothing is executed. The report also contains
+  user types. `report.getTags()` returns the tags of everything the text accesses, including those they belong to, e.g. to ask the user before a script
+  runs. Nothing is executed. The report also contains
   classes and packages (`String` in `String.valueOf(n)`, but not primitive types); the listener only gets members and
   node classes, because naming a class has no effect at runtime.
 - `report.isComplete()` is false if the text has errors (`getErrors()`) or if a member of an expression is only
-  resolved at runtime (dynamic typing). Uses may be missing then, so a host that checks texts in advance must reject them.
+  resolved at runtime (dynamic typing). Uses may be missing then, so a host must not take the text for harmless.
   For expressions under mixed and dynamic typing, the execution may also select another overload than the report shows.
   Code always has static typing, so its execution uses the overloads of the report. The listener sees every access as it
   happens; the report is an additional check, no replacement.
@@ -105,23 +106,21 @@ typing, `list.size()` calls the method of the runtime class, e.g. `ArrayList.siz
 - Tags are inherited: a tag on a method applies to the methods overriding or implementing it, a tag on a class or interface to its
   subtypes. A tag on a class does not apply to its members; `JavaConstructs.getDeclaringClass(construct)` gives the
   class whose tags a listener may check as well.
-- To tag several members at once, use `ClassMembers`: `.tag(ClassMembers.all(Channel.class), "allowed")`, `ClassMembers.methods(Channel.class, "rename")` for all
+- To tag several members at once, use `ClassMembers`: `.tag(ClassMembers.all(Channel.class), "measurement")`, `ClassMembers.methods(Channel.class, "rename")` for all
   overloads, or `ClassMembers.member(Channel.class, toString)` for `toString()` of channels only. The object must be an instance of the class, and the class itself must
   have the member: all members of `List` include `size()` of an `ArrayList`, but not `trimToSize()`. Members that are added to the class or a super type
-  later are included without a decision.
+  later are included, too.
 - For `Object o = channel; o.toString();`, the listener gets the tags of `Channel.toString()`, too, because this method is executed. The report only knows
-  the declared type `Object`. So a check in advance can reject a script that the listener would allow, but not the other way round because of this rule.
+  the declared type `Object`, so these tags are missing there.
 - Naming a class does not initialize it: its static initializer runs on the first access to a static member or
-  constructor during an execution, after the listeners have allowed it. Analysis and completion do not read static
+  constructor during an execution, after the listeners have been called. Analysis and completion do not read static
   field values; they use the declared type.
 - Reading and writing the elements of an array and reading its `length` is not reported. The array itself comes from an
-  access the listener has seen. So whoever allows a member that returns an array also allows changing its elements, even if the
-  field is final.
+  access the listener has seen. So a script can change the elements of each array it gets, even if the field is final.
 - Calls that Java makes on the script's behalf are reported as well: `iterator()` in an enhanced `for`, `toString()` of an object in a string
-  concatenation, and `close()` in a `try` statement with resources. An allow list for normal scripts needs the tag on
-  `Iterable.iterator()` and `Object.toString()`; all classes inherit it.
+  concatenation, and `close()` in a `try` statement with resources.
 - Limits: Zenodot only sees what appears in the text. Code inside called methods and calls via reflection are not reported.
-  Listeners are a protection layer, but no sandbox: an allowed method may itself do anything.
+  Listeners are one layer of protection, but no sandbox: a method without a tag may do anything.
 
 ### Tag files
 
@@ -129,8 +128,8 @@ With many members, a text file is easier to maintain than calls of `tag`. The mo
 
 ```
 // Channel scripts of the analysis agent
-@tag read -> allowed: Reads measurement data
-@tag write access -> allowed: Changes channels
+@tag read: Reads measurement data
+@tag write access -> security: Changes channels
 
 com.example.Channel#getName()                 read
 com.example.Channel#rename(java.lang.String)  write access
@@ -146,7 +145,7 @@ ParserSettings settings = ParserSettingsBuilder.create()
 ```
 
 - An entry consists of a construct, whitespace and one or more tags, separated by commas.
-- `@tag` describes a tag: `@tag write access -> allowed, dangerous: Changes channels`. The tags after `->` are those it belongs to, like in `tagRelation`.
+- `@tag` describes a tag: `@tag write access -> security, undoable: Changes channels`. The tags after `->` are those it belongs to, like in `tagRelation`.
   They are optional, and so are the description and the whole line. A tag without such a line is no error, so check the spelling.
 - Comments are separate lines that start with `//`. The file is in UTF-8.
 
@@ -163,55 +162,13 @@ ParserSettings settings = ParserSettingsBuilder.create()
   method `add(E)` of a list is `java.util.List#add(java.lang.Object)`.
 - The entries follow the rules of `ClassMembers` (see above). `com.example.Channel#toString()` means `toString()` of channels only.
 - `Channel#*` contains everything that could also be a single entry, including inherited methods such as `getClass()`, and methods that are added
-  to `Channel` or its super types later. Prefer single entries if scripts are not trusted.
+  to `Channel` or its super types later.
 - Static members need the class that declares them. There is no entry for all classes of a package.
 - Wrong syntax and circular relations lead to a `TagFileException` with all errors. An entry whose class or member does not exist is ignored and listed in
-  `getWarnings()`. For an allow list, this is safe, because the member is denied. If a tag is used to deny something, then the member is not protected.
+  `getWarnings()`. Check them: an access to such a member is not noticed.
 - Loading a file does not initialize the classes. They are found with the class loader of Zenodot, like the classes in a script.
 
 Several files can be used together: add one extension for each.
-
-`AllowList` is the listener for an allow list together with the check in advance. It works with all tags of the settings, no matter whether they come
-from a file:
-
-```java
-AllowList allowList = AllowList.forTag("allowed");
-ParserSettings settings = ParserSettingsBuilder.create()
-	.extension(file)
-	.extension(allowList)
-	.build();
-CodeParser parser = Parsers.createCodeParser(settings);
-
-List<Diagnostic> problems = allowList.check(parser, script);
-if (problems.isEmpty()) {
-	parser.evaluate(script);
-}
-```
-
-- As an extension, it denies every access to a construct that neither has the tag nor a tag that belongs to it.
-- `check` returns all errors of the script and all accesses that are not allowed, with their positions, e.g. to return them to an agent. A script with
-  an error is never accepted, because it could hide accesses. Nothing is executed.
-- The check does not replace the extension, because only the listener sees what really happens.
-
-An agent writes better scripts if it knows what is allowed. `ApiDescription.create(allowList, file)` creates a text for its prompt:
-
-```
-Tags:
-  read: Reads measurement data
-  write access: Changes channels
-
-class com.example.Channel
-  String getName()  // read
-  void rename(String)  // write access
-
-interface Iterable<T>
-  java.util.Iterator<T> iterator()  // read
-```
-
-- Classes of `java.lang` have no package name, all others are qualified. A field without `final` can be written. Parameters only have names if the class
-  has been compiled with `-parameters`.
-- The description contains the public members that the files allow, not what `ParserSettingsBuilder.tag` allows in addition. For `Channel#*`, it omits the
-  methods of `Object`, unless `Channel` overrides them.
 
 #### Security tags for Java and Zenodot
 
@@ -255,35 +212,22 @@ user, the single tags are usually better, because `security` also contains calls
 | `environment` | `security` | `System.getenv`, `System.getProperty` |
 | `desktop` | `security` | `Robot`, clipboard, printers |
 
-- **The files do not replace an allow list.** They name what is known to be dangerous. Other libraries are missing, and so are members nobody has thought of.
-  See [Why forbidding is not enough](IntroductionSecurity.md#2-why-forbidding-is-not-enough).
+- **The files are only one layer of protection.** They name what is known to be dangerous. Other libraries are missing, and so are members nobody has thought of.
+  See [What tags do not see](IntroductionSecurity.md#4-what-tags-do-not-see).
 - A tag says what a call can cause, either directly or later without another tagged call. Example: if an application reads a file automatically after a
   script has set it, the setter gets the tag `file read`, not only `file reference`.
 - Only opening a file or a connection has a tag, not each later `read` or `write` of the stream.
 - The JDK file covers Java 8 to 25. Members the running version does not have are listed in `getWarnings()`, so the list is usually not empty.
 
-They also help to check an allow list. This finds the members of `List` that need attention, although an entry such as `java.util.List#*` allows them:
-
-```java
-for (Method method : List.class.getMethods()) {
-	Set<String> tags = parser.getTags().getTags(method, List.class, true);
-	if (tags.contains("allowed") && tags.contains("security")) {
-		System.out.println(method + ": " + tags);
-	}
-}
-```
-
-If only the tag "allowed" and the JDK file are used, this prints `Collection.parallelStream()` with the tags `thread` and `security`.
-
 Scripts that are not trusted need more care. The [Introduction to Security](IntroductionSecurity.md) explains this with examples:
 
-- **Threads**: do not allow `Thread`, `Timer`, executors, `CompletableFuture` and parallel streams. A thread that a script has started goes
+- **Threads**: `Thread`, `Timer`, executors, `CompletableFuture` and parallel streams have the tag `thread`. A thread that a script has started goes
   on after the script has ended, and the timeout does not apply to it.
 - **Time**: a timeout cannot stop a Java method that ignores interrupts. Regular expressions and `BigInteger` look harmless, but a single call
   can take minutes. See the Javadoc of `RunGuard`.
-- **Memory**: Zenodot does not limit it. A loop that fills an array needs no member at all, so an allow list does not help. The script
+- **Memory**: Zenodot does not limit it. A loop that fills an array needs no member at all, so tags do not help. The script
   gets an `OutOfMemoryError`, but other threads of the application can get one at the same time. Only a separate process protects against this.
-- **Stack**: a script can let the stack overflow within an allowed method, catch the error and continue. The method may have changed only
+- **Stack**: a script can let the stack overflow within a method, catch the error and continue. The method may have changed only
   a part of its object.
 
 ## String literal completions
@@ -604,7 +548,7 @@ The tags can also come from a file (`TagFile`). In this DSL, the constructs are 
 
 ```
 // functions of the calculator
-@tag math -> allowed: Only calculates
+@tag math -> fast: Only calculates
 
 sqrt    math
 ```

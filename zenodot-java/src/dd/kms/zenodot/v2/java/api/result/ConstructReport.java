@@ -1,16 +1,23 @@
 package dd.kms.zenodot.v2.java.api.result;
 
 import com.google.common.collect.ImmutableList;
+import dd.kms.zenodot.v2.core.access.AccessKind;
 import dd.kms.zenodot.v2.core.access.ConstructUse;
+import dd.kms.zenodot.v2.core.access.Tags;
 import dd.kms.zenodot.v2.core.parser.Diagnostic;
 
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
- * The constructs a text uses, as far as the analysis has found them. A host can check them, e.g. against a list of
- * allowed constructs, before it evaluates the text. Such a check must reject a report that is not
- * {@link #isComplete() complete}.<br>
- * <br>
+ * The constructs a text uses, as far as the analysis has found them. A host can check them before it evaluates the text, e.g. to ask the user:
+ * <pre>
+ * ConstructReport report = parser.getConstructs(script);
+ * if (!report.isComplete() || report.getTags().contains("file modification")) {
+ *     // ask the user
+ * }
+ * </pre>
  * For code and for expressions under static typing, the evaluation uses exactly the reported methods, constructors and
  * fields. For expressions under mixed and dynamic typing, it selects them again by the runtime types, which may yield an
  * overriding method or another overload. Only an {@link dd.kms.zenodot.v2.core.access.AccessListener} sees these.
@@ -20,11 +27,16 @@ public final class ConstructReport
 	private final List<ConstructUse>	uses;
 	private final List<Diagnostic>		errors;
 	private final boolean				unresolvedUntilRuntime;
+	private final Tags					tags;
 
-	public ConstructReport(List<ConstructUse> uses, List<Diagnostic> errors, boolean unresolvedUntilRuntime) {
+	/**
+	 * @param tags	the tags of the parser, which know the relations between them
+	 */
+	public ConstructReport(List<ConstructUse> uses, List<Diagnostic> errors, boolean unresolvedUntilRuntime, Tags tags) {
 		this.uses = ImmutableList.copyOf(uses);
 		this.errors = ImmutableList.copyOf(errors);
 		this.unresolvedUntilRuntime = unresolvedUntilRuntime;
+		this.tags = tags;
 	}
 
 	/**
@@ -33,6 +45,20 @@ public final class ConstructReport
 	 */
 	public List<ConstructUse> getUses() {
 		return uses;
+	}
+
+	/**
+	 * The tags of everything the text reads, writes or calls, plus all tags they belong to. Classes and packages that are only named do not
+	 * count, because this does nothing. Tags may be missing if the report is not {@link #isComplete() complete}.
+	 */
+	public Set<String> getTags() {
+		Set<String> directTags = new LinkedHashSet<>();
+		for (ConstructUse use : uses) {
+			if (use.getKind() != AccessKind.REFERENCE) {
+				directTags.addAll(use.getTags());
+			}
+		}
+		return tags.getEffectiveTags(directTags);
 	}
 
 	/**

@@ -99,7 +99,7 @@ once, but executed many times or never.
 | `Evaluator` | evaluates the tree of a small language ([not used by the Java layer](#why-the-java-layer-has-its-own-interpreter)) |
 | `Scope` | the variables of a script |
 | `RunGuard` | ends a run after a timeout or if it is cancelled |
-| `AccessListener`, `Tags` | let the application see and deny what a script accesses |
+| `AccessListener`, `Tags` | let the application see what a script accesses, ask the user and deny it |
 
 ### A small language
 
@@ -354,7 +354,7 @@ Both are part of the core, because every language that runs foreign scripts need
   accessed; in the Java layer, it is methods, constructors and fields.
 
 An application rarely wants to decide about single methods. Therefore, it can assign **`Tags`** such as "measurement" or "file
-access" to them, and the listener only asks for the tags. A fixed list of forbidden classes would have been simpler, but each
+access" to them, and the listener only looks at the tags. A fixed list of forbidden classes would have been simpler, but each
 application has other things to protect.
 
 ### Why the Java layer has its own interpreter
@@ -471,8 +471,8 @@ A script can come from somebody the application does not trust, or from an AI ag
 constructor, or reads or writes a field, the context calls the access listeners. In the example, they see `iterator()` of the list, which the loop
 calls, and then `Channel.getName()` and `String.startsWith(String)` for each channel.
 
-Listeners only see what the script itself accesses, not what the called Java methods do. Hence, an application should allow what
-is harmless instead of forbidding what is dangerous. The [Introduction to Security](IntroductionSecurity.md) explains this.
+Listeners only see what the script itself accesses, not what the called Java methods do. Hence, they are one layer of protection, but no sandbox. The
+[Introduction to Security](IntroductionSecurity.md) explains this.
 
 ## 4. The way of a method call
 

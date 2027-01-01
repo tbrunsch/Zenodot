@@ -507,7 +507,7 @@ block; a hierarchy reference there must be put in parentheses.
 
 ## Accesses and tags
 
-Decided on 2026-12-22 (the former tags concept plus default-deny). There is one concept: **the script uses a
+Decided on 2026-12-22. There is one concept: **the script uses a
 construct at a source range**. It is delivered on two channels: after analysis as a list of construct uses, and at
 runtime to access listeners before each access. Tags are data on constructs, so that a listener can react to groups
 of constructs (warn, ask for permission, block). Zenodot only delivers the information.
@@ -517,30 +517,33 @@ of constructs (warn, ask for permission, block). Zenodot only delivers the infor
 - **Denied accesses end the run** (decided on 2026-12-23): neither the script nor the code it calls can catch them.
 - **Arrays**: elements and `length` are not reported (decided on 2026-12-23). The array comes from a reported access.
 - **Report after analysis**: `getConstructs()` lists every use, tagged or not, with its tags, including classes and
-  packages, but not primitive types (`int` is nothing an allow list should have to name). A host can check a script against an allow list before it runs.
+  packages, but not primitive types (`int` would only be noise). A host can check a script before it runs.
   The `ConstructReport` also contains the errors and says whether it is complete (decided on 2026-12-23): without that,
   a host would accept a script whose uses are missing because of an error or because an expression under dynamic typing
   resolves them later.
-- **Allow list**: recommended for scripts that are not trusted. It is a tag, e.g. "allowed", not a set of constructs. Overriding methods inherit the tag, so it also covers
-  the method of the runtime class (decided on 2026-12-23).
+- **Tags name what is critical** (decided on 2027-01-01). They are one layer of security, not the only one. The opposite, denying everything without a tag such as "allowed",
+  was recommended before and supported by own classes, which have been removed: in a large grown application with thousands of public methods, such a list is never complete
+  and rejects most of the useful scripts. It only fits a small API, for which a few lines in a listener are enough.
+- **The user decides** (decided on 2027-01-01): Zenodot never denies an access by itself. It delivers precise information, so that the host can ask the user or apply general rules
+  such as "deny everything security-related".
+- **Tags of a report** (decided on 2027-01-01): `ConstructReport.getTags()` returns the tags of everything a text accesses, with those they belong to. Classes that are only named do not
+  count. An incomplete report does not throw an exception, because its tags are still useful for a question to the user.
 - **Access listeners**: called before every access in a run with side effects, tagged or not: field reads and
   writes, calls of methods and constructors (also through method references), and nodes of extensions. Class and
   package references only appear in the report: naming a class has no effect at runtime. A listener that cares only
-  about some tags ignores the other accesses; a listener that blocks everything not on a list implements
-  default-deny. There is no setting and no second kind of listener. The listener is not called during analysis: the
-  pre-check is the host's check of the report. `AllowList` (module `tag-files-v2`) offers both.
+  about some tags ignores the other accesses. There is no setting and no second kind of listener. The listener is not called during analysis: the
+  pre-check is the host's check of the report.
 - **Nodes of extensions**: Zenodot records and reports the node class of every node whose handler is registered for
   a class without a Java handler, so an extension need not do it. An extension that replaces a Java handler does not
   turn the Java node into a construct. An extension may report details itself with `beforeAccess`. Its Java code is
-  trusted, like an allowed method.
+  trusted, like a method without a tag.
 - **`synchronized`** (decided on 2026-12-31): reported like a node of an extension, with the node class `SynchronizedNode` as construct
   and the lock as instance. A script could otherwise block threads of the host that need the same lock, and waiting for a lock cannot be
-  interrupted. An allow list blocks the statement unless the host tags the node class.
+  interrupted. A host can tag the node class.
 - **Implicit calls** (decided on 2026-12-31) are reported like explicit ones, at the expression with the object: `iterator()` in an
   enhanced `for`, `toString()` in a string concatenation, `close()` in a `try` statement with resources. Otherwise, `for (String s : names)`
-  would read what a listener denies for `names.iterator()`. Not reported: `hasNext()` and `next()`, because whoever allows `iterator()`
-  allows the iteration, and `toString()` of strings, primitive values, their wrappers and arrays. An allow list needs the tag on
-  `Iterable.iterator` and `Object.toString`; overriding methods inherit it.
+  would read what a listener denies for `names.iterator()`. Not reported: `hasNext()` and `next()`, because a listener that
+  does not object to `iterator()` does not object to the iteration, and `toString()` of strings, primitive values, their wrappers and arrays.
 - **Class initialization**: class lookups do not initialize classes, so naming a class does not run its static
   initializer before a listener has seen an access. Runs without side effects do not read static field values,
   because reading one initializes its class; they use the declared type. The class is initialized on the first
@@ -568,24 +571,21 @@ Tags:
 - **Relations**: any module can say that a tag belongs to another tag (e.g. "file modification" belongs to "file"),
   also for tags introduced by other modules. A tag can belong to several tags. Circular relations are an error (decided on
   2026-12-31, they were allowed before): a hierarchy is easier to understand than arbitrary relations, and a circle is most likely a mistake.
-- **Tag files** (decided on 2026-12-31): a text file with one entry per line, e.g. `sqrt  math`, and lines such as `@tag math -> allowed: Only calculates`
+- **Tag files** (decided on 2026-12-31): a text file with one entry per line, e.g. `sqrt  math`, and lines such as `@tag load -> file: Loads a formula`
   that describe tags. The reader (`TagFile`) is in `zenodot-core` and knows nothing about Java, so a DSL can use it without further modules.
   The module `tag-files-v2` translates entries such as `com.example.Channel#rename(*)` into Java constructs. An entry whose class or member does not exist is a
   warning, wrong syntax an error. There is no entry for whole packages. A tag on a field applies to reading and writing.
 - **Security tags** (decided on 2027-01-01): `tag-files-v2` contains a tag file for the JDK (Java 8 to 25) and one for Zenodot. A tag says what a call can cause,
   either directly or later without another tagged call (e.g. setting a file that the application then reads automatically), and only opening a file or connection is
-  tagged. Purely dangerous classes such as `Files` have an additional entry for all members, so that new methods are covered: for a tag that warns or denies, too much is better than too little. The files support a user or an allow list, but do not replace it. There is no
+  tagged. Purely dangerous classes such as `Files` have an additional entry for all members, so that new methods are covered: for a tag that warns or denies, too much is better than too little. The files support the decision of a user, but do not replace it. There is no
   tag for calls that take long, because a loop can do the same. The tag `security` is the common parent of the tags for calls that can do harm or reveal data. It does
   not contain `file reference`, because creating a `File` does nothing, but it contains `environment`, because environment variables can contain passwords.
-- **API description** (decided on 2026-12-31): `ApiDescription` lists what an allow list allows as Java signatures, for the prompt of an agent. It uses the
-  tag files, because `Tags` cannot be asked which constructs it contains and the members behind a placeholder must be looked up.
 - **Direct and effective tags**: results show the directly assigned tags. A parameter of the utility method returns the
   effective tag set instead: the tags plus all tags they belong to, directly or indirectly.
 - **Limits** (documented for API users in the Extension Guide): Zenodot only sees constructs that appear in the
   script. Code inside called methods is not covered; calls through reflection only as far as a reflection provider
-  maps them (see [Reflection](#reflection)). Default-deny together with execution limits is a protection layer against faulty or
-  manipulated agent scripts, but no complete sandbox: an allowed method may itself do anything. Whoever tags and
-  allows is responsible for security.
+  maps them (see [Reflection](#reflection)). Tags together with execution limits are a layer of protection against faulty or
+  manipulated agent scripts, but no sandbox: a method without a tag may do anything. Whoever assigns the tags is responsible for what they cover.
 
 ### Reflection
 
@@ -595,7 +595,7 @@ Decided on 2026-12-22, not implemented yet. The design will be extended to all m
 A reflection provider is registered for a reflective method such as `Method.invoke`. At runtime, before the call, it
 gets the receiver and the arguments and returns the construct that is actually accessed, e.g. the `Method` object
 `m` for `m.invoke(null, p)`. Zenodot then treats the call like an access to that construct: its tags (with
-inheritance and relations), the access listeners and an allow list apply. For targets that are no Java members, e.g.
+inheritance and relations) and the access listeners apply. For targets that are no Java members, e.g.
 a host API that calls functions by name, a provider may return tags instead.
 
 Zenodot ships a provider for `java.lang.reflect` (`Method.invoke`, `Constructor.newInstance`, `Field.get`/`set`).

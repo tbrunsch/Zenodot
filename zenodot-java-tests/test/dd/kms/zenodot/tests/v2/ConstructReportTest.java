@@ -1,5 +1,6 @@
 package dd.kms.zenodot.tests.v2;
 
+import com.google.common.collect.ImmutableSet;
 import dd.kms.zenodot.v2.core.access.ConstructUse;
 import dd.kms.zenodot.v2.java.api.CodeParser;
 import dd.kms.zenodot.v2.java.api.ExpressionParser;
@@ -29,6 +30,25 @@ public class ConstructReportTest
 			assertTrue(report.getErrors().isEmpty());
 			assertEquals(3, report.getUses().size(), report::toString);
 		}
+	}
+
+	/**
+	 * The tags contain those they belong to. Naming a class does nothing, so its tags do not count.
+	 */
+	@Test
+	public void testTags() throws Exception {
+		CodeParser parser = Parsers.createCodeParser(ParserSettingsBuilder.create()
+			.tag(List.class.getMethod("clear"), "delete")
+			.tagRelation("delete", "critical")
+			.tag(Object.class.getMethod("toString"), "text")
+			.tag(Runtime.class, "runtime")
+			.build());
+		assertEquals(ImmutableSet.of("delete", "critical", "text"), parser.getConstructs("Object o = Runtime.class; o.toString(); new java.util.ArrayList<String>().clear();").getTags());
+		assertEquals(ImmutableSet.of(), parser.getConstructs("Object o = Runtime.class;").getTags());
+		// tags of what has been found
+		ConstructReport incompleteReport = parser.getConstructs("Object o = 1; o.toString(); o.foo();");
+		assertFalse(incompleteReport.isComplete());
+		assertEquals(ImmutableSet.of("text"), incompleteReport.getTags());
 	}
 
 	@Test

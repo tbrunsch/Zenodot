@@ -393,8 +393,8 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     `IllegalArgumentException`, which a script can catch. Dynamic typing reports a `SemanticException`, which it cannot
     catch (verified).
   - Each fix was reverted in a copy; the tests `AccessListenerTest`, `CodeExecutionTest`, `ConstructReportTest`,
-    `ErrorReportingTest` and `VariablesTest` failed each time. The test of the tag-based
-    allow list guards no fix, because tags worked before.
+    `ErrorReportingTest` and `VariablesTest` failed each time. The test of a listener
+    that only accepts a certain tag guards no fix, because tags worked before.
 - Generics, stage 1 (2026-12-23), see Concept, [Generics](Concept.md#generics):
   - The 16 scripts of the API review: static typing runs all of them (before: 7). Dynamic typing runs 15; the
     remaining one is the overload that dynamic typing selects by the runtime class.
@@ -630,16 +630,16 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
     fails without the change).
   - The class of the target matters in both directions: seen from an enum `State`, `Comparable.compareTo` has the parameter type `State`, but `Enum` declares
     `compareTo(Enum)`. Found by a probe that compared the tags for the declared and the runtime class: 2,402 pairs of a public method and a super type of 20
-    objects from the JDK. After the fix, the runtime class has all tags of the declared class in all pairs, so the check in advance is never more
-    generous than the listener because of the declared type.
+    objects from the JDK. After the fix, the runtime class has all tags of the declared class in all pairs, so the listener sees at least the tags of the
+    check in advance.
   - The compiler generates additional methods, e.g. `compareTo(Object)` for `compareTo(Channel)`, and versions of the methods that `StringBuilder` inherits from a class
     that is not public. Entries never refer to generated methods, but to the ones they stand for.
   - Cost of the lookup: 63 instead of 41 µs for a script with two reported calls and two tags. Without tags, 33 to 35 µs before and after (Java 17,
     two runs, minimum of 12 rounds each). The result is only cached per run; a longer cache would be premature.
-  - `AllowListBypassTest` tries to call a method that a generous file does not allow: with lambdas, method references, reflection, a second parser and casts to
-    subclasses. All 21 scripts are rejected by the check and by the listener.
-  - What a tag file cannot protect against (same test): an allowed method calls others (`Runnable.run()` of the application, `String.format` calls `toString()`),
-    `Channel#*` includes inherited members, a field can be written, and the elements of a returned array can be changed. Neither does it limit time, memory or stack.
+  - `TagBypassTest` tries to call a tagged method without a question to the user: with lambdas, method references, reflection, `java.beans`, method handles and a second parser.
+    All 16 scripts are noticed by the report and by the listener, most of the indirect ones only because the files for the JDK and Zenodot contain the methods they use.
+  - What tags cannot protect against (same test): a method without a tag that calls others, e.g. `Runnable.run()` of the application or a library that calls methods by their names.
+    An entry such as `Channel#*` includes inherited members, a tag on a field applies to reading and writing, and the elements of a returned array can be changed unnoticed. Neither do tags limit time, memory or stack.
 - Security tags (2027-01-01), `jdk-tags.txt` and `zenodot-tags.txt`:
   - The members were selected by hand. To find forgotten ones, two lists of Java 17 were compared with the file: members with a parameter such as `File`, `Path`, `URL` or
     `InputSource`, and members that reach a check of the `SecurityManager` within three calls. The rest was reviewed and is untagged on purpose, e.g.

@@ -525,8 +525,7 @@ final class Context implements EvaluationContext
 	}
 
 	/**
-	 * Primitive types such as {@code int} are no constructs a script accesses. Reporting them would only make every
-	 * allow list name them.
+	 * Primitive types such as {@code int} are no constructs a script accesses. They would only be noise in the report.
 	 */
 	private static boolean isPrimitiveType(Object construct) {
 		return construct instanceof Class && ((Class<?>) construct).isPrimitive();
