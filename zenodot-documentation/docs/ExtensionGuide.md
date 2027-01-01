@@ -257,7 +257,9 @@ user, the single tags are usually better, because `security` also contains calls
 
 - **The files do not replace an allow list.** They name what is known to be dangerous. Other libraries are missing, and so are members nobody has thought of.
   See [Why forbidding is not enough](IntroductionSecurity.md#2-why-forbidding-is-not-enough).
-- A tag says what a call can cause directly. Only opening a file or a connection has a tag, not each later `read` or `write` of the stream.
+- A tag says what a call can cause, either directly or later without another tagged call. Example: if an application reads a file automatically after a
+  script has set it, the setter gets the tag `file read`, not only `file reference`.
+- Only opening a file or a connection has a tag, not each later `read` or `write` of the stream.
 - The JDK file covers Java 8 to 25. Members the running version does not have are listed in `getWarnings()`, so the list is usually not empty.
 
 They also help to check an allow list. This finds the members of `List` that need attention, although an entry such as `java.util.List#*` allows them:

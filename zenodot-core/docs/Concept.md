@@ -572,9 +572,9 @@ Tags:
   that describe tags. The reader (`TagFile`) is in `zenodot-core` and knows nothing about Java, so a DSL can use it without further modules.
   The module `tag-files-v2` translates entries such as `com.example.Channel#rename(*)` into Java constructs. An entry whose class or member does not exist is a
   warning, wrong syntax an error. There is no entry for whole packages. A tag on a field applies to reading and writing.
-- **Security tags** (decided on 2027-01-01): `tag-files-v2` contains a tag file for the JDK (Java 8 to 25) and one for Zenodot. A tag says what a call can cause
-  directly, and only opening a file or connection is tagged. Purely dangerous classes such as `Files` have an additional entry for all members, so that new methods are
-  covered: for a tag that warns or denies, too much is better than too little. The files support a user or an allow list, but do not replace it. There is no
+- **Security tags** (decided on 2027-01-01): `tag-files-v2` contains a tag file for the JDK (Java 8 to 25) and one for Zenodot. A tag says what a call can cause,
+  either directly or later without another tagged call (e.g. setting a file that the application then reads automatically), and only opening a file or connection is
+  tagged. Purely dangerous classes such as `Files` have an additional entry for all members, so that new methods are covered: for a tag that warns or denies, too much is better than too little. The files support a user or an allow list, but do not replace it. There is no
   tag for calls that take long, because a loop can do the same. The tag `security` is the common parent of the tags for calls that can do harm or reveal data. It does
   not contain `file reference`, because creating a `File` does nothing, but it contains `environment`, because environment variables can contain passwords.
 - **API description** (decided on 2026-12-31): `ApiDescription` lists what an allow list allows as Java signatures, for the prompt of an agent. It uses the

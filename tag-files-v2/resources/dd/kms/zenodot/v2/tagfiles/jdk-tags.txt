@@ -1,6 +1,7 @@
 // Security tags for the public API of the java.* modules, Java 8 to 25. Load it with JavaTagFile.jdk().
 
-// The tags say what a call can cause directly. They serve to ask a user, to log accesses or to find dangerous entries of an allow list.
+// The tags say what a call can cause, either directly or later without another tagged call. They serve to ask a user, to log
+// accesses or to find dangerous entries of an allow list.
 // They are no protection on their own, because the list cannot be complete.
 
 // Only opening a file or a connection has a tag, not each later read or write of the stream. Entries for all members (#*) also
