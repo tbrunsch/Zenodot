@@ -9,10 +9,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * A text file that assigns tags to constructs. Example:
  * <pre>
+ * tag file v1.0
  * // functions of the calculator
  * &#64;tag math -&gt; harmless, fast: Only calculates
  * &#64;tag file
@@ -21,6 +24,8 @@ import java.util.*;
  * load(*)     file, slow
  * </pre>
  * <ul>
+ *     <li>The first line contains the version of the format. Files with another major version are not read. In a file with a higher minor version, lines
+ *     this class does not understand are skipped and reported by {@link #getWarnings()}. In all other files, they are errors.</li>
  *     <li>An entry consists of a construct, whitespace and one or more tags, separated by commas. Tags may contain spaces.
  *     The construct ends at the first whitespace that is not in parentheses.</li>
  *     <li>{@code @tag} describes a tag. The tags it belongs to (see {@link Tags}) follow after {@code ->}, a description after
@@ -33,6 +38,10 @@ import java.util.*;
  */
 public final class TagFile
 {
+	private static final int		MAJOR_VERSION	= 1;
+	private static final int		MINOR_VERSION	= 0;
+	private static final Pattern	VERSION_LINE	= Pattern.compile("tag file v(\\d{1,5})\\.(\\d{1,5})");
+
 	private static final String		TAG_KEYWORD		= "@tag";
 	private static final String		COMMENT			= "//";
 	private static final String		PARENT_ARROW	= "->";
@@ -40,10 +49,14 @@ public final class TagFile
 
 	private final List<Entry>				entries;
 	private final Map<String, TagInfo>		tagInfos;
+	private final boolean					newerVersion;
+	private final List<TagFileProblem>		warnings;
 
-	private TagFile(List<Entry> entries, Map<String, TagInfo> tagInfos) {
+	private TagFile(List<Entry> entries, Map<String, TagInfo> tagInfos, boolean newerVersion, List<TagFileProblem> warnings) {
 		this.entries = Collections.unmodifiableList(entries);
 		this.tagInfos = Collections.unmodifiableMap(tagInfos);
+		this.newerVersion = newerVersion;
+		this.warnings = Collections.unmodifiableList(warnings);
 	}
 
 	/**
@@ -95,6 +108,22 @@ public final class TagFile
 	 */
 	public Map<String, TagInfo> getTagInfos() {
 		return tagInfos;
+	}
+
+	/**
+	 * Returns true if the file has a higher minor version than this class knows. A language should then ignore constructs it does not understand and warn about
+	 * them, like this class does with lines.
+	 */
+	public boolean hasNewerVersion() {
+		return newerVersion;
+	}
+
+	/**
+	 * The lines that have been skipped because the file has a {@link #hasNewerVersion() newer version}. Check them: an access to a construct whose line is
+	 * missing is not noticed.
+	 */
+	public List<TagFileProblem> getWarnings() {
+		return warnings;
 	}
 
 	/**
@@ -185,23 +214,50 @@ public final class TagFile
 		private final Map<String, Integer>		linesByConstruct	= new HashMap<>();
 		private final Map<String, TagInfo>		tagInfos			= new LinkedHashMap<>();
 		private final Map<String, Integer>		linesByTag			= new HashMap<>();
+		private final List<TagFileProblem>		warnings			= new ArrayList<>();
+		private boolean							newerVersion;
 		private int								lineNumber;
 
 		TagFile parse(List<String> lines) throws TagFileException {
-			for (String line : lines) {
-				lineNumber++;
-				parseLine(line.trim());
+			if (parseVersion(lines.isEmpty() ? "" : lines.get(0).trim())) {
+				for (String line : lines) {
+					lineNumber++;
+					parseLine(line.trim());
+				}
+				checkRelations();
 			}
-			checkRelations();
 			if (!errors.isEmpty()) {
 				errors.sort(Comparator.comparingInt(TagFileProblem::getLine));
 				throw new TagFileException(errors);
 			}
-			return new TagFile(entries, tagInfos);
+			return new TagFile(entries, tagInfos, newerVersion, warnings);
+		}
+
+		/**
+		 * Returns false if the other lines cannot be read
+		 */
+		private boolean parseVersion(String firstLine) {
+			Matcher matcher = VERSION_LINE.matcher(firstLine);
+			if (!matcher.matches()) {
+				errors.add(new TagFileProblem(1, "The first line must be 'tag file v" + MAJOR_VERSION + "." + MINOR_VERSION + "'"));
+				return true;
+			}
+			if (Integer.parseInt(matcher.group(1)) != MAJOR_VERSION) {
+				errors.add(new TagFileProblem(1, "Files with version " + matcher.group(1) + "." + matcher.group(2) + " cannot be read, only " + MAJOR_VERSION + ".x"));
+				return false;
+			}
+			newerVersion = Integer.parseInt(matcher.group(2)) > MINOR_VERSION;
+			return true;
 		}
 
 		private void parseLine(String line) {
 			if (line.isEmpty() || line.startsWith(COMMENT)) {
+				return;
+			}
+			if (line.startsWith("tag file ")) {
+				if (lineNumber > 1) {
+					error("The version is only allowed in the first line");
+				}
 				return;
 			}
 			if (line.startsWith("@")) {
@@ -214,7 +270,7 @@ public final class TagFile
 		private void parseTagInfo(String line) {
 			int endOfKeyword = findWhitespace(line);
 			if (!line.substring(0, endOfKeyword).equals(TAG_KEYWORD)) {
-				error("Expected '" + TAG_KEYWORD + " <name>'");
+				syntaxError("Expected '" + TAG_KEYWORD + " <name>'");
 				return;
 			}
 			String text = line.substring(endOfKeyword);
@@ -225,8 +281,8 @@ public final class TagFile
 			String tag = (arrow < 0 ? relation : relation.substring(0, arrow)).trim();
 			Set<String> parents = arrow < 0 ? new LinkedHashSet<>() : parseTags(relation.substring(arrow + PARENT_ARROW.length()));
 			if (tag.contains(",")) {
-				error("Only one tag can be described per line");
-			} else if (checkTag(tag)) {
+				syntaxError("Only one tag can be described per line");
+			} else if (checkTag(tag) && !isSkipped()) {
 				checkIsNew(linesByTag, tag, "Tag");
 				tagInfos.put(tag, new TagInfo(parents, description));
 			}
@@ -240,11 +296,14 @@ public final class TagFile
 				depth += c == '(' ? 1 : c == ')' ? -1 : 0;
 			}
 			if (depth != 0) {
-				error(depth > 0 ? "Missing ')'" : "Missing '('");
+				syntaxError(depth > 0 ? "Missing ')'" : "Missing '('");
 				return;
 			}
 			String construct = line.substring(0, end).replaceAll("\\s+", "");
 			Set<String> tags = parseTags(line.substring(end));
+			if (isSkipped()) {
+				return;
+			}
 			checkIsNew(linesByConstruct, construct, "Construct");
 			entries.add(new Entry(lineNumber, construct, tags));
 		}
@@ -262,12 +321,12 @@ public final class TagFile
 
 		private boolean checkTag(String tag) {
 			if (tag.isEmpty()) {
-				error("Missing tag");
+				syntaxError("Missing tag");
 				return false;
 			}
 			for (String text : NOT_IN_TAGS) {
 				if (tag.contains(text)) {
-					error("'" + text + "' is not allowed in the tag '" + tag + "'");
+					syntaxError("'" + text + "' is not allowed in the tag '" + tag + "'");
 					return false;
 				}
 			}
@@ -291,6 +350,21 @@ public final class TagFile
 				// to find further cycles
 				parentTagsByTag.get(lastTag).remove(cycle.get(cycle.size() - 1));
 			}
+		}
+
+		/**
+		 * The line can be correct in a newer version
+		 */
+		private void syntaxError(String message) {
+			if (!newerVersion) {
+				error(message);
+			} else if (!isSkipped()) {
+				warnings.add(new TagFileProblem(lineNumber, "Skipped, because the file has a newer version: " + message));
+			}
+		}
+
+		private boolean isSkipped() {
+			return !warnings.isEmpty() && warnings.get(warnings.size() - 1).getLine() == lineNumber;
 		}
 
 		private void error(String message) {

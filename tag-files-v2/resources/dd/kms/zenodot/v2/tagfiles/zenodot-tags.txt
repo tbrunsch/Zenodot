@@ -1,3 +1,5 @@
+tag file v1.0
+
 // Security tags for Zenodot and its extension modules. Load it with JavaTagFile.zenodot().
 
 // A script can use the classes of Zenodot, too, and execute code that is not checked by the listeners of the parser executing the script.

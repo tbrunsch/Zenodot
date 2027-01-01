@@ -587,6 +587,9 @@ Tags:
   that describe tags. The reader (`TagFile`) is in `zenodot-core` and knows nothing about Java, so a DSL can use it without further modules.
   The module `tag-files-v2` translates entries such as `com.example.Channel#rename(*)` into Java constructs. An entry whose class or member does not exist is a
   warning, wrong syntax an error. There is no entry for whole packages. A tag on a field applies to reading and writing.
+- **Version of tag files** (decided on 2027-01-01): the first line must be `tag file v1.0`. Another major version is an error, because a file that is misunderstood could lose tags without notice. If only the minor version is
+  higher, unknown lines are skipped with a warning. So a minor version may only add lines of a new kind, e.g. `@argument …`, and must not extend existing entries: an older reader would skip the whole
+  entry and lose its tags.
 - **Security tags** (decided on 2027-01-01): `tag-files-v2` contains a tag file for the JDK (Java 8 to 25) and one for Zenodot. A tag says what a call can cause,
   either directly or later without another tagged call (e.g. setting a file that the application then reads automatically), and only opening a file or connection is
   tagged. Purely dangerous classes such as `Files` have an additional entry for all members, so that new methods are covered: for a tag that warns or denies, too much is better than too little. The files support the decision of a user, but do not replace it. There is no

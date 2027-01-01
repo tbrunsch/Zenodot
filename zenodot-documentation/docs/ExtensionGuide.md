@@ -190,6 +190,8 @@ another thread can change it between the check and the call.
 With many members, a text file is easier to maintain than calls of `tag`. The module `tag-files-v2` reads such files:
 
 ```
+tag file v1.0
+
 // Channel scripts of the analysis agent
 @tag read: Reads measurement data
 @tag write access -> security: Changes channels
@@ -207,6 +209,7 @@ ParserSettings settings = ParserSettingsBuilder.create()
 	.build();
 ```
 
+- The first line contains the version of the format, see [below](#versions-of-the-format).
 - An entry consists of a construct, whitespace and one or more tags, separated by commas.
 - `@tag` describes a tag: `@tag write access -> security, undoable: Changes channels`. The tags after `->` are those it belongs to, like in `tagRelation`.
   They are optional, and so are the description and the whole line. The description is part of `getTagAssignments()`. A tag without such a line is no error, so check the spelling.
@@ -232,6 +235,13 @@ ParserSettings settings = ParserSettingsBuilder.create()
 - Loading a file does not initialize the classes. They are found with the class loader of Zenodot, like the classes in a script.
 
 Several files can be used together: add one extension for each.
+
+#### Versions of the format
+
+- **Another major version**, e.g. `tag file v2.0`: the file is not read at all. Otherwise, lines could be misunderstood and tags could get lost without notice.
+- **A higher minor version**, e.g. `tag file v1.1`: lines and entries of an unknown form are skipped and listed in `getWarnings()`. The other ones have the same meaning as before.
+- **The same or a lower minor version**: everything that is not understood is an error, so that typing mistakes are found.
+- **A missing version** is an error.
 
 #### Security tags for Java and Zenodot
 
@@ -636,6 +646,8 @@ return Math.sqrt(((Number) argument).doubleValue());
 The tags can also come from a file (`TagFile`). In this DSL, the constructs are the names of functions, so the file can contain them as they are:
 
 ```
+tag file v1.0
+
 // functions of the calculator
 @tag math -> fast: Only calculates
 

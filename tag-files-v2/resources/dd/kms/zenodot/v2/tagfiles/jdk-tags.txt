@@ -1,3 +1,5 @@
+tag file v1.0
+
 // Security tags for the public API of the java.* modules, Java 8 to 25. Load it with JavaTagFile.jdk().
 
 // The tags say what a call can cause, either directly or later without another tagged call. They serve to ask a user or to log

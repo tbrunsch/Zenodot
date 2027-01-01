@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -67,13 +68,13 @@ public final class JavaTagFile implements ZenodotExtension
 	public static JavaTagFile load(TagFile file) throws TagFileException {
 		Map<Object, Set<String>> tagsByConstruct = new LinkedHashMap<>();
 		List<TagFileProblem> errors = new ArrayList<>();
-		List<TagFileProblem> warnings = new ArrayList<>();
+		List<TagFileProblem> warnings = new ArrayList<>(file.getWarnings());
 		for (TagFile.Entry entry : file.getEntries()) {
 			try {
 				Object construct = ConstructParser.parse(entry.getConstruct());
 				tagsByConstruct.computeIfAbsent(construct, c -> new LinkedHashSet<>()).addAll(entry.getTags());
 			} catch (ConstructParser.InvalidConstructException e) {
-				errors.add(new TagFileProblem(entry.getLine(), e.getMessage()));
+				(file.hasNewerVersion() ? warnings : errors).add(new TagFileProblem(entry.getLine(), e.getMessage()));
 			} catch (ConstructParser.UnknownConstructException e) {
 				warnings.add(new TagFileProblem(entry.getLine(), e.getMessage()));
 			}
@@ -81,6 +82,7 @@ public final class JavaTagFile implements ZenodotExtension
 		if (!errors.isEmpty()) {
 			throw new TagFileException(errors);
 		}
+		warnings.sort(Comparator.comparingInt(TagFileProblem::getLine));
 		return new JavaTagFile(file, tagsByConstruct, warnings);
 	}
 
@@ -115,7 +117,8 @@ public final class JavaTagFile implements ZenodotExtension
 	}
 
 	/**
-	 * The entries that are ignored because their class or member does not exist, sorted by their lines
+	 * The entries that are ignored because their class or member does not exist, and lines that are skipped because the file has a
+	 * {@link TagFile#hasNewerVersion() newer version}, sorted by their lines
 	 */
 	public List<TagFileProblem> getWarnings() {
 		return warnings;

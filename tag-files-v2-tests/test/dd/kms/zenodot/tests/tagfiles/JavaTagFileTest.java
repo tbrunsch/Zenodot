@@ -119,7 +119,7 @@ public class JavaTagFileTest
 		assertEquals(1, file.getWarnings().size());
 		TagFileProblem warning = file.getWarnings().get(0);
 		assertEquals(message.replaceAll("\\bC(?=Base\\b|\\b)", Channel.class.getName()), warning.getMessage());
-		assertEquals(2, warning.getLine());
+		assertEquals(3, warning.getLine());
 		// the other entries are used
 		assertEquals(Collections.singleton("getName"), getTaggedMembers(createParser(file), "c.getName(); c.delete();"));
 	}
@@ -130,7 +130,17 @@ public class JavaTagFileTest
 	})
 	public void testErrors(String entry) {
 		TagFileException e = assertThrows(TagFileException.class, () -> load("C#getName() tag\n" + entry + " tag\nC#getNam() tag\n" + entry + "x# tag"));
-		assertEquals(Arrays.asList(2, 4), e.getErrors().stream().map(TagFileProblem::getLine).collect(Collectors.toList()));
+		assertEquals(Arrays.asList(3, 5), e.getErrors().stream().map(TagFileProblem::getLine).collect(Collectors.toList()));
+	}
+
+	/**
+	 * Entries of a new form are skipped, e.g. one for a package
+	 */
+	@Test
+	public void testNewerMinorVersion() throws Exception {
+		JavaTagFile file = load("1.1", "java.util.* tag\n@unknown\nC#getNam() tag\nC#getName() tag");
+		assertEquals(Arrays.asList(2, 3, 4), file.getWarnings().stream().map(TagFileProblem::getLine).collect(Collectors.toList()));
+		assertEquals(Collections.singleton("getName"), getTaggedMembers(createParser(file), "c.getName(); list.size();"));
 	}
 
 	@Test
@@ -181,12 +191,16 @@ public class JavaTagFileTest
 	@Test
 	public void testFile(@TempDir Path directory) throws Exception {
 		Path path = directory.resolve("tags.txt");
-		Files.write(path, "\uFEFFjava.util.List#size() tag\r\n".getBytes(StandardCharsets.UTF_8));
+		Files.write(path, "\uFEFFtag file v1.0\r\njava.util.List#size() tag\r\n".getBytes(StandardCharsets.UTF_8));
 		assertEquals(Collections.singleton("size"), getTaggedMembers(createParser(JavaTagFile.load(path)), "list.size();"));
 	}
 
 	static JavaTagFile load(String text) throws TagFileException {
-		return JavaTagFile.load(TagFile.parse(text.replaceAll("\\bC(?=Base\\b|\\b)", Channel.class.getName())));
+		return load("1.0", text);
+	}
+
+	private static JavaTagFile load(String version, String text) throws TagFileException {
+		return JavaTagFile.load(TagFile.parse("tag file v" + version + "\n" + text.replaceAll("\\bC(?=Base\\b|\\b)", Channel.class.getName())));
 	}
 
 	private static CodeParser createParser(JavaTagFile... files) {
