@@ -2,15 +2,8 @@ package dd.kms.zenodot.v2.core.eval;
 
 import dd.kms.zenodot.v2.core.access.Access;
 import dd.kms.zenodot.v2.core.access.AccessKind;
-import dd.kms.zenodot.v2.core.access.AccessListener;
-import dd.kms.zenodot.v2.core.access.ConstructUse;
-import dd.kms.zenodot.v2.core.access.Tags;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.nodes.Node;
-
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.List;
 
 /**
  * One run of an {@link Evaluator} over a syntax tree. Node evaluators get it to evaluate child nodes and to report
@@ -21,6 +14,7 @@ public final class EvaluationRun<C>
 	private final Evaluator<C>		evaluator;
 	private final String			text;
 	private final RunGuard			guard;
+	private final AccessNotifier	notifier;
 	@Nullable
 	private volatile EvaluationException	denial;
 
@@ -28,6 +22,7 @@ public final class EvaluationRun<C>
 		this.evaluator = evaluator;
 		this.text = text;
 		this.guard = guard;
+		this.notifier = new AccessNotifier(text, evaluator.getTags(), evaluator.getAccessTargets(), evaluator.getAccessListeners());
 	}
 
 	/**
@@ -78,29 +73,7 @@ public final class EvaluationRun<C>
 	public void beforeAccess(Node node, Node expression, Object construct, AccessKind kind, @Nullable Object instance, Object[] arguments) throws EvaluationException {
 		// the code called before can have taken long
 		guard.checkTimeout(text, node);
-		List<AccessListener> listeners = evaluator.getAccessListeners();
-		if (listeners.isEmpty()) {
-			return;
-		}
-		Tags tags = evaluator.getTags();
-		Class<?> targetClass = instance == null ? null : instance.getClass();
-		ConstructUse use = new ConstructUse(text, node, expression, construct, kind, tags, targetClass, tags.getTags(construct, targetClass, false));
-		Access access = new Access(use, instance, Collections.unmodifiableList(Arrays.asList(arguments)));
-		evaluator.getAccessTargets().<EvaluationException>visit(access, a -> informListeners(listeners, node, a));
-	}
-
-	private void informListeners(List<AccessListener> listeners, Node node, Access access) throws EvaluationException {
-		guard.<Object, EvaluationException>pauseTimeout(text, node, g -> {
-			for (AccessListener listener : listeners) {
-				try {
-					listener.beforeAccess(access);
-				} catch (Throwable t) {
-					denial = new EvaluationException(node, "Access to " + access.getConstruct() + " has been denied: " + t.getMessage(), t);
-					throw denial;
-				}
-			}
-			return null;
-		});
+		notifier.beforeAccess(guard, node, expression, construct, kind, instance, arguments, (message, cause) -> denial = new EvaluationException(node, message, cause));
 	}
 
 	/**

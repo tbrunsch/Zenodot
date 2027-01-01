@@ -647,6 +647,8 @@ Tags.Builder tags = Tags.builder();
 TagFile.read(Paths.get("calculator-tags.txt")).addTo(tags);
 ```
 
+A DSL with its own evaluator instead of `Evaluator` can call the listeners with `AccessNotifier`.
+
 An exceeded timeout throws an `ExecutionAbortedError`; a blocked access an `EvaluationException` whose cause is the
 listener's exception. Both end the run, even if a node evaluator catches them.
 

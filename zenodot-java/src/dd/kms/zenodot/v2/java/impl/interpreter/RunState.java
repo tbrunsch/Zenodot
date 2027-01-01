@@ -2,6 +2,7 @@ package dd.kms.zenodot.v2.java.impl.interpreter;
 
 import dd.kms.zenodot.v2.core.access.ConstructUse;
 import dd.kms.zenodot.v2.core.common.Nullable;
+import dd.kms.zenodot.v2.core.eval.AccessNotifier;
 import dd.kms.zenodot.v2.core.eval.RunGuard;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.nodes.Nodes;
@@ -10,7 +11,6 @@ import dd.kms.zenodot.v2.java.api.settings.ParserSettings;
 import dd.kms.zenodot.v2.java.impl.classes.ClassDataProvider;
 
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * State shared by all contexts of one run over the syntax tree
@@ -72,11 +72,7 @@ final class RunState
 	 */
 	boolean							unresolvedUntilRuntime;
 
-	/**
-	 * The direct tags of the constructs accessed in this run, for methods per class they are called on. Looking them up for a method searches the methods it
-	 * overrides, which is too expensive for every access in a loop. Lambdas may access constructs in other threads.
-	 */
-	final Map<Object, Set<String>>	tagsByConstruct		= new ConcurrentHashMap<>();
+	final AccessNotifier			accessNotifier;
 
 	RunState(ResolverConfiguration config, ParserSettings settings, RunGuard guard, ParsedText text, boolean tolerant, boolean collectConstructUses, @Nullable Node completionTarget, int caretPosition) {
 		this.config = config;
@@ -84,6 +80,7 @@ final class RunState
 		this.guard = guard;
 		this.text = text.getText();
 		this.cache = text.cache;
+		this.accessNotifier = new AccessNotifier(this.text, config.getTags(), config.getAccessTargets(), config.getAccessListeners());
 		this.classDataProvider = new ClassDataProvider(settings.getImports(), text.thisValue.getDeclaredClass(), config::findClass);
 		this.tolerant = tolerant;
 		this.collectConstructUses = collectConstructUses;

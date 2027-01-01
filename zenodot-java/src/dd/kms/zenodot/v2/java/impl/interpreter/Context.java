@@ -3,10 +3,8 @@ package dd.kms.zenodot.v2.java.impl.interpreter;
 import com.google.common.collect.ImmutableList;
 import dd.kms.zenodot.v2.core.access.Access;
 import dd.kms.zenodot.v2.core.access.AccessKind;
-import dd.kms.zenodot.v2.core.access.AccessListener;
 import dd.kms.zenodot.v2.core.access.AccessTargets;
 import dd.kms.zenodot.v2.core.access.ConstructUse;
-import dd.kms.zenodot.v2.core.access.Tags;
 import dd.kms.zenodot.v2.core.access.UnknownTarget;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.eval.RunGuard;
@@ -23,7 +21,6 @@ import dd.kms.zenodot.v2.java.types.JavaType;
 import dd.kms.zenodot.v2.java.types.JavaTypes;
 import dd.kms.zenodot.v2.java.types.TypeInference;
 
-import java.lang.reflect.Member;
 import java.util.*;
 import java.util.function.Supplier;
 
@@ -503,14 +500,14 @@ final class Context implements EvaluationContext
 	/**
 	 * @param node			the part of the text that names the construct
 	 * @param expression	the whole expression
-	 * @param targetClass	the class whose field or method is accessed, see {@link #getTags(Object, Class)}
+	 * @param targetClass	the class whose field or method is accessed, see {@link ConstructUse}
 	 * @param knownValues	returns what the analysis knows about the object and the arguments. Only called if it is needed.
 	 */
 	void recordConstruct(Node node, Node expression, Object construct, AccessKind kind, @Nullable Class<?> targetClass, Supplier<KnownValues> knownValues) {
 		if (!run.collectConstructUses || isPrimitiveType(construct) || run.constructUses.containsKey(getKey(node, construct, kind))) {
 			return;
 		}
-		ConstructUse constructUse = new ConstructUse(run.text, node, expression, construct, kind, run.config.getTags(), targetClass, getTags(construct, targetClass));
+		ConstructUse constructUse = run.accessNotifier.createUse(node, expression, construct, kind, targetClass);
 		if (kind == AccessKind.REFERENCE) {
 			run.constructUses.put(getKey(node, construct, kind), constructUse);
 			return;
@@ -535,28 +532,10 @@ final class Context implements EvaluationContext
 	}
 
 	void beforeAccess(Node node, Node expression, Object construct, AccessKind kind, @Nullable Object instance, Object[] arguments) {
-		List<AccessListener> listeners = run.config.getAccessListeners();
-		if (!policy.executeSideEffects || listeners.isEmpty()) {
-			return;
+		if (policy.executeSideEffects) {
+			// the guard remembers the denial, so neither a finally block nor the called code can swallow it
+			run.accessNotifier.beforeAccess(guard, node, expression, construct, kind, instance, arguments, (message, cause) -> guard.stop(new Signals.AccessDenied(node, message, cause)));
 		}
-		Class<?> targetClass = instance == null ? null : instance.getClass();
-		ConstructUse use = new ConstructUse(run.text, node, expression, construct, kind, run.config.getTags(), targetClass, getTags(construct, targetClass));
-		Access access = new Access(use, instance, Collections.unmodifiableList(Arrays.asList(arguments)));
-		run.config.getAccessTargets().visit(access, a -> informListeners(listeners, node, a));
-	}
-
-	private void informListeners(List<AccessListener> listeners, Node node, Access access) {
-		guard.pauseTimeout(run.text, node, g -> {
-			for (AccessListener listener : listeners) {
-				try {
-					listener.beforeAccess(access);
-				} catch (Throwable t) {
-					// the guard remembers it, so neither a finally block nor the called code can swallow it
-					throw guard.stop(new Signals.AccessDenied(node, "Access to " + access.getConstruct() + " has been denied: " + t.getMessage(), t));
-				}
-			}
-			return null;
-		});
 	}
 
 	/**
@@ -564,20 +543,5 @@ final class Context implements EvaluationContext
 	 */
 	private static boolean isPrimitiveType(Object construct) {
 		return construct instanceof Class && ((Class<?>) construct).isPrimitive();
-	}
-
-	/**
-	 * Which tags a member inherits depends on the class of the object: in {@code class Both extends Impl implements Deletable}, the
-	 * method {@code Impl.delete()} implements {@code Deletable.delete()}, although {@code Impl} does not know that interface.
-	 */
-	private Set<String> getTags(Object construct, @Nullable Class<?> targetClass) {
-		Tags tags = run.config.getTags();
-		if (tags.isEmpty()) {
-			return Collections.emptySet();
-		}
-		if (!(construct instanceof Member) || targetClass == null || targetClass == ((Member) construct).getDeclaringClass()) {
-			return run.tagsByConstruct.computeIfAbsent(construct, c -> tags.getTags(c, false));
-		}
-		return run.tagsByConstruct.computeIfAbsent(Arrays.asList(construct, targetClass), key -> tags.getTags(construct, targetClass, false));
 	}
 }
