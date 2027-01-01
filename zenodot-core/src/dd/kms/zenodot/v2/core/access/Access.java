@@ -12,14 +12,12 @@ import java.util.Set;
 public final class Access
 {
 	private final ConstructUse	use;
-	private final Tags			tags;
 	@Nullable
 	private final Object		instance;
 	private final List<Object>	arguments;
 
-	public Access(ConstructUse use, Tags tags, @Nullable Object instance, List<Object> arguments) {
+	public Access(ConstructUse use, @Nullable Object instance, List<Object> arguments) {
 		this.use = use;
-		this.tags = tags;
 		this.instance = instance;
 		this.arguments = arguments;
 	}
@@ -48,7 +46,21 @@ public final class Access
 	 * {@link Tags#getEffectiveTags(Set)}), e.g. to react to all tags that belong to "file"
 	 */
 	public Set<String> getTags(boolean effective) {
-		return effective ? tags.getEffectiveTags(getTags()) : getTags();
+		return use.getTags(effective);
+	}
+
+	/**
+	 * Why the construct has its tags, see {@link ConstructUse#getTagAssignments()}
+	 */
+	public List<TagAssignment> getTagAssignments() {
+		return use.getTagAssignments();
+	}
+
+	/**
+	 * The whole expression as it is written in the text, e.g. {@code file.delete()}, see {@link ConstructUse#getExpression()}
+	 */
+	public String getExpression() {
+		return use.getExpression();
 	}
 
 	/**

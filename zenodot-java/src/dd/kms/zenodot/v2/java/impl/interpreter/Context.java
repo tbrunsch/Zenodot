@@ -490,30 +490,37 @@ final class Context implements EvaluationContext
 	 */
 	@Override
 	public void recordConstruct(Node node, Object construct, AccessKind kind) {
-		recordConstruct(node, construct, kind, null);
+		recordConstruct(node, node, construct, kind, null);
 	}
 
 	/**
+	 * @param node			the part of the text that names the construct
+	 * @param expression	the whole expression
 	 * @param targetClass	the class whose field or method is accessed, see {@link #getTags(Object, Class)}
 	 */
-	void recordConstruct(Node node, Object construct, AccessKind kind, @Nullable Class<?> targetClass) {
+	void recordConstruct(Node node, Node expression, Object construct, AccessKind kind, @Nullable Class<?> targetClass) {
 		if (!run.collectConstructUses || isPrimitiveType(construct)) {
 			return;
 		}
 		String key = node.getStart() + ":" + node.getEnd() + ":" + kind + ":" + construct;
 		if (!run.constructUses.containsKey(key)) {
-			run.constructUses.put(key, new ConstructUse(node.getStart(), node.getEnd(), construct, kind, getTags(construct, targetClass)));
+			run.constructUses.put(key, new ConstructUse(run.text, node, expression, construct, kind, run.config.getTags(), targetClass, getTags(construct, targetClass)));
 		}
 	}
 
 	@Override
 	public void beforeAccess(Node node, Object construct, AccessKind kind, @Nullable Object instance, Object[] arguments) {
+		beforeAccess(node, node, construct, kind, instance, arguments);
+	}
+
+	void beforeAccess(Node node, Node expression, Object construct, AccessKind kind, @Nullable Object instance, Object[] arguments) {
 		List<AccessListener> listeners = run.config.getAccessListeners();
 		if (!policy.executeSideEffects || listeners.isEmpty()) {
 			return;
 		}
-		ConstructUse use = new ConstructUse(node.getStart(), node.getEnd(), construct, kind, getTags(construct, instance == null ? null : instance.getClass()));
-		Access access = new Access(use, run.config.getTags(), instance, Collections.unmodifiableList(Arrays.asList(arguments)));
+		Class<?> targetClass = instance == null ? null : instance.getClass();
+		ConstructUse use = new ConstructUse(run.text, node, expression, construct, kind, run.config.getTags(), targetClass, getTags(construct, targetClass));
+		Access access = new Access(use, instance, Collections.unmodifiableList(Arrays.asList(arguments)));
 		for (AccessListener listener : listeners) {
 			try {
 				listener.beforeAccess(access);

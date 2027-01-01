@@ -27,11 +27,13 @@ public final class Tags
 
 	private final Map<Object, Set<String>>								tagsByConstruct;
 	private final Map<String, Set<String>>								parentTagsByTag;
+	private final Map<String, String>									descriptions;
 	private final BiFunction<Object, Class<?>, ? extends Collection<?>>	inheritance;
 
-	private Tags(Map<Object, Set<String>> tagsByConstruct, Map<String, Set<String>> parentTagsByTag, BiFunction<Object, Class<?>, ? extends Collection<?>> inheritance) {
+	private Tags(Map<Object, Set<String>> tagsByConstruct, Map<String, Set<String>> parentTagsByTag, Map<String, String> descriptions, BiFunction<Object, Class<?>, ? extends Collection<?>> inheritance) {
 		this.tagsByConstruct = copy(tagsByConstruct);
 		this.parentTagsByTag = copy(parentTagsByTag);
+		this.descriptions = new HashMap<>(descriptions);
 		List<String> cycle = findCycle(parentTagsByTag);
 		if (!cycle.isEmpty()) {
 			throw new IllegalArgumentException(describeCycle(cycle));
@@ -121,6 +123,34 @@ public final class Tags
 	}
 
 	/**
+	 * Returns where the tags of a construct come from: each direct tag with the construct it has been assigned to. If a tag has been assigned to
+	 * several of these constructs, then the list contains it several times. The parameters are those of {@link #getTags(Object, Class, boolean)}.
+	 */
+	public List<TagAssignment> getTagAssignments(Object construct, @Nullable Class<?> targetClass) {
+		if (tagsByConstruct.isEmpty()) {
+			return Collections.emptyList();
+		}
+		Set<Object> taggedConstructs = new LinkedHashSet<>();
+		taggedConstructs.add(construct);
+		taggedConstructs.addAll(inheritance.apply(construct, targetClass));
+		List<TagAssignment> assignments = new ArrayList<>();
+		for (Object taggedConstruct : taggedConstructs) {
+			for (String tag : tagsByConstruct.getOrDefault(taggedConstruct, Collections.emptySet())) {
+				Set<String> parentTags = getEffectiveTags(parentTagsByTag.getOrDefault(tag, Collections.emptySet()));
+				assignments.add(new TagAssignment(tag, taggedConstruct, getDescription(tag), parentTags));
+			}
+		}
+		return Collections.unmodifiableList(assignments);
+	}
+
+	/**
+	 * Returns the description of a tag, or an empty string if there is none
+	 */
+	public String getDescription(String tag) {
+		return descriptions.getOrDefault(tag, "");
+	}
+
+	/**
 	 * Returns {@code tags} plus all tags they belong to, directly or indirectly
 	 */
 	public Set<String> getEffectiveTags(Set<String> tags) {
@@ -139,6 +169,7 @@ public final class Tags
 	{
 		private final Map<Object, Set<String>>							tagsByConstruct		= new LinkedHashMap<>();
 		private final Map<String, Set<String>>							parentTagsByTag		= new LinkedHashMap<>();
+		private final Map<String, String>								descriptions		= new HashMap<>();
 		private BiFunction<Object, Class<?>, ? extends Collection<?>>	inheritance			= (construct, targetClass) -> Collections.emptyList();
 
 		private Builder() {}
@@ -158,6 +189,15 @@ public final class Tags
 		}
 
 		/**
+		 * Describes a tag for developers and log files, e.g. "Changes channels". Several modules can describe the same tag; different
+		 * descriptions are joined.
+		 */
+		public Builder description(String tag, String description) {
+			descriptions.merge(tag, description, (d1, d2) -> Arrays.asList(d1.split("; ")).contains(d2) ? d1 : d1 + "; " + d2);
+			return this;
+		}
+
+		/**
 		 * Sets the rule of the language which constructs a construct inherits tags from, e.g. in Java the methods a
 		 * method overrides. By default, constructs inherit nothing.
 		 *
@@ -173,7 +213,7 @@ public final class Tags
 		 * @throws IllegalArgumentException if a tag belongs to itself, directly or through other tags
 		 */
 		public Tags build() {
-			return new Tags(tagsByConstruct, parentTagsByTag, inheritance);
+			return new Tags(tagsByConstruct, parentTagsByTag, descriptions, inheritance);
 		}
 	}
 }

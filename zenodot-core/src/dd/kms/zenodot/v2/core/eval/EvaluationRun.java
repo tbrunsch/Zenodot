@@ -4,6 +4,7 @@ import dd.kms.zenodot.v2.core.access.Access;
 import dd.kms.zenodot.v2.core.access.AccessKind;
 import dd.kms.zenodot.v2.core.access.AccessListener;
 import dd.kms.zenodot.v2.core.access.ConstructUse;
+import dd.kms.zenodot.v2.core.access.Tags;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.nodes.Node;
 
@@ -59,21 +60,32 @@ public final class EvaluationRun<C>
 	}
 
 	/**
+	 * Like {@link #beforeAccess(Node, Node, Object, AccessKind, Object, Object[])} if {@code node} is the whole expression
+	 */
+	public void beforeAccess(Node node, Object construct, AccessKind kind, @Nullable Object instance, Object[] arguments) throws EvaluationException {
+		beforeAccess(node, node, construct, kind, instance, arguments);
+	}
+
+	/**
 	 * Informs the access listeners before the script accesses {@code construct}, e.g. a function name of the DSL.
 	 * A listener blocks the access by throwing an exception. This ends the run.
 	 *
+	 * @param node			the part of the text that names the construct, e.g. {@code sqrt} in {@code sqrt(2)}. Errors refer to it.
+	 * @param expression	the whole expression, e.g. {@code sqrt(2)}, see {@link Access#getExpression()}
 	 * @param instance	the object the construct is accessed on, or {@code null}
 	 * @throws EvaluationException if a listener blocks the access. The cause is the exception of the listener.
 	 */
-	public void beforeAccess(Node node, Object construct, AccessKind kind, @Nullable Object instance, Object[] arguments) throws EvaluationException {
+	public void beforeAccess(Node node, Node expression, Object construct, AccessKind kind, @Nullable Object instance, Object[] arguments) throws EvaluationException {
 		// the code called before can have taken long
 		guard.checkTimeout(text, node);
 		List<AccessListener> listeners = evaluator.getAccessListeners();
 		if (listeners.isEmpty()) {
 			return;
 		}
-		ConstructUse use = new ConstructUse(node.getStart(), node.getEnd(), construct, kind, evaluator.getTags().getTags(construct, instance == null ? null : instance.getClass(), false));
-		Access access = new Access(use, evaluator.getTags(), instance, Collections.unmodifiableList(Arrays.asList(arguments)));
+		Tags tags = evaluator.getTags();
+		Class<?> targetClass = instance == null ? null : instance.getClass();
+		ConstructUse use = new ConstructUse(text, node, expression, construct, kind, tags, targetClass, tags.getTags(construct, targetClass, false));
+		Access access = new Access(use, instance, Collections.unmodifiableList(Arrays.asList(arguments)));
 		for (AccessListener listener : listeners) {
 			try {
 				listener.beforeAccess(access);

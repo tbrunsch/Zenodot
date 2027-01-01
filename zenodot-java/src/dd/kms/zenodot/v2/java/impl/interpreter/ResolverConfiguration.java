@@ -194,6 +194,13 @@ public final class ResolverConfiguration implements ResolverBuilder
 	}
 
 	@Override
+	public ResolverBuilder tagDescription(String tag, String description) {
+		checkNotFrozen();
+		tagsBuilder.description(tag, description);
+		return this;
+	}
+
+	@Override
 	public ResolverBuilder accessListener(AccessListener listener) {
 		checkNotFrozen();
 		accessListeners.add(listener);

@@ -124,6 +124,11 @@ public final class JavaTagFile implements ZenodotExtension
 	@Override
 	public void configure(GrammarBuilder grammar, ResolverBuilder resolver) {
 		tagsByConstruct.forEach((construct, tags) -> resolver.tag(construct, tags.toArray(new String[0])));
-		file.getTagInfos().forEach((tag, info) -> info.getParents().forEach(parent -> resolver.tagRelation(tag, parent)));
+		file.getTagInfos().forEach((tag, info) -> {
+			info.getParents().forEach(parent -> resolver.tagRelation(tag, parent));
+			if (!info.getDescription().isEmpty()) {
+				resolver.tagDescription(tag, info.getDescription());
+			}
+		});
 	}
 }

@@ -526,6 +526,8 @@ of constructs (warn, ask for permission, block). Zenodot only delivers the infor
   and rejects most of the useful scripts. It only fits a small API, for which a few lines in a listener are enough.
 - **The user decides** (decided on 2027-01-01): Zenodot never denies an access by itself. It delivers precise information, so that the host can ask the user or apply general rules
   such as "deny everything security-related".
+- **Information about an access** (decided on 2027-01-01): the user wants to see the call as it is written, e.g. `file.delete()`, and the values of `file` and the arguments. Developers and log files need
+  the reasons for the tags: what each tag has been assigned to, its description and the tags it belongs to (`TagAssignment`). The reasons are determined on request, so an access nobody asks for costs nothing.
 - **Tags of a report** (decided on 2027-01-01): `ConstructReport.getTags()` returns the tags of everything a text accesses, with those they belong to. Classes that are only named do not
   count. An incomplete report does not throw an exception, because its tags are still useful for a question to the user.
 - **Access listeners**: called before every access in a run with side effects, tagged or not: field reads and

@@ -209,6 +209,14 @@ public final class ParserSettingsBuilder
 		return extension((grammar, resolver) -> resolver.tagRelation(tag, parentTag));
 	}
 
+	/**
+	 * Describes a tag for developers and log files, e.g. "Changes channels". The description is part of each
+	 * {@link dd.kms.zenodot.v2.core.access.TagAssignment}.
+	 */
+	public ParserSettingsBuilder tagDescription(String tag, String description) {
+		return extension((grammar, resolver) -> resolver.tagDescription(tag, description));
+	}
+
 	public ParserSettings build() {
 		Imports imports = new Imports(importedClasses, importedPackages, staticMemberClasses);
 		return new ParserSettings(evaluationMode, completionMode, imports, timeout, minimumFieldAccessModifier, minimumMethodAccessModifier, considerAllClassesForClassCompletions, extensions);

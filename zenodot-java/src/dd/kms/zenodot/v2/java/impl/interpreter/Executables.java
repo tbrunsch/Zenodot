@@ -239,10 +239,12 @@ final class Executables
 	/**
 	 * Calls a method or constructor after informing the access listeners. This is the only place where scripts call Java
 	 * code. Throws the exceptions of the called code.
+	 *
+	 * @param callNode	the whole call, {@code nameNode} is the part of it that names the executable
 	 */
-	static Object call(Context ctx, Node nameNode, GeneralizedExecutable executable, @Nullable Object instance, Object[] arguments) throws Throwable {
+	static Object call(Context ctx, Node callNode, Node nameNode, GeneralizedExecutable executable, @Nullable Object instance, Object[] arguments) throws Throwable {
 		Executable wrappedExecutable = executable.getWrappedExecutable();
-		ctx.beforeAccess(nameNode, wrappedExecutable, AccessKind.CALL, instance, arguments);
+		ctx.beforeAccess(nameNode, callNode, wrappedExecutable, AccessKind.CALL, instance, arguments);
 		try {
 			return invoke(wrappedExecutable, instance, arguments);
 		} catch (InvocationTargetException e) {

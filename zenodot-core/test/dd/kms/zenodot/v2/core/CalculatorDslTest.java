@@ -133,7 +133,7 @@ class CalculatorDslTest
 			throw new EvaluationException(node, "sqrt requires 1 argument");
 		}
 		Object argument = run.evaluate(node.getArguments().get(0), scope);
-		run.beforeAccess(callee, name, AccessKind.CALL, null, new Object[]{ argument });
+		run.beforeAccess(callee, node, name, AccessKind.CALL, null, new Object[]{ argument });
 		return Math.sqrt(((Number) argument).doubleValue());
 	}
 
@@ -247,14 +247,19 @@ class CalculatorDslTest
 	@Test
 	void testTagFile() throws TagFileException {
 		Tags.Builder tags = Tags.builder();
-		TagFile.parse("@tag math -> allowed: Only calculates\nsqrt math").addTo(tags);
+		TagFile.parse("@tag math -> fast: Only calculates\nsqrt math").addTo(tags);
 		Set<String> effectiveTags = new HashSet<>();
+		List<String> descriptions = new ArrayList<>();
 		Evaluator<Scope<Object>> evaluator = evaluatorBuilder()
 			.tags(tags.build())
-			.accessListener(access -> effectiveTags.addAll(access.getTags(true)))
+			.accessListener(access -> {
+				effectiveTags.addAll(access.getTags(true));
+				descriptions.add(access.getExpression() + ": " + access.getTagAssignments());
+			})
 			.build();
 		assertDoesNotThrow(() -> evaluator.evaluate(Parser.parseExpression(GRAMMAR, "sqrt(16)"), new Scope<>()));
-		assertEquals(new HashSet<>(Arrays.asList("math", "allowed")), effectiveTags);
+		assertEquals(new HashSet<>(Arrays.asList("math", "fast")), effectiveTags);
+		assertEquals(Arrays.asList("sqrt(16): [math (Only calculates), assigned to sqrt, belongs to fast]"), descriptions);
 	}
 
 	/**

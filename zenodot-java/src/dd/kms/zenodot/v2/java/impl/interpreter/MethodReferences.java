@@ -268,7 +268,7 @@ final class MethodReferences
 		}
 		for (Match match : matches) {
 			if (match.executable != null) {
-				ctx.recordConstruct(name, match.executable.getWrappedExecutable(), AccessKind.CALL, target.clazz);
+				ctx.recordConstruct(name, node, match.executable.getWrappedExecutable(), AccessKind.CALL, target.clazz);
 			}
 		}
 		Class<?> returnType = functionalMethod.getReturnType();
@@ -554,7 +554,7 @@ final class MethodReferences
 			}
 			Object[] argumentArray = Executables.createArgumentArray(executable, argumentList, argumentTypes);
 			NameNode name = Objects.requireNonNull(target.node).getName();
-			result = Executables.call(ctx, name, executable, instance, argumentArray);
+			result = Executables.call(ctx, target.node, name, executable, instance, argumentArray);
 		}
 		return returnType == void.class ? null : Conversions.convert(result, returnType);
 	}

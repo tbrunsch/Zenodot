@@ -416,7 +416,10 @@ An extension that replaces a Java handler does not turn the Java node into a con
 `ClassMembers`). It also depends on the class of the target: a method can implement an interface that only a subclass of its class has, a call through
 a super type executes an overriding method, and `ClassMembers` such as "all members of `List`" ask whether the target is a `List`. So the
 inheritance function of `Tags` gets this class together with the construct. In analysis runs, the target is the declared type. Results carry the directly
-assigned tags; `Tags.getEffectiveTags` and `Access.getTags(true)` add the tags they belong to.
+assigned tags; `Tags.getEffectiveTags` and `Access.getTags(true)` add the tags they belong to. `Tags.getTagAssignments` applies the same rule again to tell
+which of the constructs a tag has been assigned to.
+
+An access has two nodes: the name of the member, to which errors refer, and the whole expression, which an application can show (`ConstructUse.getExpression`).
 
 Class lookups (`ClassUtils.loadClass`) do not initialize classes, so naming a class in a script does not run its
 static initializer, and runs without side effects do not read static fields (`Members.readField`). The class is

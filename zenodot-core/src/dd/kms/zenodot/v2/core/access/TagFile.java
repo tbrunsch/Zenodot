@@ -98,18 +98,16 @@ public final class TagFile
 	}
 
 	/**
-	 * Adds the relations between tags
-	 */
-	public void addRelationsTo(Tags.Builder builder) {
-		tagInfos.forEach((tag, info) -> info.getParents().forEach(parent -> builder.relation(tag, parent)));
-	}
-
-	/**
-	 * Adds the relations between tags and the tags of the entries. The constructs are the {@code String}s of the file. This suits
+	 * Adds the relations between tags, their descriptions and the tags of the entries. The constructs are the {@code String}s of the file. This suits
 	 * languages that report names as constructs.
 	 */
 	public void addTo(Tags.Builder builder) {
-		addRelationsTo(builder);
+		tagInfos.forEach((tag, info) -> {
+			info.getParents().forEach(parent -> builder.relation(tag, parent));
+			if (!info.getDescription().isEmpty()) {
+				builder.description(tag, info.getDescription());
+			}
+		});
 		entries.forEach(entry -> builder.tag(entry.getConstruct(), entry.getTags().toArray(new String[0])));
 	}
 

@@ -54,6 +54,12 @@ public interface ResolverBuilder
 	ResolverBuilder tagRelation(String tag, String parentTag);
 
 	/**
+	 * Describes a tag for developers and log files, e.g. "Changes channels". See
+	 * {@link dd.kms.zenodot.v2.core.access.TagAssignment#getDescription()}.
+	 */
+	ResolverBuilder tagDescription(String tag, String description);
+
+	/**
 	 * Adds a listener that is informed at runtime before the script accesses a construct, tagged or not
 	 */
 	ResolverBuilder accessListener(AccessListener listener);

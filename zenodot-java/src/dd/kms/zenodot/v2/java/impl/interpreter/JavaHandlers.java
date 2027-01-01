@@ -162,7 +162,7 @@ final class JavaHandlers
 		}
 		Value thisTarget = getThisTarget(ctx);
 		if (thisTarget != null && Members.findField(ctx, thisTarget, name) != null) {
-			return Members.accessField(ctx, node, thisTarget);
+			return Members.accessField(ctx, node, node, thisTarget);
 		}
 		Value importedField = ImportDeclarations.accessImportedField(ctx, node);
 		if (importedField != null) {
@@ -221,7 +221,7 @@ final class JavaHandlers
 				return Types.resolveNamePart(ctx, name, qualifier);
 			case TYPE: {
 				if (Members.findField(ctx, qualifier, name.getName()) != null) {
-					return Members.accessField(ctx, name, qualifier);
+					return Members.accessField(ctx, node, name, qualifier);
 				}
 				Value innerClass = Types.tryResolveNamePart(ctx, name, qualifier);
 				if (innerClass != null) {
@@ -230,7 +230,7 @@ final class JavaHandlers
 				throw ctx.error(name, "Unknown field or inner class '" + name.getName() + "'");
 			}
 			default:
-				return Members.accessField(ctx, name, qualifier);
+				return Members.accessField(ctx, node, name, qualifier);
 		}
 	}
 

@@ -67,6 +67,18 @@ ParserSettings settings = ParserSettingsBuilder.create()
 
 Extensions register tags and listeners with the methods of the same names of `ResolverBuilder`.
 
+An access contains what an application needs to explain it, no matter whether a listener gets it or the report contains it (`ConstructUse`):
+
+| Method | Result for `list.clear();` | For whom |
+|---|---|---|
+| `getExpression()` | `list.clear()` | the user |
+| `getInstance()`, `getArguments()` | the value of `list` and no arguments (only at runtime) | the user |
+| `getTextPosition()` of the use | line 1, column 6 | the user |
+| `getConstruct()` | the method `ArrayList.clear()` or `List.clear()` | developer, log file |
+| `getTagAssignments()` | the tag "deletion" with its description and the tags it belongs to, and that it has been assigned to `Collection.clear()` | developer, log file |
+
+`getTagAssignments()` looks for the reasons only when it is called. `tagDescription` sets the description of a tag.
+
 Do not compare `access.getConstruct()` with a set of methods instead: in expressions under mixed and dynamic
 typing, `list.clear()` calls the method of the runtime class, e.g. `ArrayList.clear()`, which is not equal to
 `List.clear()`. Overriding methods inherit the tag.
@@ -146,7 +158,7 @@ ParserSettings settings = ParserSettingsBuilder.create()
 
 - An entry consists of a construct, whitespace and one or more tags, separated by commas.
 - `@tag` describes a tag: `@tag write access -> security, undoable: Changes channels`. The tags after `->` are those it belongs to, like in `tagRelation`.
-  They are optional, and so are the description and the whole line. A tag without such a line is no error, so check the spelling.
+  They are optional, and so are the description and the whole line. The description is part of `getTagAssignments()`. A tag without such a line is no error, so check the spelling.
 - Comments are separate lines that start with `//`. The file is in UTF-8.
 
 | Construct | Meaning |
@@ -540,7 +552,7 @@ Evaluator<Scope<Object>> evaluator = evaluatorBuilder()
 
 // in the node evaluator of the call sqrt(x)
 Object argument = run.evaluate(node.getArguments().get(0), scope);
-run.beforeAccess(callee, name, AccessKind.CALL, null, new Object[]{ argument });
+run.beforeAccess(callee, node, name, AccessKind.CALL, null, new Object[]{ argument });
 return Math.sqrt(((Number) argument).doubleValue());
 ```
 

@@ -178,7 +178,11 @@ public class SecurityIntroductionTest
 		parser.evaluate("new Thread(() -> { while (counter.get() >= 0) { counter.incrementAndGet(); } }).start();");
 		Thread.sleep(300);
 		int count = counter.get();
-		Thread.sleep(100);
+		// on a busy computer, the thread can need some time for the next step
+		long end = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+		while (counter.get() == count && System.nanoTime() < end) {
+			Thread.sleep(10);
+		}
 		boolean stillRunning = counter.get() > count;
 		// ends the thread
 		counter.set(Integer.MIN_VALUE);

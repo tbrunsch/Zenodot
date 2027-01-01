@@ -67,16 +67,19 @@ final class Members
 		return fields.isEmpty() ? null : fields.get(0);
 	}
 
-	static Value accessField(Context ctx, NameNode nameNode, Value target) {
+	/**
+	 * @param node	the whole access, e.g. {@code a.b} for the name {@code b}
+	 */
+	static Value accessField(Context ctx, Node node, NameNode nameNode, Value target) {
 		String name = nameNode.getName();
 		GeneralizedField field = findField(ctx, target, name);
 		if (field == null) {
 			throw fieldNotFound(ctx, nameNode, target, name);
 		}
 		if (!ctx.isAssignmentTarget()) {
-			recordField(ctx, nameNode, field, AccessKind.READ, getTargetClass(ctx, target));
+			recordField(ctx, node, nameNode, field, AccessKind.READ, getTargetClass(ctx, target));
 		}
-		return readField(ctx, nameNode, field, target);
+		return readField(ctx, node, nameNode, field, target);
 	}
 
 	private static RuntimeException fieldNotFound(Context ctx, NameNode nameNode, Value target, String name) {
@@ -96,15 +99,15 @@ final class Members
 	 * The {@code length} of an array is no field for reflection, and it reveals nothing worth protecting, so it is not
 	 * reported
 	 */
-	private static void recordField(Context ctx, Node node, GeneralizedField field, AccessKind kind, @Nullable Class<?> targetClass) {
+	private static void recordField(Context ctx, Node node, Node nameNode, GeneralizedField field, AccessKind kind, @Nullable Class<?> targetClass) {
 		if (field.getWrappedField() != null) {
-			ctx.recordConstruct(node, field.getWrappedField(), kind, targetClass);
+			ctx.recordConstruct(nameNode, node, field.getWrappedField(), kind, targetClass);
 		}
 	}
 
-	private static void beforeFieldAccess(Context ctx, Node node, GeneralizedField field, AccessKind kind, @Nullable Object instance, Object... writtenValue) {
+	private static void beforeFieldAccess(Context ctx, Node node, Node nameNode, GeneralizedField field, AccessKind kind, @Nullable Object instance, Object... writtenValue) {
 		if (field.getWrappedField() != null) {
-			ctx.beforeAccess(node, field.getWrappedField(), kind, instance, writtenValue);
+			ctx.beforeAccess(nameNode, node, field.getWrappedField(), kind, instance, writtenValue);
 		}
 	}
 
@@ -117,16 +120,16 @@ final class Members
 			: GenericTypes.getMemberType(targetType, field.getDeclaringClass(), field.getGenericType());
 	}
 
-	static Value readField(Context ctx, Node node, GeneralizedField field, Value target) {
+	static Value readField(Context ctx, Node node, Node nameNode, GeneralizedField field, Value target) {
 		boolean isStatic = Modifier.isStatic(field.getModifiers());
 		JavaType targetType = getTargetType(ctx, target);
 		// determining a type with type arguments takes longer than the access itself
-		JavaType fieldType = ctx.run.cache.get(node, Arrays.asList("field type", field.getDeclaringClass(), field.getName(), targetType), () -> getFieldType(field, targetType));
+		JavaType fieldType = ctx.run.cache.get(nameNode, Arrays.asList("field type", field.getDeclaringClass(), field.getName(), targetType), () -> getFieldType(field, targetType));
 		if (!isStatic) {
-			ctx.checkIsInstanceOfDeclaredType(node, target);
+			ctx.checkIsInstanceOfDeclaredType(nameNode, target);
 		}
 		Object targetObject = isStatic ? null : target.getObjectOrIndeterminate();
-		Value.Setter setter = Modifier.isFinal(field.getModifiers()) ? null : createFieldSetter(ctx, node, field, getTargetClass(ctx, target), targetObject);
+		Value.Setter setter = Modifier.isFinal(field.getModifiers()) ? null : createFieldSetter(ctx, node, nameNode, field, getTargetClass(ctx, target), targetObject);
 		if (!ctx.isEvaluateValues() || targetObject == Value.INDETERMINATE || ctx.isWriteOnly()) {
 			return Value.of(Value.INDETERMINATE, fieldType, setter);
 		}
@@ -143,33 +146,33 @@ final class Members
 				// it is up to the execution whether this access takes place at all
 				return Value.of(Value.INDETERMINATE, fieldType, setter);
 			}
-			throw nullTarget(node, "field '" + field.getName() + "'");
+			throw nullTarget(nameNode, "field '" + field.getName() + "'");
 		}
-		beforeFieldAccess(ctx, node, field, AccessKind.READ, targetObject);
+		beforeFieldAccess(ctx, node, nameNode, field, AccessKind.READ, targetObject);
 		try {
 			ReflectionUtils.tryMakeAccessible(field);
 			return Value.of(field.get(targetObject), fieldType, setter);
 		} catch (IllegalAccessException e) {
-			throw ctx.error(node, "Cannot access field '" + field.getName() + "': " + e.getMessage(), e);
+			throw ctx.error(nameNode, "Cannot access field '" + field.getName() + "': " + e.getMessage(), e);
 		} catch (Throwable t) {
 			if (ctx.isExecution()) {
-				throw new Signals.ScriptException(node, t);
+				throw new Signals.ScriptException(nameNode, t);
 			}
 			return Value.of(Value.INDETERMINATE, fieldType, setter);
 		}
 	}
 
-	private static Value.Setter createFieldSetter(Context ctx, Node node, GeneralizedField field, @Nullable Class<?> targetClass, @Nullable Object targetObject) {
+	private static Value.Setter createFieldSetter(Context ctx, Node node, Node nameNode, GeneralizedField field, @Nullable Class<?> targetClass, @Nullable Object targetObject) {
 		boolean executeSideEffects = ctx.isExecuteSideEffects();
 		return value -> {
-			recordField(ctx, node, field, AccessKind.WRITE, targetClass);
+			recordField(ctx, node, nameNode, field, AccessKind.WRITE, targetClass);
 			if (!executeSideEffects || value == Value.INDETERMINATE || targetObject == Value.INDETERMINATE) {
 				return;
 			}
 			if (targetObject == null && !Modifier.isStatic(field.getModifiers())) {
 				throw new NullPointerException("Cannot set field '" + field.getName() + "' of null");
 			}
-			beforeFieldAccess(ctx, node, field, AccessKind.WRITE, targetObject, new Object[]{ value });
+			beforeFieldAccess(ctx, node, nameNode, field, AccessKind.WRITE, targetObject, new Object[]{ value });
 			ReflectionUtils.tryMakeAccessible(field);
 			field.set(targetObject, Conversions.convert(value, field.getType()));
 		};
@@ -217,7 +220,7 @@ final class Members
 	 */
 	static void recordImplicitCall(Context ctx, Node node, Class<?> clazz, String name) {
 		if (ctx.run.collectConstructUses) {
-			ctx.recordConstruct(node, getImplicitlyCalledMethod(ctx, node, clazz, name), AccessKind.CALL, clazz);
+			ctx.recordConstruct(node, node, getImplicitlyCalledMethod(ctx, node, clazz, name), AccessKind.CALL, clazz);
 		}
 	}
 
@@ -248,7 +251,7 @@ final class Members
 		}
 		boolean staticOnly = target.getKind() == Value.Kind.TYPE;
 		if (clazz.isArray() && !staticOnly && name.equals(ARRAY_CLONE.getName()) && argumentNodes.isEmpty()) {
-			return cloneArray(ctx, nameNode, target);
+			return cloneArray(ctx, callNode, nameNode, target);
 		}
 		List<Method> methods = getMethods(ctx, callNode, clazz, name, staticOnly);
 		if (methods.isEmpty()) {
@@ -266,8 +269,8 @@ final class Members
 	/**
 	 * Arrays have a public method {@code clone()} that returns their own type (JLS 10.7), which reflection does not know
 	 */
-	private static Value cloneArray(Context ctx, NameNode nameNode, Value target) {
-		ctx.recordConstruct(nameNode, ARRAY_CLONE, AccessKind.CALL);
+	private static Value cloneArray(Context ctx, Node callNode, NameNode nameNode, Value target) {
+		ctx.recordConstruct(nameNode, callNode, ARRAY_CLONE, AccessKind.CALL, null);
 		ctx.checkIsInstanceOfDeclaredType(nameNode, target);
 		JavaType arrayType = getTargetType(ctx, target);
 		if (!ctx.isExecuteSideEffects() || target.isIndeterminate()) {
@@ -277,7 +280,7 @@ final class Members
 		if (array == null) {
 			throw nullTarget(nameNode, "method '" + nameNode.getName() + "'");
 		}
-		ctx.beforeAccess(nameNode, ARRAY_CLONE, AccessKind.CALL, array, new Object[0]);
+		ctx.beforeAccess(nameNode, callNode, ARRAY_CLONE, AccessKind.CALL, array, new Object[0]);
 		int length = Array.getLength(array);
 		Object clone = Array.newInstance(array.getClass().getComponentType(), length);
 		System.arraycopy(array, 0, clone, 0, length);
@@ -297,7 +300,7 @@ final class Members
 		Executables.retainForTypeArguments(ctx, nameNode, executables, typeArguments);
 		Arguments arguments = evaluateArguments(ctx, callNode, executables, targetType, typeArguments, argumentNodes, callerObject);
 		GeneralizedExecutable selectedMethod = selectMethod(ctx, callNode, nameNode, arguments);
-		ctx.recordConstruct(nameNode, selectedMethod.getWrappedExecutable(), AccessKind.CALL, targetType == null ? null : targetType.toClass());
+		ctx.recordConstruct(nameNode, callNode, selectedMethod.getWrappedExecutable(), AccessKind.CALL, targetType == null ? null : targetType.toClass());
 		List<Value> argumentValues = arguments.completeLambdas(ctx, selectedMethod);
 
 		JavaType returnType = arguments.getResultType(selectedMethod);
@@ -362,7 +365,7 @@ final class Members
 		Arguments arguments = evaluateArguments(ctx, callNode, JavaExecutable.ofAll(constructors), type, Collections.emptyList(), argumentNodes, null);
 		GeneralizedExecutable selectedConstructor = selectExecutable(ctx, callNode, typeNode, arguments,
 			"No constructor matches the given arguments", "Ambiguous constructor call");
-		ctx.recordConstruct(typeNode, selectedConstructor.getWrappedExecutable(), AccessKind.CALL);
+		ctx.recordConstruct(typeNode, callNode, selectedConstructor.getWrappedExecutable(), AccessKind.CALL, null);
 		List<Value> argumentValues = arguments.completeLambdas(ctx, selectedConstructor);
 		JavaType resultType = arguments.getResultType(selectedConstructor);
 		if (!ctx.isExecuteSideEffects() || containsIndeterminate(argumentValues)) {
@@ -636,7 +639,7 @@ final class Members
 			throw new Signals.ScriptException(callNode, e);
 		}
 		try {
-			return Executables.call(ctx, nameNode, executable, instance, arguments);
+			return Executables.call(ctx, callNode, nameNode, executable, instance, arguments);
 		} catch (NodeException | ExecutionAbortedError e) {
 			// from this access or from a lambda the invoked code calls: scripts must not be able to catch it
 			throw e;

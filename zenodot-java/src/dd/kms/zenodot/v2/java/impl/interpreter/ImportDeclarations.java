@@ -144,7 +144,7 @@ final class ImportDeclarations
 			throw ctx.error(node, "Reference to '" + name + "' is ambiguous: " + String.join(", ", candidates.subList(0, last)) + " and " + candidates.get(last));
 		}
 		Class<?> importingClass = importsByField.values().iterator().next().getImportingClass();
-		return Members.accessField(ctx, node, Value.ofType(JavaTypes.of(importingClass)));
+		return Members.accessField(ctx, node, node, Value.ofType(JavaTypes.of(importingClass)));
 	}
 
 	/**
