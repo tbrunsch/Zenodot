@@ -1,0 +1,1 @@
+List<String> orders = Arrays.asList("Miller;20.5", "Smith;10", "miller ;4.25", "Jones;abc", "Smith;-3", ";12", "Brown;7.75;extra", "Jones;99.9", " Smith;15.5", "Brown;0", "Clark");

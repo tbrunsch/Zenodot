@@ -1,0 +1,34 @@
+import dd.kms.zenodot.tests.scripts.measurement.*;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.TreeMap;
+
+public class Task22 {
+	public static Object solve(Project project, int classWidth) {
+		double[] values = project.getGroup("Engine").getChannel("Engine speed").getValues();
+		List<List<Number>> result = new ArrayList<>();
+		if (values.length == 0) {
+			return result;
+		}
+		TreeMap<Long, Integer> counts = new TreeMap<>();
+		for (double value : values) {
+			long index = (long) Math.floor(value / classWidth);
+			// The quotient may have been rounded up to the next integer
+			if ((double) (index * classWidth) > value) {
+				index--;
+			}
+			counts.merge(index, 1, Integer::sum);
+		}
+		long first = counts.firstKey();
+		long last = counts.lastKey();
+		for (long index = first; index <= last; index++) {
+			int lowerBound = Math.toIntExact(index * classWidth);
+			int count = counts.getOrDefault(index, 0);
+			double percentage = 100.0 * count / values.length;
+			result.add(Arrays.<Number>asList(lowerBound, count, percentage));
+		}
+		return result;
+	}
+}

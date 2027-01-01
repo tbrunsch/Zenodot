@@ -1,0 +1,20 @@
+return limits.collect { String entry ->
+    String[] parts = entry.split(";", -1)
+    String name = parts[0]
+    if (parts.length != 3 || !parts[1].isBigDecimal() || !parts[2].isBigDecimal()) {
+        return name + ": invalid"
+    }
+    double min = parts[1].toDouble()
+    double max = parts[2].toDouble()
+    List<Channel> channels = project.findChannels { Channel c -> c.getName() == name }
+    if (channels.isEmpty()) {
+        return name + ": not found"
+    }
+    int violations = 0
+    for (double value : channels[0].getValues()) {
+        if (value < min || value > max) {
+            violations++
+        }
+    }
+    return violations == 0 ? name + ": ok" : name + ": " + violations + " violations"
+}

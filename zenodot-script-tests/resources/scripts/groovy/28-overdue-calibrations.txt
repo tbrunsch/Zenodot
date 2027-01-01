@@ -1,0 +1,31 @@
+import java.time.temporal.ChronoUnit
+
+Map<String, LocalDate> latest = [:]
+for (entry in calibrations) {
+    def parts = entry.split(";")
+    String sensor = parts[0].trim()
+    LocalDate date = LocalDate.parse(parts[1].trim())
+    LocalDate known = latest.get(sensor)
+    if (known == null || date.isAfter(known)) {
+        latest.put(sensor, date)
+    }
+}
+
+List<String> result = []
+for (group in project.getGroups()) {
+    LocalDate startDate = group.getStartTime().toLocalDate()
+    for (channel in group.getChannels()) {
+        def sensor = channel.getProperties().get("sensor")
+        LocalDate calibrated = sensor == null ? null : latest.get(sensor.toString())
+        if (calibrated == null) {
+            result.add(channel.getName() + ": never calibrated")
+        } else {
+            LocalDate lastValidDay = calibrated.plusMonths(validMonths)
+            long days = ChronoUnit.DAYS.between(lastValidDay, startDate)
+            if (days > 0) {
+                result.add(channel.getName() + ": " + days + " days overdue")
+            }
+        }
+    }
+}
+return result

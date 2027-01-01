@@ -1,0 +1,23 @@
+Group engine = project.getGroup("Engine");
+Channel coolant = engine.getChannel("Coolant temperature");
+Channel oil = engine.getChannel("Oil temperature");
+double[] coolantValues = coolant.getValues(Unit.KELVIN);
+double[] oilValues = oil.getValues(Unit.KELVIN);
+
+int count = Math.min(coolantValues.length, oilValues.length);
+double[] differences = new double[count];
+int maxIndex = 0;
+for (int i = 0; i < count; i++) {
+	differences[i] = coolantValues[i] - oilValues[i];
+	if (differences[i] > differences[maxIndex]) {
+		maxIndex = i;
+	}
+}
+Channel difference = engine.createChannel("Temperature difference", Unit.KELVIN, coolant.getSampleRate(), differences);
+
+Map<String, Object> result = new LinkedHashMap<>();
+result.put("max", count == 0 ? Double.NaN : differences[maxIndex]);
+result.put("time", count == 0 ? Double.NaN : difference.getTime(maxIndex));
+result.put("mean", difference.getStatistics().getMean());
+result.put("closeAtEnd", count > 0 && differences[count - 1] < 5);
+return result;

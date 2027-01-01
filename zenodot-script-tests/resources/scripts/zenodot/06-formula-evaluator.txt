@@ -1,0 +1,108 @@
+String[] src = new String[1];
+int[] pos = new int[1];
+boolean[] divZero = new boolean[1];
+
+void skipSpaces() {
+    while (pos[0] < src[0].length() && Character.isWhitespace(src[0].charAt(pos[0]))) {
+        pos[0]++;
+    }
+}
+
+char peekChar() {
+    skipSpaces();
+    return pos[0] < src[0].length() ? src[0].charAt(pos[0]) : '\0';
+}
+
+boolean digitAt(int i) {
+    return i < src[0].length() && src[0].charAt(i) >= '0' && src[0].charAt(i) <= '9';
+}
+
+double parsePrimary() {
+    char c = peekChar();
+    if (c == '(') {
+        pos[0]++;
+        double v = parseSum();
+        if (peekChar() != ')') {
+            throw new IllegalArgumentException("missing )");
+        }
+        pos[0]++;
+        return v;
+    }
+    int begin = pos[0];
+    if (!digitAt(begin)) {
+        throw new IllegalArgumentException("number expected");
+    }
+    while (digitAt(pos[0])) {
+        pos[0]++;
+    }
+    if (pos[0] < src[0].length() && src[0].charAt(pos[0]) == '.') {
+        pos[0]++;
+        if (!digitAt(pos[0])) {
+            throw new IllegalArgumentException("digit expected");
+        }
+        while (digitAt(pos[0])) {
+            pos[0]++;
+        }
+    }
+    return Double.parseDouble(src[0].substring(begin, pos[0]));
+}
+
+double parseFactor() {
+    if (peekChar() == '-') {
+        pos[0]++;
+        return -parsePrimary();
+    }
+    return parsePrimary();
+}
+
+double parseProduct() {
+    double v = parseFactor();
+    char c = peekChar();
+    while (c == '*' || c == '/') {
+        pos[0]++;
+        double r = parseFactor();
+        if (c == '*') {
+            v = v * r;
+        } else {
+            if (r == 0.0) {
+                divZero[0] = true;
+            }
+            v = v / r;
+        }
+        c = peekChar();
+    }
+    return v;
+}
+
+double parseSum() {
+    double v = parseProduct();
+    char c = peekChar();
+    while (c == '+' || c == '-') {
+        pos[0]++;
+        double r = parseProduct();
+        v = c == '+' ? v + r : v - r;
+        c = peekChar();
+    }
+    return v;
+}
+
+List<Object> results = new ArrayList<>();
+for (String formula : formulas) {
+    src[0] = formula;
+    pos[0] = 0;
+    divZero[0] = false;
+    try {
+        double value = parseSum();
+        skipSpaces();
+        if (pos[0] < formula.length()) {
+            results.add("syntax error");
+        } else if (divZero[0]) {
+            results.add("division by zero");
+        } else {
+            results.add(Double.valueOf(value));
+        }
+    } catch (IllegalArgumentException e) {
+        results.add("syntax error");
+    }
+}
+return results;

@@ -1,0 +1,28 @@
+import dd.kms.zenodot.tests.scripts.measurement.Channel;
+import dd.kms.zenodot.tests.scripts.measurement.Project;
+import dd.kms.zenodot.tests.scripts.measurement.Statistics;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+
+public class Task26 {
+	public static Object solve(Project project) {
+		List<Channel> channels = new ArrayList<>(project.getGroup("Vehicle").getChannels());
+		channels.sort(Comparator.comparing(Channel::getName, String.CASE_INSENSITIVE_ORDER)
+			.thenComparing(Channel::getName));
+
+		List<String> lines = new ArrayList<>();
+		lines.add("| Channel | Min | Max | Mean |");
+		lines.add("|---|---:|---:|---:|");
+		for (Channel channel : channels) {
+			Statistics statistics = channel.getStatistics();
+			// A pipe within a name would otherwise start a new table cell
+			String name = channel.getName().replace("|", "\\|");
+			lines.add(String.format(Locale.ROOT, "| %s | %.3f | %.3f | %.3f |",
+				name, statistics.getMin(), statistics.getMax(), statistics.getMean()));
+		}
+		return String.join("\n", lines);
+	}
+}

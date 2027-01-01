@@ -1,0 +1,23 @@
+def group = project.getGroup("Engine")
+def coolant = group.getChannel("Coolant temperature")
+def oil = group.getChannel("Oil temperature")
+
+double[] coolantValues = coolant.getValues(Unit.KELVIN)
+double[] oilValues = oil.getValues(Unit.KELVIN)
+int count = Math.min(coolantValues.length, oilValues.length)
+double[] differences = new double[count]
+int maxIndex = 0
+for (int i = 0; i < count; i++) {
+    differences[i] = coolantValues[i] - oilValues[i]
+    if (differences[i] > differences[maxIndex]) {
+        maxIndex = i
+    }
+}
+
+def channel = group.createChannel("Temperature difference", Unit.KELVIN, coolant.getSampleRate(), differences)
+return [
+    max: differences[maxIndex],
+    time: channel.getTime(maxIndex),
+    mean: channel.getStatistics().getMean(),
+    closeAtEnd: differences[count - 1] < 5.0d
+]

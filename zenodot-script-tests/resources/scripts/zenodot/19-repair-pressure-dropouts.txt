@@ -1,0 +1,18 @@
+Group group = project.getGroup("Engine");
+Channel channel = group.getChannel("Oil pressure");
+double[] original = channel.getValues();
+double[] repaired = channel.getValues();
+List<Double> times = new ArrayList<>();
+for (int i = 1; i < original.length - 1; i++) {
+	double neighborMean = (original[i - 1] + original[i + 1]) / 2;
+	if (original[i] < neighborMean / 2) {
+		repaired[i] = neighborMean;
+		times.add(channel.getTime(i));
+	}
+}
+Channel repairedChannel = group.createChannel("Oil pressure repaired", channel.getUnit(), channel.getSampleRate(), repaired);
+Map<String, Object> result = new LinkedHashMap<>();
+result.put("times", times);
+result.put("meanBefore", channel.getUnit().convert(channel.getStatistics().getMean(), Unit.BAR));
+result.put("meanAfter", repairedChannel.getUnit().convert(repairedChannel.getStatistics().getMean(), Unit.BAR));
+return result;

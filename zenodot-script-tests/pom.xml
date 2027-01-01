@@ -15,6 +15,11 @@
 
     <build>
         <testSourceDirectory>test</testSourceDirectory>
+        <testResources>
+            <testResource>
+                <directory>resources</directory>
+            </testResource>
+        </testResources>
 
         <plugins>
             <plugin>

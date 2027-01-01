@@ -1,0 +1,33 @@
+def groups = project.getGroups()
+
+Map<String, Double> durations = [:]
+for (group in groups) {
+    double duration = 0.0d
+    for (channel in group.getChannels()) {
+        double seconds = channel.size() / channel.getSampleRate()
+        duration = Math.max(duration, seconds)
+    }
+    durations.put(group.getName(), duration)
+}
+
+Map<String, Double> overlaps = [:]
+for (int i = 0; i < groups.size(); i++) {
+    for (int j = i + 1; j < groups.size(); j++) {
+        def first = groups[i]
+        def second = groups[j]
+        double firstDuration = durations.get(first.getName())
+        double secondDuration = durations.get(second.getName())
+        // Seconds from the start of the first group to the start of the second one
+        double offset = Duration.between(first.getStartTime(), second.getStartTime()).toNanos() / 1.0e9d
+        double overlap
+        if (offset >= 0) {
+            overlap = Math.min(firstDuration - offset, secondDuration)
+        } else {
+            overlap = Math.min(secondDuration + offset, firstDuration)
+        }
+        if (overlap > 0) {
+            overlaps.put(first.getName() + " + " + second.getName(), overlap)
+        }
+    }
+}
+return [durations: durations, overlaps: overlaps]

@@ -1,0 +1,77 @@
+// Parse CSV text with quoted fields and aggregate the amount per category
+
+List<List<String>> parseCsv(String text) {
+    List<List<String>> rows = new ArrayList<>();
+    List<String> row = new ArrayList<>();
+    StringBuilder field = new StringBuilder();
+    boolean quoted = false;
+    for (int i = 0; i < text.length(); i++) {
+        char c = text.charAt(i);
+        if (quoted) {
+            if (c == '"') {
+                if (i + 1 < text.length() && text.charAt(i + 1) == '"') {
+                    field.append('"');
+                    i++;
+                } else {
+                    quoted = false;
+                }
+            } else {
+                field.append(c);
+            }
+            continue;
+        }
+        switch (c) {
+            case '"':
+                quoted = true;
+                break;
+            case ',':
+                row.add(field.toString());
+                field.setLength(0);
+                break;
+            case '\n':
+                row.add(field.toString());
+                field.setLength(0);
+                rows.add(row);
+                row = new ArrayList<>();
+                break;
+            case '\r':
+                break;
+            default:
+                field.append(c);
+        }
+    }
+    if (field.length() > 0 || !row.isEmpty()) {
+        row.add(field.toString());
+        rows.add(row);
+    }
+    return rows;
+}
+
+String csv = "id,description,category,amount\n"
+        + "1,\"Desk, oak\",Furniture,349.90\n"
+        + "2,\"Monitor 27\"\"\",Electronics,279.00\n"
+        + "3,Chair,Furniture,120.50\n"
+        + "4,\"Cable, USB-C, 2 m\",Electronics,14.95\n"
+        + "5,\"Paper\nA4\",Supplies,5.49\n"
+        + "6,Lamp,Furniture,45.00\n";
+
+List<List<String>> rows = parseCsv(csv);
+List<String> header = rows.get(0);
+int categoryColumn = header.indexOf("category");
+int amountColumn = header.indexOf("amount");
+
+Map<String, BigDecimal> sums = new TreeMap<>();
+for (List<String> row : rows.subList(1, rows.size())) {
+    if (row.size() != header.size()) {
+        throw new IllegalStateException("Unexpected number of columns: " + row);
+    }
+    sums.merge(row.get(categoryColumn), new BigDecimal(row.get(amountColumn)), BigDecimal::add);
+}
+
+BigDecimal total = sums.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+Map<String, Object> result = new LinkedHashMap<>();
+result.put("rows", rows.size() - 1);
+result.put("descriptions", rows.stream().skip(1).map(r -> r.get(1)).collect(Collectors.toList()));
+result.put("sums", sums);
+result.put("total", total);
+return result;

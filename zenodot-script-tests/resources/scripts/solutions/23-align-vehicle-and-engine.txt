@@ -1,0 +1,43 @@
+import dd.kms.zenodot.tests.scripts.measurement.*;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public class Task23 {
+	public static Object solve(Project project) {
+		Group vehicle = project.getGroup("Vehicle");
+		Group engine = project.getGroup("Engine");
+		Channel speed = vehicle.getChannel("Speed");
+		Channel engineSpeed = engine.getChannel("Engine speed");
+		double[] speedValues = speed.getValues(Unit.KILOMETER_PER_HOUR);
+		double[] engineSpeedValues = engineSpeed.getValues(Unit.REVOLUTIONS_PER_MINUTE);
+
+		// Compare times in whole nanoseconds since the start of "Vehicle" to be independent of rounding errors
+		long engineOffset = Duration.between(vehicle.getStartTime(), engine.getStartTime()).toNanos();
+		Map<Long, Double> engineSpeedByTime = new HashMap<>();
+		for (int i = 0; i < engineSpeedValues.length; i++) {
+			engineSpeedByTime.put(engineOffset + toNanos(engineSpeed.getTime(i)), engineSpeedValues[i]);
+		}
+
+		List<Map<String, Double>> result = new ArrayList<>();
+		for (int i = 0; i < speedValues.length; i++) {
+			double time = speed.getTime(i);
+			Double engineSpeedValue = engineSpeedByTime.get(toNanos(time));
+			if (engineSpeedValue != null && speedValues[i] > 0) {
+				Map<String, Double> moment = new LinkedHashMap<>();
+				moment.put("time", time);
+				moment.put("ratio", engineSpeedValue / speedValues[i]);
+				result.add(moment);
+			}
+		}
+		return result;
+	}
+
+	private static long toNanos(double seconds) {
+		return Math.round(seconds * 1e9);
+	}
+}

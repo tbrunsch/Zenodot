@@ -1,0 +1,59 @@
+// Parse log lines with a regular expression and summarize the errors per hour
+import java.time.format.DateTimeFormatter;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+String[] logLines = {
+    "2024-03-15 08:02:11,120 INFO  [main] Server - Started on port 8080",
+    "2024-03-15 08:17:45,003 ERROR [worker-1] Importer - File not found: a.csv",
+    "2024-03-15 08:59:59,999 ERROR [worker-2] Importer - File not found: b.csv",
+    "2024-03-15 09:05:30,450 WARN  [worker-1] Database - Slow query (2300 ms)",
+    "    at com.example.Database.query(Database.java:42)",
+    "2024-03-15 09:12:01,077 ERROR [worker-3] Database - Connection lost",
+    "2024-03-15 11:00:00,000 ERROR [worker-1] Database - Connection lost",
+    "2024-03-15 11:30:12,345 ERROR [main] Server - Out of memory",
+    "2024-03-15 11:31:02,500 ERROR [worker-2] Database - Connection lost",
+    "2024-03-15 12:00:00,001 INFO  [main] Server - Stopped"
+};
+
+Pattern pattern = Pattern.compile(
+        "^(?<time>\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}),\\d{3}\\s+(?<level>[A-Z]+)\\s+"
+        + "\\[(?<thread>[^\\]]+)\\]\\s+(?<logger>\\w+) - (?<message>.*)$");
+DateTimeFormatter timeFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+DateTimeFormatter hourFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:00");
+
+Map<String, Integer> levels = new TreeMap<>();
+Map<LocalDateTime, Map<String, Integer>> errorsPerHour = new TreeMap<>();
+int unparsed = 0;
+
+for (String line : logLines) {
+    Matcher matcher = pattern.matcher(line);
+    if (!matcher.matches()) {
+        unparsed++;
+        continue;
+    }
+    String level = matcher.group("level");
+    levels.merge(level, 1, Integer::sum);
+    if (!"ERROR".equals(level)) {
+        continue;
+    }
+    LocalDateTime time = LocalDateTime.parse(matcher.group("time"), timeFormat);
+    LocalDateTime hour = time.withMinute(0).withSecond(0);
+    errorsPerHour.computeIfAbsent(hour, h -> new TreeMap<>())
+            .merge(matcher.group("logger"), 1, Integer::sum);
+}
+
+StringBuilder report = new StringBuilder();
+report.append("Levels: ").append(levels).append(", unparsed lines: ").append(unparsed).append('\n');
+for (Map.Entry<LocalDateTime, Map<String, Integer>> entry : errorsPerHour.entrySet()) {
+    int count = entry.getValue().values().stream().mapToInt(Integer::intValue).sum();
+    report.append(entry.getKey().format(hourFormat))
+            .append("  ").append(count).append(count == 1 ? " error  " : " errors ")
+            .append(entry.getValue()).append('\n');
+}
+
+Optional<Map.Entry<LocalDateTime, Map<String, Integer>>> worst = errorsPerHour.entrySet().stream()
+        .max(Comparator.comparingInt(e -> e.getValue().values().stream().mapToInt(Integer::intValue).sum()));
+worst.ifPresent(e -> report.append("Most errors in the hour starting at ").append(e.getKey().format(hourFormat)));
+
+return report.toString();

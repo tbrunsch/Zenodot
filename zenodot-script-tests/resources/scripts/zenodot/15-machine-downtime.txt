@@ -1,0 +1,44 @@
+import java.time.temporal.ChronoUnit;
+
+// Per machine: time -> status, sorted by time
+Map<String, TreeMap<LocalDateTime, String>> byMachine = new TreeMap<>();
+for (String line : log) {
+    String[] p = line.trim().split("\\s+");
+    LocalDateTime time = LocalDateTime.parse(p[0] + "T" + p[1]);
+    byMachine.computeIfAbsent(p[2], k -> new TreeMap<>()).put(time, p[3]);
+}
+
+Map<String, Map<String, Object>> result = new LinkedHashMap<>();
+for (Map.Entry<String, TreeMap<LocalDateTime, String>> machine : byMachine.entrySet()) {
+    List<Integer> downtimes = new ArrayList<>();
+    LocalDateTime stoppedAt = null;
+    for (Map.Entry<LocalDateTime, String> message : machine.getValue().entrySet()) {
+        if (message.getValue().equals("STOP")) {
+            if (stoppedAt == null) {
+                stoppedAt = message.getKey();
+            }
+        } else if (stoppedAt != null) {
+            downtimes.add((int) ChronoUnit.MINUTES.between(stoppedAt, message.getKey()));
+            stoppedAt = null;
+        }
+    }
+    if (stoppedAt != null) {
+        downtimes.add((int) ChronoUnit.MINUTES.between(stoppedAt, logEnd));
+    }
+    int total = 0;
+    int longest = 0;
+    for (int d : downtimes) {
+        total += d;
+        longest = Math.max(longest, d);
+    }
+    long observed = ChronoUnit.MINUTES.between(machine.getValue().firstKey(), logEnd);
+    double availability = 100.0 * (observed - total) / observed;
+
+    Map<String, Object> row = new LinkedHashMap<>();
+    row.put("count", downtimes.size());
+    row.put("totalMinutes", total);
+    row.put("longestMinutes", longest);
+    row.put("availability", availability);
+    result.put(machine.getKey(), row);
+}
+return result;

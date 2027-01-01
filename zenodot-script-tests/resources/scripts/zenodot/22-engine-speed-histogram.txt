@@ -1,0 +1,18 @@
+double[] values = project.getGroup("Engine").getChannel("Engine speed").getValues();
+TreeMap<Integer, Integer> counts = new TreeMap<>();
+for (double value : values) {
+	counts.merge((int) Math.floor(value / classWidth), 1, Integer::sum);
+}
+List<List<Number>> result = new ArrayList<>();
+if (counts.isEmpty()) {
+	return result;
+}
+for (int index = counts.firstKey(); index <= counts.lastKey(); index++) {
+	int count = counts.getOrDefault(index, 0);
+	List<Number> row = new ArrayList<>();
+	row.add(index * classWidth);
+	row.add(count);
+	row.add(100.0 * count / values.length);
+	result.add(row);
+}
+return result;

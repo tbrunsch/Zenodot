@@ -1,0 +1,11 @@
+def lines = ["| Channel | Min | Max | Mean |", "|---|---:|---:|---:|"]
+def channels = new ArrayList<Channel>(project.getGroup("Vehicle").getChannels())
+channels.sort { a, b ->
+    a.getName().compareToIgnoreCase(b.getName()) ?: a.getName().compareTo(b.getName())
+}
+for (channel in channels) {
+    def statistics = channel.getStatistics()
+    lines << String.format(Locale.ROOT, "| %s | %.3f | %.3f | %.3f |",
+            channel.getName(), statistics.getMin(), statistics.getMax(), statistics.getMean())
+}
+return lines.join("\n")

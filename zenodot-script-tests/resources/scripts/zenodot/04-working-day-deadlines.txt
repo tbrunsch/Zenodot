@@ -1,0 +1,26 @@
+boolean isWorkingDay(LocalDate date, Collection<LocalDate> freeDays) {
+    DayOfWeek day = date.getDayOfWeek();
+    return day != DayOfWeek.SATURDAY && day != DayOfWeek.SUNDAY && !freeDays.contains(date);
+}
+
+Set<LocalDate> freeDays = new HashSet<>(holidays);
+Map<String, String> result = new LinkedHashMap<>();
+for (String job : jobs) {
+    String[] parts = job.split(";");
+    LocalDate date = LocalDate.parse(parts[1].trim());
+    int remaining = Integer.parseInt(parts[2].trim());
+    if (remaining == 0) {
+        while (!isWorkingDay(date, freeDays)) {
+            date = date.plusDays(1);
+        }
+    } else {
+        while (remaining > 0) {
+            date = date.plusDays(1);
+            if (isWorkingDay(date, freeDays)) {
+                remaining--;
+            }
+        }
+    }
+    result.put(parts[0].trim(), date.toString());
+}
+return result;

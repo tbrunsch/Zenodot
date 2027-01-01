@@ -1,0 +1,39 @@
+List<Map<String, Object>> items = []
+for (String parcel : parcels) {
+    String[] f = parcel.split(",")
+    items.add([name: f[0].trim(), weight: Integer.parseInt(f[1].trim()), value: Integer.parseInt(f[2].trim())])
+}
+// From last to first name, so that each added name goes to the front of a sorted list
+items = items.sort(false) { a, b -> b.name <=> a.name }
+
+def better = { Map a, Map b ->
+    if (a.value != b.value) return a.value > b.value
+    if (a.names.size() != b.names.size()) return a.names.size() < b.names.size()
+    for (int i = 0; i < a.names.size(); i++) {
+        int c = a.names[i].compareTo(b.names[i])
+        if (c != 0) return c < 0
+    }
+    return false
+}
+
+// best[w] = best selection with a total weight of exactly w
+Map[] best = new Map[maxWeight + 1]
+best[0] = [value: 0, names: []]
+for (item in items) {
+    int iw = item.weight
+    for (int w = maxWeight; w >= iw; w--) {
+        Map prev = best[w - iw]
+        if (prev == null) continue
+        Map cand = [value: prev.value + item.value, names: [item.name] + prev.names]
+        if (best[w] == null || better(cand, best[w])) best[w] = cand
+    }
+}
+int bestWeight = 0
+for (int w = 1; w <= maxWeight; w++) {
+    if (best[w] != null && best[w].value > best[bestWeight].value) bestWeight = w
+}
+Map<String, Object> result = new LinkedHashMap<>()
+result.put("names", new ArrayList<String>(best[bestWeight].names))
+result.put("weight", bestWeight)
+result.put("value", best[bestWeight].value)
+return result

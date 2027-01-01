@@ -1,0 +1,65 @@
+Map<String, Map<String, Long>> graph = new TreeMap<>();
+
+int compareRoutes(Object[] a, Object[] b) {
+    int c = Long.compare((Long) a[0], (Long) b[0]);
+    if (c != 0) {
+        return c;
+    }
+    List<?> p = (List<?>) a[1];
+    List<?> q = (List<?>) b[1];
+    c = Integer.compare(p.size(), q.size());
+    for (int i = 0; c == 0 && i < p.size(); i++) {
+        c = ((String) p.get(i)).compareTo((String) q.get(i));
+    }
+    return c;
+}
+
+String findRoute(String from, String to) {
+    if (!graph.containsKey(from) || !graph.containsKey(to)) {
+        return "no route";
+    }
+    PriorityQueue<Object[]> queue = new PriorityQueue<>((a, b) -> compareRoutes(a, b));
+    Set<String> settled = new HashSet<>();
+    List<String> first = new ArrayList<>();
+    first.add(from);
+    queue.add(new Object[]{Long.valueOf(0L), first});
+    while (!queue.isEmpty()) {
+        Object[] route = queue.poll();
+        long dist = (Long) route[0];
+        List<String> path = new ArrayList<>();
+        for (Object o : (List<?>) route[1]) {
+            path.add((String) o);
+        }
+        String town = path.get(path.size() - 1);
+        if (town.equals(to)) {
+            return String.join("->", path) + " (" + dist + ")";
+        }
+        if (settled.add(town)) {
+            for (Map.Entry<String, Long> e : graph.get(town).entrySet()) {
+                if (!settled.contains(e.getKey())) {
+                    List<String> longer = new ArrayList<>(path);
+                    longer.add(e.getKey());
+                    queue.add(new Object[]{Long.valueOf(dist + e.getValue()), longer});
+                }
+            }
+        }
+    }
+    return "no route";
+}
+
+for (String road : roads) {
+    int colon = road.lastIndexOf(':');
+    int dash = road.indexOf('-');
+    String a = road.substring(0, dash).trim();
+    String b = road.substring(dash + 1, colon).trim();
+    Long km = Long.valueOf(road.substring(colon + 1).trim());
+    graph.computeIfAbsent(a, k -> new TreeMap<>()).merge(b, km, (x, y) -> Math.min(x, y));
+    graph.computeIfAbsent(b, k -> new TreeMap<>()).merge(a, km, (x, y) -> Math.min(x, y));
+}
+
+List<String> answers = new ArrayList<>();
+for (String query : queries) {
+    int sep = query.indexOf('>');
+    answers.add(findRoute(query.substring(0, sep).trim(), query.substring(sep + 1).trim()));
+}
+return answers;

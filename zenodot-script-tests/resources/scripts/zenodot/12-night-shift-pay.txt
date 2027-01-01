@@ -1,0 +1,32 @@
+Map<String, int[]> sums = new LinkedHashMap<>();
+for (String shift : shifts) {
+    String[] p = shift.split(";");
+    LocalDateTime start = LocalDateTime.parse(p[1].trim());
+    LocalDateTime end = LocalDateTime.parse(p[2].trim());
+    if (!end.isAfter(start)) {
+        continue;
+    }
+    int[] sum = sums.computeIfAbsent(p[0].trim(), k -> new int[2]);
+    for (LocalDateTime t = start; t.isBefore(end); t = t.plusMinutes(1)) {
+        sum[0]++;
+        if (t.getHour() >= 22 || t.getHour() < 6) {
+            sum[1]++;
+        }
+    }
+}
+Map<String, Map<String, Object>> result = new LinkedHashMap<>();
+for (Map.Entry<String, int[]> e : sums.entrySet()) {
+    int minutes = e.getValue()[0];
+    int night = e.getValue()[1];
+    // wage = rate * (minutes * 100 + night * percent) / (60 * 100)
+    BigDecimal weighted = BigDecimal.valueOf(minutes).multiply(BigDecimal.valueOf(100))
+            .add(BigDecimal.valueOf(night).multiply(nightBonusPercent));
+    BigDecimal wage = hourlyRate.multiply(weighted)
+            .divide(BigDecimal.valueOf(6000), 2, RoundingMode.HALF_UP);
+    Map<String, Object> row = new LinkedHashMap<>();
+    row.put("minutes", minutes);
+    row.put("nightMinutes", night);
+    row.put("wage", wage.toPlainString());
+    result.put(e.getKey(), row);
+}
+return result;

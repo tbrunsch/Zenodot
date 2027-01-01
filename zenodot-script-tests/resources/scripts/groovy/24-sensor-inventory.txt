@@ -1,0 +1,16 @@
+List<Channel> allChannels = project.getGroups().collectMany { Group g -> g.getChannels() }
+Map<String, List<Channel>> channelsBySensor = allChannels.groupBy { Channel c -> c.getProperty("sensor", String.class) }
+
+List<Map<String, Object>> result = channelsBySensor.collect { String sensor, List<Channel> channels ->
+    List<Channel> sorted = channels.sort(false) { Channel c -> c.getProperty("input", Integer.class) }
+    return [
+        sensor       : sensor,
+        channels     : sorted.collect { Channel c -> c.getGroup().getName() + "/" + c.getName() },
+        firstInput   : sorted[0].getProperty("input", Integer.class),
+        allCalibrated: sorted.every { Channel c -> c.getProperty("calibrated", Boolean.class) }
+    ]
+}
+
+return result.sort(false) { a, b ->
+    (b.get("channels").size() <=> a.get("channels").size()) ?: (a.get("sensor") <=> b.get("sensor"))
+}

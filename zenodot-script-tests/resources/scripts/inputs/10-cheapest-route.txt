@@ -1,0 +1,2 @@
+List<String> roads = Arrays.asList("Alden-Birk:7", "Alden-Corby:3", "Corby-Birk:2", "Birk-Dorn:4", "Corby-Dorn:8", "Dorn-Elm:5", "Birk-Elm:11", "Farn-Gult:1");
+List<String> queries = Arrays.asList("Alden>Elm", "Elm>Corby", "Alden>Farn", "Dorn>Dorn", "Gult>Farn", "Alden>Nowhere");

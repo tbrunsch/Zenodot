@@ -1,0 +1,37 @@
+// Word frequencies of a text: the five most frequent words
+
+String text = "The quick brown fox jumps over the lazy dog. The dog sleeps, and the fox runs away. "
+        + "A quick fox is a happy fox; a lazy dog is a sleepy dog. "
+        + "Don't wake the dog, or the dog will bark!";
+
+Set<String> stopWords = new HashSet<>(Arrays.asList("a", "and", "is", "or", "the", "will"));
+
+Map<String, Long> frequencies = Arrays.stream(text.toLowerCase(Locale.ENGLISH).split("[^a-z']+"))
+        .filter(word -> !word.isEmpty())
+        .filter(word -> !stopWords.contains(word))
+        .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
+
+// Highest count first, words with the same count in alphabetical order
+Map<String, Long> top5 = frequencies.entrySet().stream()
+        .sorted(Map.Entry.<String, Long>comparingByValue().reversed()
+                .thenComparing(Map.Entry.comparingByKey()))
+        .limit(5)
+        .collect(Collectors.toMap(
+                Map.Entry::getKey,
+                Map.Entry::getValue,
+                (first, second) -> first,
+                LinkedHashMap::new));
+
+long totalWords = frequencies.values().stream().mapToLong(Long::longValue).sum();
+
+StringBuilder report = new StringBuilder();
+report.append("Words (without stop words): ").append(totalWords)
+        .append(", different: ").append(frequencies.size()).append('\n');
+int rank = 1;
+for (Map.Entry<String, Long> entry : top5.entrySet()) {
+    double share = 100.0 * entry.getValue() / totalWords;
+    report.append(String.format(Locale.US, "%d. %-8s %3d  %5.1f %%\n",
+            rank++, entry.getKey(), entry.getValue(), share));
+}
+
+return report.toString().trim();

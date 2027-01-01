@@ -1,0 +1,17 @@
+Group group = project.getGroup("Engine")
+Channel channel = group.getChannel("Oil pressure")
+double[] original = channel.getValues()
+double[] repaired = channel.getValues()
+List<Double> times = []
+for (int i = 1; i < original.length - 1; i++) {
+    double neighborMean = (original[i - 1] + original[i + 1]) / 2.0d
+    if (original[i] < neighborMean / 2.0d) {
+        repaired[i] = neighborMean
+        times.add(channel.getTime(i))
+    }
+}
+Unit unit = channel.getUnit()
+Channel newChannel = group.createChannel("Oil pressure repaired", unit, channel.getSampleRate(), repaired)
+double meanBefore = unit.convert(channel.getStatistics().getMean(), Unit.BAR)
+double meanAfter = unit.convert(newChannel.getStatistics().getMean(), Unit.BAR)
+return [times: times, meanBefore: meanBefore, meanAfter: meanAfter]

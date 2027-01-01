@@ -1,0 +1,26 @@
+Group vehicle = project.getGroup("Vehicle")
+Group engine = project.getGroup("Engine")
+Channel speed = vehicle.getChannel("Speed")
+Channel engineSpeed = engine.getChannel("Engine speed")
+double[] speedValues = speed.getValues(Unit.KILOMETER_PER_HOUR)
+double[] engineValues = engineSpeed.getValues(Unit.REVOLUTIONS_PER_MINUTE)
+
+// Compare the moments in whole nanoseconds since the start of "Vehicle"
+long offset = Duration.between(vehicle.getStartTime(), engine.getStartTime()).toNanos()
+Map<Long, Integer> engineIndexes = new HashMap<>()
+for (int i = 0; i < engineValues.length; i++) {
+    long nanos = offset + Math.round(engineSpeed.getTime(i) * 1e9d)
+    engineIndexes.put(nanos, i)
+}
+
+List<Map<String, Double>> result = []
+for (int i = 0; i < speedValues.length; i++) {
+    double time = speed.getTime(i)
+    long nanos = Math.round(time * 1e9d)
+    Integer engineIndex = engineIndexes.get(nanos)
+    if (engineIndex != null && speedValues[i] > 0) {
+        double ratio = engineValues[engineIndex] / speedValues[i]
+        result.add([time: time, ratio: ratio])
+    }
+}
+return result

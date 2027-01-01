@@ -1,0 +1,39 @@
+// Values per team: played, points, scored, conceded
+Map<String, int[]> table = new LinkedHashMap<>()
+for (String match : matches) {
+    String[] f = match.trim().split("\\s+")
+    String home = f[0]
+    String away = f[2]
+    if (!table.containsKey(home)) table.put(home, new int[4])
+    if (!table.containsKey(away)) table.put(away, new int[4])
+    if (f[1] == "-:-") continue
+    String[] goals = f[1].split(":")
+    int hg = Integer.parseInt(goals[0])
+    int ag = Integer.parseInt(goals[1])
+    int[] h = table.get(home)
+    int[] a = table.get(away)
+    h[0] += 1
+    a[0] += 1
+    h[1] += hg > ag ? 3 : (hg == ag ? 1 : 0)
+    a[1] += ag > hg ? 3 : (hg == ag ? 1 : 0)
+    h[2] += hg
+    h[3] += ag
+    a[2] += ag
+    a[3] += hg
+}
+List<String> teams = new ArrayList<String>(table.keySet())
+teams.sort(true) { String x, String y ->
+    int[] p = table.get(x)
+    int[] q = table.get(y)
+    int c = q[1] <=> p[1]
+    if (c == 0) c = (q[2] - q[3]) <=> (p[2] - p[3])
+    if (c == 0) c = q[2] <=> p[2]
+    if (c == 0) c = x.compareTo(y)
+    return c
+}
+List<String> rows = new ArrayList<>()
+for (int i = 0; i < teams.size(); i++) {
+    int[] t = table.get(teams[i])
+    rows.add("${i + 1}. ${teams[i]} ${t[0]} ${t[1]} ${t[2]}:${t[3]}".toString())
+}
+return rows

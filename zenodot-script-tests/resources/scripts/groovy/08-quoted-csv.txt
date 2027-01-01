@@ -1,0 +1,65 @@
+List<List<String>> records = new ArrayList<List<String>>()
+List<String> current = new ArrayList<String>()
+StringBuilder field = new StringBuilder()
+boolean inQuotes = false
+boolean fieldStart = true
+boolean hasContent = false
+
+int i = 0
+int n = csv.length()
+while (i < n) {
+    String c = csv.substring(i, i + 1)
+    if (inQuotes) {
+        if (c == '"') {
+            if (i + 1 < n && csv.substring(i + 1, i + 2) == '"') {
+                field.append('"')
+                i++
+            } else {
+                inQuotes = false
+            }
+        } else {
+            field.append(c)
+        }
+    } else if (c == '\n') {
+        if (hasContent) {
+            current.add(field.toString())
+            records.add(current)
+        }
+        current = new ArrayList<String>()
+        field = new StringBuilder()
+        fieldStart = true
+        hasContent = false
+    } else {
+        hasContent = true
+        if (c == ',') {
+            current.add(field.toString())
+            field = new StringBuilder()
+            fieldStart = true
+        } else if (c == '"' && fieldStart) {
+            inQuotes = true
+            fieldStart = false
+        } else {
+            field.append(c)
+            fieldStart = false
+        }
+    }
+    i++
+}
+if (hasContent) {
+    current.add(field.toString())
+    records.add(current)
+}
+
+List<Map<String, String>> result = new ArrayList<Map<String, String>>()
+if (!records.isEmpty()) {
+    List<String> header = records.get(0)
+    for (int r = 1; r < records.size(); r++) {
+        List<String> rec = records.get(r)
+        Map<String, String> map = new LinkedHashMap<String, String>()
+        for (int h = 0; h < header.size(); h++) {
+            map.put(header.get(h), h < rec.size() ? rec.get(h) : "")
+        }
+        result.add(map)
+    }
+}
+return result

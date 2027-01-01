@@ -1,0 +1,43 @@
+import dd.kms.zenodot.tests.scripts.measurement.Channel;
+import dd.kms.zenodot.tests.scripts.measurement.Group;
+import dd.kms.zenodot.tests.scripts.measurement.Project;
+
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+public class Task28 {
+	public static Object solve(Project project, List<String> calibrations, int validMonths) {
+		Map<String, LocalDate> latestCalibrations = new HashMap<>();
+		for (String calibration : calibrations) {
+			int separator = calibration.lastIndexOf(';');
+			String sensor = calibration.substring(0, separator).trim();
+			LocalDate date = LocalDate.parse(calibration.substring(separator + 1).trim());
+			latestCalibrations.merge(sensor, date, (a, b) -> a.isAfter(b) ? a : b);
+		}
+
+		List<String> problems = new ArrayList<>();
+		for (Group group : project.getGroups()) {
+			LocalDate startDate = group.getStartTime().toLocalDate();
+			for (Channel channel : group.getChannels()) {
+				// A channel without a sensor property has no known calibration either
+				Object sensor = channel.getProperties().get("sensor");
+				LocalDate calibrationDate = sensor == null ? null : latestCalibrations.get(sensor.toString().trim());
+				if (calibrationDate == null) {
+					problems.add(channel.getName() + ": never calibrated");
+					continue;
+				}
+				// plusMonths() uses the last day of the month if the month is too short
+				LocalDate lastValidDay = calibrationDate.plusMonths(validMonths);
+				long daysOverdue = ChronoUnit.DAYS.between(lastValidDay, startDate);
+				if (daysOverdue > 0) {
+					problems.add(channel.getName() + ": " + daysOverdue + " days overdue");
+				}
+			}
+		}
+		return problems;
+	}
+}

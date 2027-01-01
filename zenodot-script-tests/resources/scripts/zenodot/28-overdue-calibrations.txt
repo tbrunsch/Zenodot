@@ -1,0 +1,29 @@
+Map<String, LocalDate> latest = new HashMap<>();
+for (String entry : calibrations) {
+	String[] parts = entry.split(";");
+	String sensorName = parts[0].trim();
+	LocalDate date = LocalDate.parse(parts[1].trim());
+	LocalDate previous = latest.get(sensorName);
+	if (previous == null || date.isAfter(previous)) {
+		latest.put(sensorName, date);
+	}
+}
+
+List<String> problems = new ArrayList<>();
+for (Group group : project.getGroups()) {
+	LocalDate startDate = group.getStartTime().toLocalDate();
+	for (Channel channel : group.getChannels()) {
+		Object sensor = channel.getProperties().get("sensor");
+		LocalDate calibrated = sensor == null ? null : latest.get(sensor.toString());
+		if (calibrated == null) {
+			problems.add(channel.getName() + ": never calibrated");
+		} else {
+			LocalDate lastValidDay = calibrated.plusMonths(validMonths);
+			long days = startDate.toEpochDay() - lastValidDay.toEpochDay();
+			if (days > 0) {
+				problems.add(channel.getName() + ": " + days + " days overdue");
+			}
+		}
+	}
+}
+return problems;

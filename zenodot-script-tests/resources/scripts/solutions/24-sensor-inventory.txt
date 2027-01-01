@@ -1,0 +1,50 @@
+import dd.kms.zenodot.tests.scripts.measurement.*;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+public class Task24 {
+	public static Object solve(Project project) {
+		// Sorted by sensor name
+		Map<String, List<Channel>> channelsBySensor = new TreeMap<>();
+		for (Group group : project.getGroups()) {
+			for (Channel channel : group.getChannels()) {
+				String sensor = channel.getProperty("sensor", String.class);
+				channelsBySensor.computeIfAbsent(sensor, key -> new ArrayList<>()).add(channel);
+			}
+		}
+
+		// The sort is stable, so sensors with equal numbers of channels remain sorted by name
+		List<Map.Entry<String, List<Channel>>> entries = new ArrayList<>(channelsBySensor.entrySet());
+		entries.sort((a, b) -> Integer.compare(b.getValue().size(), a.getValue().size()));
+
+		List<Map<String, Object>> result = new ArrayList<>();
+		for (Map.Entry<String, List<Channel>> entry : entries) {
+			List<Channel> channels = entry.getValue();
+			channels.sort(Comparator.comparing(Task24::getInput));
+
+			List<String> names = new ArrayList<>();
+			boolean allCalibrated = true;
+			for (Channel channel : channels) {
+				names.add(channel.getGroup().getName() + "/" + channel.getName());
+				allCalibrated &= channel.getProperty("calibrated", Boolean.class);
+			}
+
+			Map<String, Object> sensorInfo = new LinkedHashMap<>();
+			sensorInfo.put("sensor", entry.getKey());
+			sensorInfo.put("channels", names);
+			sensorInfo.put("firstInput", getInput(channels.get(0)));
+			sensorInfo.put("allCalibrated", allCalibrated);
+			result.add(sensorInfo);
+		}
+		return result;
+	}
+
+	private static Integer getInput(Channel channel) {
+		return channel.getProperty("input", Integer.class);
+	}
+}

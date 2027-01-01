@@ -1,0 +1,50 @@
+// Linear regression (least squares) with coefficient of determination
+
+double[] x = {0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100};
+double[] y = {0.02, 1.05, 1.98, 3.07, 4.01, 4.95, 6.08, 6.97, 8.04, 9.06, 9.95};
+
+if (x.length != y.length || x.length < 2) {
+    throw new IllegalArgumentException("x and y need the same length and at least two points");
+}
+
+int n = x.length;
+double meanX = Arrays.stream(x).average().getAsDouble();
+double meanY = Arrays.stream(y).average().getAsDouble();
+
+double sxx = 0, sxy = 0, syy = 0;
+for (int i = 0; i < n; i++) {
+    double dx = x[i] - meanX;
+    double dy = y[i] - meanY;
+    sxx += dx * dx;
+    sxy += dx * dy;
+    syy += dy * dy;
+}
+
+double slope = sxy / sxx;
+double intercept = meanY - slope * meanX;
+DoubleUnaryOperator model = value -> slope * value + intercept;
+
+double residualSum = IntStream.range(0, n)
+        .mapToDouble(i -> y[i] - model.applyAsDouble(x[i]))
+        .map(residual -> residual * residual)
+        .sum();
+double rSquared = 1 - residualSum / syy;
+double standardError = Math.sqrt(residualSum / (n - 2));
+
+int worst = 0;
+for (int i = 1; i < n; i++) {
+    if (Math.abs(y[i] - model.applyAsDouble(x[i])) > Math.abs(y[worst] - model.applyAsDouble(x[worst]))) {
+        worst = i;
+    }
+}
+
+StringBuilder report = new StringBuilder();
+report.append(String.format(Locale.US, "y = %.5f * x %s %.5f%n",
+        slope, intercept < 0 ? "-" : "+", Math.abs(intercept)));
+report.append(String.format(Locale.US, "R squared = %.6f%n", rSquared));
+report.append(String.format(Locale.US, "Standard error = %.5f%n", standardError));
+report.append(String.format(Locale.US, "Largest residual = %.5f at x = %.1f%n",
+        y[worst] - model.applyAsDouble(x[worst]), x[worst]));
+report.append(String.format(Locale.US, "Prediction for x = 120: %.3f", model.applyAsDouble(120)));
+
+return report.toString();

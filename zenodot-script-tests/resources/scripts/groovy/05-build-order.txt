@@ -1,0 +1,41 @@
+TreeMap<String, Set<String>> remaining = new TreeMap<String, Set<String>>()
+
+for (String entry : modules) {
+    String[] parts = entry.split(':', 2)
+    String name = parts[0].trim()
+    if (!remaining.containsKey(name)) {
+        remaining.put(name, new HashSet<String>())
+    }
+    if (parts.length > 1) {
+        for (String part : parts[1].split(',')) {
+            String dep = part.trim()
+            if (!dep.isEmpty()) {
+                remaining.get(name).add(dep)
+                if (!remaining.containsKey(dep)) {
+                    remaining.put(dep, new HashSet<String>())
+                }
+            }
+        }
+    }
+}
+
+List<String> order = new ArrayList<String>()
+Set<String> done = new HashSet<String>()
+
+while (!remaining.isEmpty()) {
+    String nextModule = null
+    for (String name : remaining.keySet()) {
+        if (done.containsAll(remaining.get(name))) {
+            nextModule = name
+            break
+        }
+    }
+    if (nextModule == null) {
+        return new ArrayList<String>(Arrays.asList('CYCLE'))
+    }
+    remaining.remove(nextModule)
+    done.add(nextModule)
+    order.add(nextModule)
+}
+
+return order

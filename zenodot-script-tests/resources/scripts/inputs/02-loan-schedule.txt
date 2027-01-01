@@ -1,0 +1,3 @@
+BigDecimal principal = new BigDecimal("5000.00");
+BigDecimal yearlyRatePercent = new BigDecimal("6.0");
+BigDecimal monthlyPayment = new BigDecimal("900.00");

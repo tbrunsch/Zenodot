@@ -1,0 +1,1 @@
+List<String> bills = Arrays.asList("100.00|Ann:1,Ben:1,Cleo:1", "59.99|Ann:2,Dan:3", "0.05|Ben:1,Cleo:1,Dan:1", "250.10|Ann:5,Ben:3,Cleo:0,Dan:7");

@@ -1,0 +1,60 @@
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public class Task11 {
+
+    public static Object solve(List<String> bills) {
+        Map<String, BigInteger> totals = new LinkedHashMap<>();
+        for (String bill : bills) {
+            int bar = bill.indexOf('|');
+            BigInteger cents = new BigDecimal(bill.substring(0, bar).trim())
+                    .movePointRight(2).toBigIntegerExact();
+            String[] entries = bill.substring(bar + 1).split(",");
+            int n = entries.length;
+            String[] names = new String[n];
+            BigInteger[] shares = new BigInteger[n];
+            BigInteger shareSum = BigInteger.ZERO;
+            for (int i = 0; i < n; i++) {
+                int colon = entries[i].lastIndexOf(':');
+                names[i] = entries[i].substring(0, colon).trim();
+                shares[i] = new BigInteger(entries[i].substring(colon + 1).trim());
+                shareSum = shareSum.add(shares[i]);
+            }
+
+            BigInteger[] parts = new BigInteger[n];
+            final BigInteger[] remainders = new BigInteger[n];
+            BigInteger left = cents;
+            List<Integer> order = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                BigInteger product = cents.multiply(shares[i]);
+                // All fractions have the same denominator, so the remainders can be compared directly
+                remainders[i] = product.mod(shareSum);
+                parts[i] = product.subtract(remainders[i]).divide(shareSum);
+                left = left.subtract(parts[i]);
+                order.add(i);
+            }
+
+            // Stable sort: equal remainders keep the order of the bill
+            order.sort((a, b) -> remainders[b].compareTo(remainders[a]));
+            int leftover = left.intValueExact();
+            for (int k = 0; k < leftover; k++) {
+                int i = order.get(k);
+                parts[i] = parts[i].add(BigInteger.ONE);
+            }
+
+            for (int i = 0; i < n; i++) {
+                totals.merge(names[i], parts[i], BigInteger::add);
+            }
+        }
+
+        Map<String, String> result = new LinkedHashMap<>();
+        for (Map.Entry<String, BigInteger> e : totals.entrySet()) {
+            result.put(e.getKey(), new BigDecimal(e.getValue(), 2).toPlainString());
+        }
+        return result;
+    }
+}

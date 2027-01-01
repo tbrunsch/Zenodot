@@ -1,0 +1,4 @@
+List<String> busy = Arrays.asList("Ann 09:00-10:30", "Ben 10:00-11:00", "Cem 11:20-12:00", "Ann 13:00-14:00", "Ben 13:30-15:15", "Cem 07:30-08:15", "Ben 16:30-18:00", "Ann 15:15-15:30");
+String dayStart = "08:00";
+String dayEnd = "17:00";
+int minMinutes = 30;

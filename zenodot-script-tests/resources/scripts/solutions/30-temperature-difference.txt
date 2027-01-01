@@ -1,0 +1,39 @@
+import dd.kms.zenodot.tests.scripts.measurement.Channel;
+import dd.kms.zenodot.tests.scripts.measurement.Group;
+import dd.kms.zenodot.tests.scripts.measurement.Project;
+import dd.kms.zenodot.tests.scripts.measurement.Unit;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+public class Task30 {
+	public static Object solve(Project project) {
+		Group group = project.getGroup("Engine");
+		Channel coolant = group.getChannel("Coolant temperature");
+		Channel oil = group.getChannel("Oil temperature");
+
+		double[] coolantValues = coolant.getValues(Unit.KELVIN);
+		double[] oilValues = oil.getValues(Unit.KELVIN);
+		int size = Math.min(coolantValues.length, oilValues.length);
+
+		double[] differences = new double[size];
+		double sum = 0;
+		int maxIndex = 0;
+		for (int i = 0; i < size; i++) {
+			differences[i] = coolantValues[i] - oilValues[i];
+			sum += differences[i];
+			if (differences[i] > differences[maxIndex]) {
+				maxIndex = i;
+			}
+		}
+		Channel difference = group.createChannel("Temperature difference", Unit.KELVIN, coolant.getSampleRate(), differences);
+
+		boolean empty = size == 0;
+		Map<String, Object> result = new LinkedHashMap<>();
+		result.put("max", empty ? Double.NaN : differences[maxIndex]);
+		result.put("time", empty ? Double.NaN : difference.getTime(maxIndex));
+		result.put("mean", empty ? Double.NaN : sum / size);
+		result.put("closeAtEnd", !empty && differences[size - 1] < 5);
+		return result;
+	}
+}

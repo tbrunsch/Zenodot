@@ -1,0 +1,78 @@
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public class Task8 {
+
+    public static Object solve(String csv) {
+        List<List<String>> records = parse(csv);
+        List<Map<String, String>> result = new ArrayList<>();
+        if (records.isEmpty()) {
+            return result;
+        }
+        List<String> header = records.get(0);
+        for (int r = 1; r < records.size(); r++) {
+            List<String> record = records.get(r);
+            Map<String, String> map = new LinkedHashMap<>();
+            for (int i = 0; i < header.size(); i++) {
+                map.put(header.get(i), i < record.size() ? record.get(i) : "");
+            }
+            result.add(map);
+        }
+        return result;
+    }
+
+    private static List<List<String>> parse(String csv) {
+        List<List<String>> records = new ArrayList<>();
+        List<String> record = new ArrayList<>();
+        StringBuilder field = new StringBuilder();
+        boolean inQuotes = false;
+        boolean atFieldStart = true;
+        boolean lineHasContent = false;
+
+        int n = csv.length();
+        for (int i = 0; i < n; i++) {
+            char c = csv.charAt(i);
+            if (inQuotes) {
+                if (c == '"') {
+                    if (i + 1 < n && csv.charAt(i + 1) == '"') {
+                        field.append('"');
+                        i++;
+                    } else {
+                        inQuotes = false;
+                    }
+                } else {
+                    field.append(c);
+                }
+            } else if (c == '\n') {
+                if (lineHasContent) {
+                    record.add(field.toString());
+                    records.add(record);
+                }
+                record = new ArrayList<>();
+                field.setLength(0);
+                atFieldStart = true;
+                lineHasContent = false;
+            } else if (c == ',') {
+                record.add(field.toString());
+                field.setLength(0);
+                atFieldStart = true;
+                lineHasContent = true;
+            } else if (c == '"' && atFieldStart) {
+                inQuotes = true;
+                atFieldStart = false;
+                lineHasContent = true;
+            } else {
+                field.append(c);
+                atFieldStart = false;
+                lineHasContent = true;
+            }
+        }
+        if (lineHasContent) {
+            record.add(field.toString());
+            records.add(record);
+        }
+        return records;
+    }
+}

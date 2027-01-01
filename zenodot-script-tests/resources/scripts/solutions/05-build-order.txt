@@ -1,0 +1,74 @@
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.PriorityQueue;
+import java.util.Set;
+
+public class Task5 {
+
+    public static Object solve(List<String> modules) {
+        Map<String, Set<String>> dependencies = new HashMap<>();
+        for (String entry : modules) {
+            int colon = entry.indexOf(':');
+            String name = (colon < 0 ? entry : entry.substring(0, colon)).trim();
+            if (name.isEmpty()) {
+                continue;
+            }
+            Set<String> own = dependencies.computeIfAbsent(name, k -> new HashSet<>());
+            if (colon >= 0) {
+                for (String part : entry.substring(colon + 1).split(",")) {
+                    String dependency = part.trim();
+                    if (!dependency.isEmpty()) {
+                        own.add(dependency);
+                        dependencies.computeIfAbsent(dependency, k -> new HashSet<>());
+                    }
+                }
+            }
+        }
+
+        Map<String, Integer> open = new HashMap<>();
+        Map<String, List<String>> dependents = new HashMap<>();
+        PriorityQueue<String> ready = new PriorityQueue<>();
+        for (Map.Entry<String, Set<String>> e : dependencies.entrySet()) {
+            open.put(e.getKey(), e.getValue().size());
+            if (e.getValue().isEmpty()) {
+                ready.add(e.getKey());
+            }
+            for (String dependency : e.getValue()) {
+                dependents.computeIfAbsent(dependency, k -> new ArrayList<>()).add(e.getKey());
+            }
+        }
+
+        List<String> order = new ArrayList<>();
+        while (!ready.isEmpty()) {
+            String module = ready.poll();
+            order.add(module);
+            List<String> users = dependents.get(module);
+            if (users != null) {
+                for (String user : users) {
+                    int left = open.get(user) - 1;
+                    open.put(user, left);
+                    if (left == 0) {
+                        ready.add(user);
+                    }
+                }
+            }
+        }
+
+        if (order.size() < dependencies.size()) {
+            List<String> cycle = new ArrayList<>();
+            cycle.add("CYCLE");
+            return cycle;
+        }
+        return order;
+    }
+
+    public static void main(String[] args) {
+        List<String> modules = Arrays.asList("web: service, ui", "service: model, util", "ui: util", "model:",
+                "util:", "report: model, charts", "charts: ui", "admin: web, report");
+        System.out.println(solve(modules));
+    }
+}

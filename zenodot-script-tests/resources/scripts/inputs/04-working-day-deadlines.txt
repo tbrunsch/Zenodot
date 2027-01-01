@@ -1,0 +1,2 @@
+List<String> jobs = Arrays.asList("A-1;2024-03-27;3", "A-2;2024-03-30;1", "A-3;2024-04-30;2", "A-4;2024-05-08;0", "A-5;2024-05-11;0", "A-6;2024-02-28;10");
+List<LocalDate> holidays = Arrays.asList(LocalDate.of(2024, 3, 29), LocalDate.of(2024, 4, 1), LocalDate.of(2024, 5, 1), LocalDate.of(2024, 5, 9));

@@ -1,0 +1,57 @@
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+public class Task1 {
+
+    private static final Pattern AMOUNT = Pattern.compile("-?[0-9]+(\\.[0-9]+)?");
+
+    public static Object solve(List<String> orders) {
+        Map<String, BigDecimal> sums = new LinkedHashMap<>();
+        int skipped = 0;
+        for (String line : orders) {
+            if (line == null) {
+                skipped++;
+                continue;
+            }
+            String[] fields = line.split(";", -1);
+            if (fields.length != 2) {
+                skipped++;
+                continue;
+            }
+            String name = fields[0].trim().toLowerCase(Locale.ROOT);
+            String amountText = fields[1].trim();
+            if (name.isEmpty() || !AMOUNT.matcher(amountText).matches()) {
+                skipped++;
+                continue;
+            }
+            BigDecimal amount = new BigDecimal(amountText);
+            if (amount.signum() < 0) {
+                skipped++;
+                continue;
+            }
+            sums.merge(name, amount, BigDecimal::add);
+        }
+
+        // Sums are exact; conversion to double happens only once at the end
+        Map<String, Double> totals = new LinkedHashMap<>();
+        for (Map.Entry<String, BigDecimal> e : sums.entrySet()) {
+            totals.put(e.getKey(), e.getValue().doubleValue());
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("totals", totals);
+        result.put("skipped", Integer.valueOf(skipped));
+        return result;
+    }
+
+    public static void main(String[] args) {
+        List<String> orders = Arrays.asList("Miller;20.5", "Smith;10", "miller ;4.25", "Jones;abc",
+                "Smith;-3", ";12", "Brown;7.75;extra", "Jones;99.9", " Smith;15.5", "Brown;0", "Clark");
+        System.out.println(solve(orders));
+    }
+}

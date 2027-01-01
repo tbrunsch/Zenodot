@@ -1,0 +1,5 @@
+# Machine downtime from a status log
+
+Analyse the status messages in log. Each has a date, a time, a machine and the status RUN or STOP, and they are not always in time order. No machine has two messages for the same minute. A downtime begins with a STOP and ends with the next RUN of the same machine; further STOP messages in between change nothing, and neither does a RUN while the machine is already running. If a machine is still stopped at the end, its downtime lasts until logEnd. The time before a machine's first message does not count. For each machine return the number of downtimes, the total downtime in minutes, the length of the longest one in minutes, and the availability in percent, which is the share of time without downtime between the machine's first message and logEnd. All messages are before logEnd. Do not round the availability. A machine without downtime gets 0, 0, 0 and 100.
+
+**Result:** Map<String, Map<String, Object>>: for each machine "count" -> Integer, "totalMinutes" -> Integer, "longestMinutes" -> Integer, "availability" -> Double

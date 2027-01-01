@@ -1,0 +1,63 @@
+import dd.kms.zenodot.tests.scripts.measurement.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+public class Task21 {
+	public static Object solve(Project project, List<String> limits) {
+		List<String> result = new ArrayList<>();
+		for (String entry : limits) {
+			result.add(check(project, entry));
+		}
+		return result;
+	}
+
+	private static String check(Project project, String entry) {
+		String[] parts = entry.split(";", -1);
+		String name = parts[0];
+		if (parts.length != 3) {
+			return name + ": invalid";
+		}
+		double min = parseLimit(parts[1]);
+		double max = parseLimit(parts[2]);
+		if (Double.isNaN(min) || Double.isNaN(max)) {
+			return name + ": invalid";
+		}
+		Channel channel = findChannel(project, name);
+		if (channel == null) {
+			return name + ": not found";
+		}
+		int violations = 0;
+		for (double value : channel.getValues()) {
+			if (value < min || value > max) {
+				violations++;
+			}
+		}
+		return violations == 0 ? name + ": ok" : name + ": " + violations + " violations";
+	}
+
+	/** Returns NaN if the text is not a number. */
+	private static double parseLimit(String text) {
+		String trimmed = text.trim();
+		// Double.parseDouble() would accept Java type suffixes such as "4d" or "4f"
+		if (trimmed.matches(".*[dDfF]")) {
+			return Double.NaN;
+		}
+		try {
+			return Double.parseDouble(trimmed);
+		} catch (NumberFormatException e) {
+			return Double.NaN;
+		}
+	}
+
+	private static Channel findChannel(Project project, String name) {
+		for (Group group : project.getGroups()) {
+			Optional<Channel> channel = group.findChannel(name);
+			if (channel.isPresent()) {
+				return channel.get();
+			}
+		}
+		return null;
+	}
+}

@@ -1,0 +1,95 @@
+import java.util.regex.Matcher
+import java.util.regex.Pattern
+
+Pattern tokenPattern = Pattern.compile('\\G\\s*(\\d+(?:\\.\\d+)?|[-+*/()])')
+
+List<String> tokens = []
+int pos = 0
+boolean divByZero = false
+
+def fail = { throw new IllegalArgumentException("syntax error") }
+def peek = { pos < tokens.size() ? tokens[pos] : null }
+
+def parseExpr = null
+
+def parsePrimary = {
+    String t = peek()
+    if (t == null) fail()
+    if (t == '(') {
+        pos++
+        double inner = parseExpr()
+        if (peek() != ')') fail()
+        pos++
+        return inner
+    }
+    if (!Character.isDigit(t.charAt(0))) fail()
+    pos++
+    return Double.parseDouble(t)
+}
+
+def parseFactor = {
+    if (peek() == '-') {
+        pos++
+        double v = parsePrimary()
+        return -v
+    }
+    return parsePrimary()
+}
+
+def parseTerm = {
+    double left = parseFactor()
+    while (peek() == '*' || peek() == '/') {
+        String op = peek()
+        pos++
+        double right = parseFactor()
+        if (op == '*') {
+            left = left * right
+        } else {
+            if (Math.abs(right) == 0.0d) {
+                // Keep parsing: a later syntax error takes precedence
+                divByZero = true
+                left = 0.0d
+            } else {
+                left = left / right
+            }
+        }
+    }
+    return left
+}
+
+parseExpr = {
+    double left = parseTerm()
+    while (peek() == '+' || peek() == '-') {
+        String op = peek()
+        pos++
+        double right = parseTerm()
+        left = (op == '+') ? left + right : left - right
+    }
+    return left
+}
+
+List<Object> results = new ArrayList<Object>()
+for (String formula : formulas) {
+    try {
+        tokens = []
+        pos = 0
+        divByZero = false
+        Matcher m = tokenPattern.matcher(formula)
+        int consumed = 0
+        while (m.find()) {
+            tokens.add(m.group(1))
+            consumed = m.end()
+        }
+        if (!formula.substring(consumed).trim().isEmpty()) fail()
+        double value = parseExpr()
+        if (pos != tokens.size()) fail()
+        if (divByZero) {
+            results.add("division by zero")
+        } else {
+            results.add(Double.valueOf(value))
+        }
+    } catch (IllegalArgumentException e) {
+        results.add("syntax error")
+    }
+}
+return results

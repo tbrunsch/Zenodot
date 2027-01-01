@@ -1,0 +1,31 @@
+int inputOf(Channel channel) {
+	return channel.getProperty("input", Number.class).intValue();
+}
+
+Map<String, List<Channel>> bySensor = new TreeMap<>();
+for (Channel channel : project.findChannels(c -> true)) {
+	String sensor = channel.getProperty("sensor", String.class);
+	bySensor.computeIfAbsent(sensor, k -> new ArrayList<>()).add(channel);
+}
+
+List<Map<String, Object>> result = new ArrayList<>();
+List<String> sensors = new ArrayList<>(bySensor.keySet());
+// The sort is stable, so sensors with equal numbers remain in alphabetical order
+sensors.sort((a, b) -> Integer.compare(bySensor.get(b).size(), bySensor.get(a).size()));
+for (String sensor : sensors) {
+	List<Channel> channels = bySensor.get(sensor);
+	channels.sort((a, b) -> Integer.compare(inputOf(a), inputOf(b)));
+	List<String> names = new ArrayList<>();
+	boolean allCalibrated = true;
+	for (Channel channel : channels) {
+		names.add(channel.getGroup().getName() + "/" + channel.getName());
+		allCalibrated &= channel.getProperty("calibrated", Boolean.class);
+	}
+	Map<String, Object> row = new LinkedHashMap<>();
+	row.put("sensor", sensor);
+	row.put("channels", names);
+	row.put("firstInput", inputOf(channels.get(0)));
+	row.put("allCalibrated", allCalibrated);
+	result.add(row);
+}
+return result;

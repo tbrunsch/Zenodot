@@ -1,0 +1,81 @@
+// Topological sort of tasks (Kahn's algorithm) with detection of cycles
+
+class CycleException extends Exception {
+    private final List<String> cycle;
+
+    CycleException(List<String> cycle) {
+        super("Cycle detected: " + String.join(" -> ", cycle));
+        this.cycle = cycle;
+    }
+
+    List<String> getCycle() {
+        return cycle;
+    }
+}
+
+List<String> findCycle(Map<String, List<String>> dependencies, Set<String> remaining) {
+    // Every remaining task depends on another remaining task, so following them ends in a cycle
+    List<String> path = new ArrayList<>();
+    String current = remaining.iterator().next();
+    while (!path.contains(current)) {
+        path.add(current);
+        current = dependencies.get(current).stream().filter(remaining::contains).findFirst().get();
+    }
+    List<String> cycle = new ArrayList<>(path.subList(path.indexOf(current), path.size()));
+    cycle.add(current);
+    return cycle;
+}
+
+List<String> sortTasks(Map<String, List<String>> dependencies) throws CycleException {
+    Map<String, Integer> openDependencies = new TreeMap<>();
+    Map<String, List<String>> dependents = new HashMap<>();
+    dependencies.forEach((task, required) -> {
+        openDependencies.put(task, required.size());
+        for (String other : required) {
+            if (!dependencies.containsKey(other)) {
+                throw new IllegalArgumentException("Unknown task '" + other + "' required by '" + task + "'");
+            }
+            dependents.computeIfAbsent(other, key -> new ArrayList<>()).add(task);
+        }
+    });
+
+    PriorityQueue<String> ready = new PriorityQueue<>();
+    openDependencies.forEach((task, count) -> {
+        if (count == 0) ready.add(task);
+    });
+
+    List<String> order = new ArrayList<>();
+    while (!ready.isEmpty()) {
+        String task = ready.poll();
+        order.add(task);
+        for (String dependent : dependents.getOrDefault(task, Collections.emptyList())) {
+            if (openDependencies.merge(dependent, -1, Integer::sum) == 0) {
+                ready.add(dependent);
+            }
+        }
+    }
+    if (order.size() < dependencies.size()) {
+        Set<String> remaining = new TreeSet<>(dependencies.keySet());
+        remaining.removeAll(order);
+        throw new CycleException(findCycle(dependencies, remaining));
+    }
+    return order;
+}
+
+Map<String, List<String>> tasks = new LinkedHashMap<>();
+tasks.put("deploy", Arrays.asList("package", "test"));
+tasks.put("package", Arrays.asList("compile"));
+tasks.put("test", Arrays.asList("compile", "testdata"));
+tasks.put("compile", Arrays.asList("checkout"));
+tasks.put("testdata", Arrays.asList("checkout"));
+tasks.put("checkout", Collections.emptyList());
+
+List<String> report = new ArrayList<>();
+try {
+    report.add("Order: " + String.join(", ", sortTasks(tasks)));
+    tasks.put("checkout", Arrays.asList("deploy"));
+    report.add("Order: " + String.join(", ", sortTasks(tasks)));
+} catch (CycleException e) {
+    report.add(e.getMessage() + " (" + (e.getCycle().size() - 1) + " tasks)");
+}
+return report;

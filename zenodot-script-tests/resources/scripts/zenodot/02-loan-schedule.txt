@@ -1,0 +1,26 @@
+String money(BigDecimal value) {
+    return value.setScale(2, RoundingMode.HALF_UP).toPlainString();
+}
+
+List<String> schedule = new ArrayList<>();
+BigDecimal balance = principal;
+BigDecimal divisor = new BigDecimal("1200");
+int month = 1;
+while (balance.signum() > 0) {
+    BigDecimal interest = balance.multiply(yearlyRatePercent).divide(divisor, 2, RoundingMode.HALF_UP);
+    BigDecimal owed = balance.add(interest);
+    BigDecimal payment;
+    if (owed.compareTo(monthlyPayment) <= 0) {
+        payment = owed;
+        balance = BigDecimal.ZERO;
+    } else {
+        if (monthlyPayment.compareTo(interest) <= 0) {
+            return new ArrayList<String>();
+        }
+        payment = monthlyPayment;
+        balance = owed.subtract(monthlyPayment);
+    }
+    schedule.add(month + "|" + money(payment) + "|" + money(interest) + "|" + money(balance));
+    month++;
+}
+return schedule;

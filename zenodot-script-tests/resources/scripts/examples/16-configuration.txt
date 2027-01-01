@@ -1,0 +1,78 @@
+// Parse a simple INI configuration and validate it
+
+Map<String, Map<String, String>> parseIni(String text, List<String> errors) {
+    Map<String, Map<String, String>> sections = new LinkedHashMap<>();
+    String section = "";
+    int lineNumber = 0;
+    for (String rawLine : text.split("\\r?\\n")) {
+        lineNumber++;
+        String line = rawLine.trim();
+        if (line.isEmpty() || line.startsWith("#") || line.startsWith(";")) {
+            continue;
+        }
+        if (line.startsWith("[") && line.endsWith("]")) {
+            section = line.substring(1, line.length() - 1).trim();
+            sections.putIfAbsent(section, new LinkedHashMap<>());
+            continue;
+        }
+        int separator = line.indexOf('=');
+        if (separator <= 0) {
+            errors.add("Line " + lineNumber + ": expected key=value but found '" + line + "'");
+            continue;
+        }
+        String key = line.substring(0, separator).trim();
+        String value = line.substring(separator + 1).trim();
+        String old = sections.computeIfAbsent(section, s -> new LinkedHashMap<>()).put(key, value);
+        if (old != null) {
+            errors.add("Line " + lineNumber + ": duplicate key '" + key + "'");
+        }
+    }
+    return sections;
+}
+
+Predicate<String> intBetween(int min, int max) {
+    return value -> {
+        try {
+            int number = Integer.parseInt(value);
+            return number >= min && number <= max;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    };
+}
+
+String ini = String.join("\n",
+        "# Measurement server",
+        "[server]",
+        "host = localhost",
+        "port = 80800",
+        "",
+        "[measurement]",
+        "sampleRate = 1000",
+        "channels = 4",
+        "channels = 8",
+        "mode = turbo",
+        "this line is wrong");
+
+Map<String, Predicate<String>> rules = new LinkedHashMap<>();
+rules.put("server.host", value -> !value.isEmpty());
+rules.put("server.port", intBetween(1, 65535));
+rules.put("server.user", value -> value.matches("[a-z]+"));
+rules.put("measurement.sampleRate", intBetween(1, 100000));
+rules.put("measurement.channels", intBetween(1, 64));
+rules.put("measurement.mode", Arrays.asList("single", "continuous")::contains);
+
+List<String> errors = new ArrayList<>();
+Map<String, Map<String, String>> config = parseIni(ini, errors);
+
+rules.forEach((path, rule) -> {
+    String[] parts = path.split("\\.");
+    String value = config.getOrDefault(parts[0], Collections.emptyMap()).get(parts[1]);
+    if (value == null) {
+        errors.add("Missing setting: " + path);
+    } else if (!rule.test(value)) {
+        errors.add("Invalid value for " + path + ": '" + value + "'");
+    }
+});
+
+return "Configuration: " + config + "\n" + (errors.isEmpty() ? "Valid" : String.join("\n", errors));

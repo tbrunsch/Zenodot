@@ -1,0 +1,43 @@
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.List;
+
+public class Task2 {
+
+    private static final BigDecimal DIVISOR = new BigDecimal("1200");
+
+    public static Object solve(BigDecimal principal, BigDecimal yearlyRatePercent, BigDecimal monthlyPayment) {
+        List<String> schedule = new ArrayList<>();
+        BigDecimal balance = principal;
+        int month = 1;
+        while (balance.signum() > 0) {
+            BigDecimal interest = balance.multiply(yearlyRatePercent)
+                    .divide(DIVISOR, 2, RoundingMode.HALF_UP);
+            BigDecimal owed = balance.add(interest);
+            BigDecimal payment;
+            if (owed.compareTo(monthlyPayment) <= 0) {
+                payment = owed;
+                balance = BigDecimal.ZERO;
+            } else {
+                if (monthlyPayment.compareTo(interest) <= 0) {
+                    // Can only happen in the first month, since the balance decreases afterwards
+                    return new ArrayList<String>();
+                }
+                payment = monthlyPayment;
+                balance = owed.subtract(monthlyPayment);
+            }
+            schedule.add(month + "|" + format(payment) + "|" + format(interest) + "|" + format(balance));
+            month++;
+        }
+        return schedule;
+    }
+
+    private static String format(BigDecimal value) {
+        return value.setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    public static void main(String[] args) {
+        System.out.println(solve(new BigDecimal("5000.00"), new BigDecimal("6.0"), new BigDecimal("900.00")));
+    }
+}

@@ -1,0 +1,64 @@
+// Bank account with monthly deposits and yearly interest over 10 years
+
+class Account {
+    private BigDecimal balance;
+    private BigDecimal accruedInterest = BigDecimal.ZERO;
+    private final BigDecimal annualRate;
+
+    Account(BigDecimal initialBalance, BigDecimal annualRate) {
+        this.balance = initialBalance;
+        this.annualRate = annualRate;
+    }
+
+    void deposit(BigDecimal amount) {
+        if (amount.signum() <= 0) {
+            throw new IllegalArgumentException("Deposit must be positive: " + amount);
+        }
+        balance = balance.add(amount);
+    }
+
+    void withdraw(BigDecimal amount) {
+        if (amount.compareTo(balance) > 0) {
+            throw new IllegalStateException("Insufficient funds: " + balance);
+        }
+        balance = balance.subtract(amount);
+    }
+
+    void accrueMonth() {
+        BigDecimal monthlyRate = annualRate.divide(BigDecimal.valueOf(12), 12, RoundingMode.HALF_EVEN);
+        accruedInterest = accruedInterest.add(balance.multiply(monthlyRate));
+    }
+
+    BigDecimal creditInterest() {
+        BigDecimal interest = accruedInterest.setScale(2, RoundingMode.HALF_EVEN);
+        balance = balance.add(interest);
+        accruedInterest = BigDecimal.ZERO;
+        return interest;
+    }
+
+    BigDecimal getBalance() {
+        return balance;
+    }
+}
+
+Account account = new Account(new BigDecimal("10000.00"), new BigDecimal("0.025"));
+BigDecimal monthlyDeposit = new BigDecimal("150.00");
+BigDecimal totalInterest = BigDecimal.ZERO;
+
+StringBuilder report = new StringBuilder("Year   Interest     Balance\n");
+for (int year = 1; year <= 10; year++) {
+    for (int month = 1; month <= 12; month++) {
+        account.deposit(monthlyDeposit);
+        account.accrueMonth();
+    }
+    if (year == 5) {
+        account.withdraw(new BigDecimal("4000.00")); // new kitchen
+    }
+    BigDecimal interest = account.creditInterest();
+    totalInterest = totalInterest.add(interest);
+    report.append(String.format(Locale.US, "%4d %10.2f %11.2f%n", year, interest, account.getBalance()));
+}
+report.append("Total interest: ").append(totalInterest.toPlainString()).append('\n');
+report.append("Final balance: ").append(account.getBalance().toPlainString());
+
+return report.toString();

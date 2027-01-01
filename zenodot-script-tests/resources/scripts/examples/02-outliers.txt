@@ -1,0 +1,57 @@
+// Centered moving average and outlier detection based on the residuals
+
+double[] movingAverage(double[] data, int window) {
+    double[] result = new double[data.length];
+    int half = window / 2;
+    for (int i = 0; i < data.length; i++) {
+        int from = Math.max(0, i - half);
+        int to = Math.min(data.length - 1, i + half);
+        double sum = 0;
+        for (int j = from; j <= to; j++) {
+            sum += data[j];
+        }
+        result[i] = sum / (to - from + 1);
+    }
+    return result;
+}
+
+double median(double[] data) {
+    double[] copy = data.clone();
+    Arrays.sort(copy);
+    int middle = copy.length / 2;
+    return copy.length % 2 == 0 ? (copy[middle - 1] + copy[middle]) / 2 : copy[middle];
+}
+
+double[] signal = {
+    10.1, 10.3, 10.2, 10.4, 10.3, 17.9, 10.5, 10.6, 10.4, 10.7,
+    10.8, 10.6, 10.9, 3.2, 11.0, 10.9, 11.1, 11.2, 11.0, 11.3
+};
+final int WINDOW = 5;
+final double THRESHOLD = 3.5;
+
+double[] smoothed = movingAverage(signal, WINDOW);
+
+// Robust detection: distance to the local median, scaled by the median absolute deviation
+double[] residuals = new double[signal.length];
+for (int i = 0; i < signal.length; i++) {
+    int from = Math.max(0, i - WINDOW / 2);
+    int to = Math.min(signal.length, i + WINDOW / 2 + 1);
+    residuals[i] = signal[i] - median(Arrays.copyOfRange(signal, from, to));
+}
+double[] absolute = Arrays.stream(residuals).map(Math::abs).toArray();
+double scale = 1.4826 * median(absolute);
+
+List<Integer> outliers = IntStream.range(0, signal.length)
+        .filter(i -> Math.abs(residuals[i]) > THRESHOLD * scale)
+        .boxed()
+        .collect(Collectors.toList());
+
+StringBuilder report = new StringBuilder();
+report.append("Index   Value  Average\n");
+for (int i = 0; i < signal.length; i++) {
+    report.append(String.format(Locale.US, "%5d %7.2f %8.3f%s%n",
+            i, signal[i], smoothed[i], outliers.contains(i) ? "  <-- outlier" : ""));
+}
+report.append("Outliers at: ").append(outliers);
+
+return report.toString();

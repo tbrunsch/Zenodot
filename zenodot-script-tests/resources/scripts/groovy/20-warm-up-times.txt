@@ -1,0 +1,26 @@
+Group group = project.getGroup("Engine")
+Map<String, List<Double>> result = new LinkedHashMap<String, List<Double>>()
+for (String name : ["Oil temperature", "Coolant temperature"]) {
+    Channel channel = group.getChannel(name)
+    double[] values = channel.getValues(Unit.CELSIUS)
+    List<Double> times = []
+    for (Integer temperature : temperatures) {
+        double target = temperature.doubleValue()
+        double time = -1.0d
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] >= target) {
+                if (i == 0) {
+                    time = 0.0d
+                } else {
+                    double t0 = channel.getTime(i - 1)
+                    double t1 = channel.getTime(i)
+                    time = t0 + (target - values[i - 1]) / (values[i] - values[i - 1]) * (t1 - t0)
+                }
+                break
+            }
+        }
+        times.add(time)
+    }
+    result.put(name, times)
+}
+return result

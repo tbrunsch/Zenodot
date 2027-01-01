@@ -1,0 +1,44 @@
+import dd.kms.zenodot.tests.scripts.measurement.*;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+public class Task25 {
+	public static Object solve(Project project, int windowSize) {
+		Group group = project.getGroup("Engine");
+		Channel channel = group.getChannel("Engine speed");
+		double[] values = channel.getValues();
+		int half = windowSize / 2;
+
+		double[] smoothedValues = new double[values.length];
+		for (int i = 0; i < values.length; i++) {
+			int from = Math.max(0, i - half);
+			int to = Math.min(values.length - 1, i + half);
+			double sum = 0;
+			for (int j = from; j <= to; j++) {
+				sum += values[j];
+			}
+			smoothedValues[i] = sum / (to - from + 1);
+		}
+		Channel smoothed = group.createChannel("Engine speed smoothed", channel.getUnit(), channel.getSampleRate(), smoothedValues);
+
+		int maxIndex = -1;
+		for (int i = 0; i < smoothedValues.length; i++) {
+			if (maxIndex < 0 || smoothedValues[i] > smoothedValues[maxIndex]) {
+				maxIndex = i;
+			}
+		}
+
+		double originalDeviation = channel.getStatistics().getStandardDeviation();
+		double smoothedDeviation = smoothed.getStatistics().getStandardDeviation();
+		double reduction = originalDeviation == 0
+			? 0.0
+			: (originalDeviation - smoothedDeviation) / originalDeviation * 100;
+
+		Map<String, Double> result = new LinkedHashMap<>();
+		result.put("max", maxIndex < 0 ? Double.NaN : smoothedValues[maxIndex]);
+		result.put("time", maxIndex < 0 ? Double.NaN : smoothed.getTime(maxIndex));
+		result.put("reduction", reduction);
+		return result;
+	}
+}

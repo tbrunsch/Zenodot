@@ -1,0 +1,25 @@
+double findTime(Channel channel, double[] values, double temperature) {
+	for (int i = 0; i < values.length; i++) {
+		if (values[i] >= temperature) {
+			if (i == 0) {
+				return 0.0;
+			}
+			double fraction = (temperature - values[i - 1]) / (values[i] - values[i - 1]);
+			double previousTime = channel.getTime(i - 1);
+			return previousTime + fraction * (channel.getTime(i) - previousTime);
+		}
+	}
+	return -1.0;
+}
+
+Map<String, List<Double>> result = new LinkedHashMap<>();
+for (String name : Arrays.asList("Oil temperature", "Coolant temperature")) {
+	Channel channel = project.getGroup("Engine").getChannel(name);
+	double[] values = channel.getValues(Unit.CELSIUS);
+	List<Double> times = new ArrayList<>();
+	for (Integer temperature : temperatures) {
+		times.add(findTime(channel, values, temperature.doubleValue()));
+	}
+	result.put(name, times);
+}
+return result;

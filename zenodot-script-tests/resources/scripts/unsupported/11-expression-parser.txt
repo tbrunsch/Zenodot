@@ -1,0 +1,79 @@
+// Recursive descent parser that evaluates arithmetic expressions
+// Supports + - * / ^, unary minus, parentheses and decimal numbers
+
+class ExpressionParser {
+    private final String input;
+    private int pos = 0;
+
+    ExpressionParser(String input) {
+        this.input = input.replaceAll("\\s+", "");
+    }
+
+    double evaluate() {
+        double value = parseSum();
+        if (pos < input.length()) {
+            throw new IllegalArgumentException("Unexpected '" + input.charAt(pos) + "' at position " + pos);
+        }
+        return value;
+    }
+
+    private boolean accept(char expected) {
+        if (pos < input.length() && input.charAt(pos) == expected) {
+            pos++;
+            return true;
+        }
+        return false;
+    }
+
+    private double parseSum() {
+        double value = parseProduct();
+        while (true) {
+            if (accept('+')) value += parseProduct();
+            else if (accept('-')) value -= parseProduct();
+            else return value;
+        }
+    }
+
+    private double parseProduct() {
+        double value = parseUnary();
+        while (true) {
+            if (accept('*')) value *= parseUnary();
+            else if (accept('/')) value /= parseUnary();
+            else return value;
+        }
+    }
+
+    private double parseUnary() {
+        return accept('-') ? -parseUnary() : parsePower();
+    }
+
+    private double parsePower() {
+        double base = parsePrimary();
+        return accept('^') ? Math.pow(base, parseUnary()) : base;
+    }
+
+    private double parsePrimary() {
+        if (accept('(')) {
+            double value = parseSum();
+            if (!accept(')')) throw new IllegalArgumentException("Missing ')' at position " + pos);
+            return value;
+        }
+        int start = pos;
+        while (pos < input.length() && (Character.isDigit(input.charAt(pos)) || input.charAt(pos) == '.')) {
+            pos++;
+        }
+        if (start == pos) throw new IllegalArgumentException("Number expected at position " + pos);
+        return Double.parseDouble(input.substring(start, pos));
+    }
+}
+
+String[] expressions = {"1 + 2 * 3", "(1 + 2) * 3", "-2 ^ 2", "2 ^ 3 ^ 2", "10 / 4 - 1.5", "2 * (3 + 4", "7 + * 2"};
+Map<String, Object> results = new LinkedHashMap<>();
+for (String expression : expressions) {
+    try {
+        results.put(expression, new ExpressionParser(expression).evaluate());
+    } catch (IllegalArgumentException e) {
+        results.put(expression, "Error: " + e.getMessage());
+    }
+}
+return results;

@@ -1,0 +1,30 @@
+Group group = project.getGroup("Engine")
+Channel original = group.getChannel("Engine speed")
+double[] values = original.getValues()
+double[] smoothedValues = new double[values.length]
+int half = windowSize.intdiv(2)
+
+for (int i = 0; i < values.length; i++) {
+    int from = Math.max(0, i - half)
+    int to = Math.min(values.length - 1, i + half)
+    double sum = 0.0d
+    for (int j = from; j <= to; j++) {
+        sum += values[j]
+    }
+    smoothedValues[i] = sum / (to - from + 1)
+}
+
+Channel smoothed = group.createChannel("Engine speed smoothed", original.getUnit(), original.getSampleRate(), smoothedValues)
+
+int maxIndex = 0
+for (int i = 1; i < smoothedValues.length; i++) {
+    if (smoothedValues[i] > smoothedValues[maxIndex]) {
+        maxIndex = i
+    }
+}
+
+double originalDeviation = original.getStatistics().getStandardDeviation()
+double smoothedDeviation = smoothed.getStatistics().getStandardDeviation()
+double reduction = (originalDeviation - smoothedDeviation) / originalDeviation * 100.0d
+
+return [max: smoothedValues[maxIndex], time: smoothed.getTime(maxIndex), reduction: reduction]

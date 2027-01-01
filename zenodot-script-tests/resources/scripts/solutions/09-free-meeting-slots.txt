@@ -1,0 +1,49 @@
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+public class Task9 {
+
+    public static Object solve(List<String> busy, String dayStart, String dayEnd, int minMinutes) {
+        int from = toMinutes(dayStart);
+        int to = toMinutes(dayEnd);
+
+        List<int[]> appointments = new ArrayList<>();
+        for (String entry : busy) {
+            String text = entry.trim();
+            // The name itself may contain spaces, the time range may not
+            String range = text.substring(text.lastIndexOf(' ') + 1);
+            int dash = range.indexOf('-');
+            int start = toMinutes(range.substring(0, dash));
+            int end = toMinutes(range.substring(dash + 1));
+            if (end > start) {
+                appointments.add(new int[] {start, end});
+            }
+        }
+        appointments.sort(Comparator.comparingInt((int[] a) -> a[0]));
+
+        List<String> result = new ArrayList<>();
+        int freeFrom = from;
+        for (int[] appointment : appointments) {
+            addIfLongEnough(result, freeFrom, Math.min(appointment[0], to), minMinutes);
+            freeFrom = Math.max(freeFrom, appointment[1]);
+        }
+        addIfLongEnough(result, freeFrom, to, minMinutes);
+        return result;
+    }
+
+    private static void addIfLongEnough(List<String> result, int start, int end, int minMinutes) {
+        if (end > start && end - start >= minMinutes) {
+            result.add(format(start) + "-" + format(end));
+        }
+    }
+
+    private static int toMinutes(String time) {
+        String[] parts = time.trim().split(":");
+        return Integer.parseInt(parts[0]) * 60 + Integer.parseInt(parts[1]);
+    }
+
+    private static String format(int minutes) {
+        return String.format("%02d:%02d", minutes / 60, minutes % 60);
+    }
+}

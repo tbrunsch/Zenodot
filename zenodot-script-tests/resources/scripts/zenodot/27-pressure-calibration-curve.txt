@@ -1,0 +1,37 @@
+double[][] table = calibration.clone();
+Arrays.sort(table, Comparator.comparingDouble((double[] row) -> row[0]));
+
+Group engine = project.getGroup("Engine");
+Channel original = engine.getChannel("Oil pressure");
+Unit unit = original.getUnit();
+double[] measured = original.getValues(Unit.BAR);
+double[] corrected = new double[measured.length];
+
+double sum = 0;
+double maxDifference = measured.length == 0 ? Double.NaN : 0;
+int outside = 0;
+for (int i = 0; i < measured.length; i++) {
+	double x = measured[i];
+	if (x < table[0][0] || x > table[table.length - 1][0]) {
+		outside++;
+	}
+	int k = 0;
+	while (k < table.length - 2 && x > table[k + 1][0]) {
+		k++;
+	}
+	double x0 = table[k][0];
+	double y0 = table[k][1];
+	double x1 = table[k + 1][0];
+	double y1 = table[k + 1][1];
+	double y = y0 + (x - x0) * (y1 - y0) / (x1 - x0);
+	sum += y;
+	maxDifference = Math.max(maxDifference, Math.abs(y - x));
+	corrected[i] = unit == Unit.BAR ? y : Unit.BAR.convert(y, unit);
+}
+engine.createChannel("Oil pressure corrected", unit, original.getSampleRate(), corrected);
+
+Map<String, Number> result = new LinkedHashMap<>();
+result.put("mean", sum / measured.length);
+result.put("maxDifference", maxDifference);
+result.put("outside", outside);
+return result;

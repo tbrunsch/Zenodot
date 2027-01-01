@@ -1,0 +1,32 @@
+List<String> result = new ArrayList<>();
+for (String entry : limits) {
+	String[] parts = entry.split(";", -1);
+	String name = parts[0];
+	double min = Double.NaN;
+	double max = Double.NaN;
+	if (parts.length == 3) {
+		try {
+			min = Double.parseDouble(parts[1].trim());
+			max = Double.parseDouble(parts[2].trim());
+		} catch (NumberFormatException e) {
+			min = Double.NaN;
+		}
+	}
+	if (Double.isNaN(min) || Double.isNaN(max)) {
+		result.add(name + ": invalid");
+		continue;
+	}
+	List<Channel> channels = project.findChannels(c -> c.getName().equals(name));
+	if (channels.isEmpty()) {
+		result.add(name + ": not found");
+		continue;
+	}
+	int violations = 0;
+	for (double value : channels.get(0).getValues()) {
+		if (value < min || value > max) {
+			violations++;
+		}
+	}
+	result.add(name + (violations == 0 ? ": ok" : ": " + violations + " violations"));
+}
+return result;

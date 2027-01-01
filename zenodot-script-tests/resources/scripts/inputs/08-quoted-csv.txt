@@ -1,0 +1,1 @@
+String csv = "id,name,comment\n1,\"Meyer, Anna\",ok\n2,Bob,\"said \"\"hello\"\"\"\n3,\"\",\"first line\nsecond line\"\n4,Short\n\n5,Eve,,surplus\n";

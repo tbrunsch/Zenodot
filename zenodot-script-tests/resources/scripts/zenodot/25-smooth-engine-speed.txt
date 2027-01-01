@@ -1,0 +1,27 @@
+Group group = project.getGroup("Engine");
+Channel original = group.getChannel("Engine speed");
+double[] values = original.getValues();
+double[] smoothed = new double[values.length];
+int half = windowSize / 2;
+int maxIndex = 0;
+for (int i = 0; i < values.length; i++) {
+	int from = Math.max(0, i - half);
+	int to = Math.min(values.length - 1, i + half);
+	double sum = 0;
+	for (int j = from; j <= to; j++) {
+		sum += values[j];
+	}
+	smoothed[i] = sum / (to - from + 1);
+	if (smoothed[i] > smoothed[maxIndex]) {
+		maxIndex = i;
+	}
+}
+Channel channel = group.createChannel("Engine speed smoothed", original.getUnit(), original.getSampleRate(), smoothed);
+
+double before = original.getStatistics().getStandardDeviation();
+double after = channel.getStatistics().getStandardDeviation();
+Map<String, Double> result = new LinkedHashMap<>();
+result.put("max", smoothed[maxIndex]);
+result.put("time", channel.getTime(maxIndex));
+result.put("reduction", (before - after) / before * 100);
+return result;

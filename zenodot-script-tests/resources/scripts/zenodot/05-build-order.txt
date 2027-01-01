@@ -1,0 +1,37 @@
+Map<String, Set<String>> open = new TreeMap<>();
+for (String entry : modules) {
+    String[] parts = entry.split(":", 2);
+    String name = parts[0].trim();
+    if (!open.containsKey(name)) {
+        open.put(name, new HashSet<String>());
+    }
+    if (parts.length > 1) {
+        for (String item : parts[1].split(",")) {
+            String dependency = item.trim();
+            if (!dependency.isEmpty()) {
+                open.get(name).add(dependency);
+                if (!open.containsKey(dependency)) {
+                    open.put(dependency, new HashSet<String>());
+                }
+            }
+        }
+    }
+}
+List<String> order = new ArrayList<>();
+Set<String> built = new HashSet<>();
+while (!open.isEmpty()) {
+    String next = null;
+    for (Map.Entry<String, Set<String>> candidate : open.entrySet()) {
+        if (built.containsAll(candidate.getValue())) {
+            next = candidate.getKey();
+            break;
+        }
+    }
+    if (next == null) {
+        return new ArrayList<String>(Arrays.asList("CYCLE"));
+    }
+    open.remove(next);
+    built.add(next);
+    order.add(next);
+}
+return order;

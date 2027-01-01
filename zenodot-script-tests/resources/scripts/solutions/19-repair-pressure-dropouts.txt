@@ -1,0 +1,35 @@
+import dd.kms.zenodot.tests.scripts.measurement.*;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public class Task19 {
+	public static Object solve(Project project) {
+		Group group = project.getGroup("Engine");
+		Channel channel = group.getChannel("Oil pressure");
+		double[] original = channel.getValues();
+		double[] repaired = original.clone();
+		List<Double> times = new ArrayList<>();
+		for (int i = 1; i < original.length - 1; i++) {
+			double neighborMean = (original[i - 1] + original[i + 1]) / 2.0;
+			if (original[i] < neighborMean / 2.0) {
+				repaired[i] = neighborMean;
+				times.add(channel.getTime(i));
+			}
+		}
+		Channel repairedChannel = group.createChannel("Oil pressure repaired", channel.getUnit(),
+				channel.getSampleRate(), repaired);
+
+		Map<String, Object> result = new LinkedHashMap<>();
+		result.put("times", times);
+		result.put("meanBefore", meanInBar(channel));
+		result.put("meanAfter", meanInBar(repairedChannel));
+		return result;
+	}
+
+	private static double meanInBar(Channel channel) {
+		return channel.getUnit().convert(channel.getStatistics().getMean(), Unit.BAR);
+	}
+}

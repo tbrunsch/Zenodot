@@ -1,0 +1,47 @@
+List<String> grid = new ArrayList<String>(start)
+List<Integer> alive = new ArrayList<Integer>()
+
+def countAlive = { List<String> g ->
+    int n = 0
+    for (String row : g) {
+        for (int i = 0; i < row.length(); i++) {
+            if (row.charAt(i) == (char) '#') n++
+        }
+    }
+    return n
+}
+
+alive.add(countAlive(grid))
+
+for (int step = 0; step < generations; step++) {
+    List<String> next = new ArrayList<String>()
+    for (int r = 0; r < grid.size(); r++) {
+        String row = grid.get(r)
+        StringBuilder sb = new StringBuilder()
+        for (int c = 0; c < row.length(); c++) {
+            int neighbours = 0
+            for (int dr = -1; dr <= 1; dr++) {
+                for (int dc = -1; dc <= 1; dc++) {
+                    if (dr == 0 && dc == 0) continue
+                    int nr = r + dr
+                    int nc = c + dc
+                    if (nr < 0 || nr >= grid.size()) continue
+                    String other = grid.get(nr)
+                    if (nc < 0 || nc >= other.length()) continue
+                    if (other.charAt(nc) == (char) '#') neighbours++
+                }
+            }
+            boolean living = row.charAt(c) == (char) '#'
+            boolean lives = neighbours == 3 || (living && neighbours == 2)
+            sb.append(lives ? '#' : '.')
+        }
+        next.add(sb.toString())
+    }
+    grid = next
+    alive.add(countAlive(grid))
+}
+
+Map<String, Object> result = new LinkedHashMap<String, Object>()
+result.put("grid", grid)
+result.put("alive", alive)
+return result

@@ -1,0 +1,39 @@
+Map<String, TreeMap<LocalDateTime, String>> byMachine = new TreeMap<>()
+for (String line : log) {
+    String[] f = line.trim().split("\\s+")
+    LocalDateTime time = LocalDateTime.parse(f[0] + "T" + f[1])
+    if (!byMachine.containsKey(f[2])) byMachine.put(f[2], new TreeMap<LocalDateTime, String>())
+    byMachine.get(f[2]).put(time, f[3])
+}
+Map<String, Map<String, Object>> result = new LinkedHashMap<>()
+for (e in byMachine.entrySet()) {
+    TreeMap<LocalDateTime, String> messages = e.value
+    List<Long> downtimes = []
+    LocalDateTime stoppedAt = null
+    for (m in messages.entrySet()) {
+        if (m.value == "STOP") {
+            if (stoppedAt == null) stoppedAt = m.key
+        } else if (stoppedAt != null) {
+            downtimes.add(Duration.between(stoppedAt, m.key).toMinutes())
+            stoppedAt = null
+        }
+    }
+    if (stoppedAt != null) {
+        downtimes.add(Duration.between(stoppedAt, logEnd).toMinutes())
+    }
+    long down = 0
+    long longest = 0
+    for (long d : downtimes) {
+        down += d
+        longest = Math.max(longest, d)
+    }
+    long span = Duration.between(messages.firstKey(), logEnd).toMinutes()
+    double availability = (span - down) * 100.0d / span
+    Map<String, Object> row = new LinkedHashMap<>()
+    row.put("count", downtimes.size())
+    row.put("totalMinutes", (int) down)
+    row.put("longestMinutes", (int) longest)
+    row.put("availability", availability)
+    result.put(e.key, row)
+}
+return result

@@ -1,0 +1,1 @@
+List<String> matches = Arrays.asList("Rovers 2:1 United", "City 0:0 Athletic", "United 3:0 City", "Athletic 1:2 Rovers", "City 2:2 Rovers", "Athletic 1:1 United", "Wanderers -:- City", "United 1:0 Wanderers");

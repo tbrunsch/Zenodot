@@ -1,0 +1,38 @@
+Map<String, long[]> sums = new LinkedHashMap<>()
+for (String shift : shifts) {
+    String[] f = shift.split(";")
+    String name = f[0].trim()
+    LocalDateTime start = LocalDateTime.parse(f[1].trim())
+    LocalDateTime end = LocalDateTime.parse(f[2].trim())
+    if (!end.isAfter(start)) continue
+    long night = 0
+    LocalDate lastDay = end.toLocalDate()
+    for (LocalDate d = start.toLocalDate().minusDays(1); !d.isAfter(lastDay); d = d.plusDays(1)) {
+        LocalDateTime from = d.atTime(22, 0)
+        LocalDateTime to = d.plusDays(1).atTime(6, 0)
+        if (start.isAfter(from)) from = start
+        if (end.isBefore(to)) to = end
+        if (to.isAfter(from)) night += Duration.between(from, to).toMinutes()
+    }
+    long[] s = sums.get(name)
+    if (s == null) {
+        s = new long[2]
+        sums.put(name, s)
+    }
+    s[0] += Duration.between(start, end).toMinutes()
+    s[1] += night
+}
+Map<String, Map<String, Object>> result = new LinkedHashMap<>()
+for (e in sums.entrySet()) {
+    long total = e.value[0]
+    long night = e.value[1]
+    BigDecimal weighted = BigDecimal.valueOf(total).multiply(new BigDecimal("100"))
+            .add(BigDecimal.valueOf(night).multiply(nightBonusPercent))
+    BigDecimal wage = hourlyRate.multiply(weighted).divide(new BigDecimal("6000"), 2, RoundingMode.HALF_UP)
+    Map<String, Object> row = new LinkedHashMap<>()
+    row.put("minutes", (int) total)
+    row.put("nightMinutes", (int) night)
+    row.put("wage", wage.toPlainString())
+    result.put(e.key, row)
+}
+return result

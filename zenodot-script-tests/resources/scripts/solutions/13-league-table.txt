@@ -1,0 +1,70 @@
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+public class Task13 {
+
+    private static class Team {
+        final String name;
+        int played;
+        int points;
+        int scored;
+        int conceded;
+
+        Team(String name) {
+            this.name = name;
+        }
+
+        void add(int own, int other) {
+            played++;
+            scored += own;
+            conceded += other;
+            if (own > other) {
+                points += 3;
+            } else if (own == other) {
+                points += 1;
+            }
+        }
+    }
+
+    public static Object solve(List<String> matches) {
+        Map<String, Team> teams = new HashMap<>();
+        for (String match : matches) {
+            String[] parts = match.trim().split("\\s+");
+            Team home = teams.computeIfAbsent(parts[0], Team::new);
+            Team away = teams.computeIfAbsent(parts[2], Team::new);
+            if (parts[1].equals("-:-")) {
+                continue;
+            }
+            String[] goals = parts[1].split(":");
+            int homeGoals = Integer.parseInt(goals[0]);
+            int awayGoals = Integer.parseInt(goals[1]);
+            home.add(homeGoals, awayGoals);
+            away.add(awayGoals, homeGoals);
+        }
+
+        List<Team> table = new ArrayList<>(teams.values());
+        table.sort((a, b) -> {
+            int c = Integer.compare(b.points, a.points);
+            if (c == 0) {
+                c = Integer.compare(b.scored - b.conceded, a.scored - a.conceded);
+            }
+            if (c == 0) {
+                c = Integer.compare(b.scored, a.scored);
+            }
+            if (c == 0) {
+                c = a.name.compareTo(b.name);
+            }
+            return c;
+        });
+
+        List<String> rows = new ArrayList<>();
+        for (int i = 0; i < table.size(); i++) {
+            Team t = table.get(i);
+            rows.add((i + 1) + ". " + t.name + " " + t.played + " " + t.points
+                    + " " + t.scored + ":" + t.conceded);
+        }
+        return rows;
+    }
+}

@@ -1,0 +1,18 @@
+double[] values = project.getGroup("Engine").getChannel("Engine speed").getValues()
+if (values.length == 0) {
+    return []
+}
+
+TreeMap<Integer, Integer> counts = new TreeMap<>()
+for (double value : values) {
+    int index = (int) Math.floor(value / classWidth)
+    counts.put(index, counts.getOrDefault(index, 0) + 1)
+}
+
+List<List<Number>> result = []
+for (int index = counts.firstKey(); index <= counts.lastKey(); index++) {
+    int count = counts.getOrDefault(index, 0)
+    double percentage = 100.0d * count / values.length
+    result.add([index * classWidth, count, percentage])
+}
+return result

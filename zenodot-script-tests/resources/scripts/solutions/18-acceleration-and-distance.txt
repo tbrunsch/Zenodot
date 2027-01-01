@@ -1,0 +1,30 @@
+import dd.kms.zenodot.tests.scripts.measurement.*;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+public class Task18 {
+	public static Object solve(Project project) {
+		Channel channel = project.getGroup("Vehicle").getChannel("Speed");
+		double[] speeds = channel.getValues(Unit.METER_PER_SECOND);
+		double maxAcceleration = 0.0;
+		double minAcceleration = 0.0;
+		double distance = 0.0;
+		if (speeds.length >= 2) {
+			double sampleRate = channel.getSampleRate();
+			maxAcceleration = Double.NEGATIVE_INFINITY;
+			minAcceleration = Double.POSITIVE_INFINITY;
+			for (int i = 1; i < speeds.length; i++) {
+				double acceleration = (speeds[i] - speeds[i - 1]) * sampleRate;
+				maxAcceleration = Math.max(maxAcceleration, acceleration);
+				minAcceleration = Math.min(minAcceleration, acceleration);
+				distance += (speeds[i - 1] + speeds[i]) / 2.0 / sampleRate;
+			}
+		}
+		Map<String, Double> result = new LinkedHashMap<>();
+		result.put("maxAcceleration", maxAcceleration);
+		result.put("minAcceleration", minAcceleration);
+		result.put("distance", distance);
+		return result;
+	}
+}

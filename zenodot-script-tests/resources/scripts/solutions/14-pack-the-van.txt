@@ -1,0 +1,108 @@
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+public class Task14 {
+
+    private static class Parcel {
+        final String name;
+        final long weight;
+        final long value;
+
+        Parcel(String name, long weight, long value) {
+            this.name = name;
+            this.weight = weight;
+            this.value = value;
+        }
+    }
+
+    /** A selection as a linked list whose names are in alphabetical order. */
+    private static class Selection {
+        final String name;
+        final Selection next;
+        final long weight;
+        final long value;
+        final int count;
+
+        Selection(String name, Selection next, long weight, long value, int count) {
+            this.name = name;
+            this.next = next;
+            this.weight = weight;
+            this.value = value;
+            this.count = count;
+        }
+    }
+
+    public static Object solve(List<String> parcels, int maxWeight) {
+        List<Parcel> items = new ArrayList<>();
+        for (String parcel : parcels) {
+            String[] parts = parcel.split(",");
+            items.add(new Parcel(parts[0].trim(), Long.parseLong(parts[1].trim()),
+                    Long.parseLong(parts[2].trim())));
+        }
+        // Process names from last to first, so that each added parcel goes to the front of the list
+        items.sort((a, b) -> b.name.compareTo(a.name));
+
+        // Best selection for each exact total weight
+        TreeMap<Long, Selection> states = new TreeMap<>();
+        states.put(0L, new Selection(null, null, 0, 0, 0));
+        for (Parcel p : items) {
+            TreeMap<Long, Selection> merged = new TreeMap<>(states);
+            for (Selection s : states.values()) {
+                long weight = s.weight + p.weight;
+                if (weight > maxWeight) {
+                    continue;
+                }
+                Selection candidate = new Selection(p.name, s, weight, s.value + p.value, s.count + 1);
+                Selection current = merged.get(weight);
+                if (current == null || isBetter(candidate, current)) {
+                    merged.put(weight, candidate);
+                }
+            }
+            // Drop selections that are heavier than another one without being worth more
+            states = new TreeMap<>();
+            Selection last = null;
+            for (Selection s : merged.values()) {
+                if (last == null || s.value > last.value) {
+                    states.put(s.weight, s);
+                    last = s;
+                }
+            }
+        }
+
+        // Values strictly increase with weight, so the last state is the best one
+        Selection best = states.lastEntry().getValue();
+        List<String> names = new ArrayList<>();
+        for (Selection s = best; s.count > 0; s = s.next) {
+            names.add(s.name);
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("names", names);
+        result.put("weight", Math.toIntExact(best.weight));
+        result.put("value", Math.toIntExact(best.value));
+        return result;
+    }
+
+    /** Compares two selections of the same weight. */
+    private static boolean isBetter(Selection a, Selection b) {
+        if (a.value != b.value) {
+            return a.value > b.value;
+        }
+        if (a.count != b.count) {
+            return a.count < b.count;
+        }
+        Selection x = a;
+        Selection y = b;
+        while (x != y && x.count > 0) {
+            int c = x.name.compareTo(y.name);
+            if (c != 0) {
+                return c < 0;
+            }
+            x = x.next;
+            y = y.next;
+        }
+        return false;
+    }
+}

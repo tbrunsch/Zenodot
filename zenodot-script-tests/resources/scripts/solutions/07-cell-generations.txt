@@ -1,0 +1,63 @@
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public class Task7 {
+
+    public static Object solve(List<String> start, int generations) {
+        List<String> grid = new ArrayList<>(start);
+        List<Integer> alive = new ArrayList<>();
+        alive.add(countAlive(grid));
+        for (int g = 0; g < generations; g++) {
+            grid = step(grid);
+            alive.add(countAlive(grid));
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("grid", grid);
+        result.put("alive", alive);
+        return result;
+    }
+
+    private static List<String> step(List<String> grid) {
+        List<String> next = new ArrayList<>();
+        for (int r = 0; r < grid.size(); r++) {
+            int width = grid.get(r).length();
+            StringBuilder row = new StringBuilder(width);
+            for (int c = 0; c < width; c++) {
+                int neighbours = 0;
+                for (int dr = -1; dr <= 1; dr++) {
+                    for (int dc = -1; dc <= 1; dc++) {
+                        if ((dr != 0 || dc != 0) && isAlive(grid, r + dr, c + dc)) {
+                            neighbours++;
+                        }
+                    }
+                }
+                boolean lives = neighbours == 3 || (neighbours == 2 && isAlive(grid, r, c));
+                row.append(lives ? '#' : '.');
+            }
+            next.add(row.toString());
+        }
+        return next;
+    }
+
+    private static boolean isAlive(List<String> grid, int r, int c) {
+        if (r < 0 || r >= grid.size()) {
+            return false;
+        }
+        String row = grid.get(r);
+        return c >= 0 && c < row.length() && row.charAt(c) == '#';
+    }
+
+    private static int countAlive(List<String> grid) {
+        int count = 0;
+        for (String row : grid) {
+            for (int i = 0; i < row.length(); i++) {
+                if (row.charAt(i) == '#') {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+}

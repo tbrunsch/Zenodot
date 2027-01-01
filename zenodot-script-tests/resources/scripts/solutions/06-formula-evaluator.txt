@@ -1,0 +1,138 @@
+import java.util.ArrayList;
+import java.util.List;
+
+public class Task6 {
+
+    private static class SyntaxException extends Exception {
+        private static final long serialVersionUID = 1L;
+    }
+
+    private static class Parser {
+        private final String text;
+        private int pos = 0;
+        private boolean dividedByZero = false;
+
+        Parser(String text) {
+            this.text = text;
+        }
+
+        private char peek() {
+            while (pos < text.length() && text.charAt(pos) == ' ') {
+                pos++;
+            }
+            return pos < text.length() ? text.charAt(pos) : '\0';
+        }
+
+        private boolean atEnd() {
+            peek();
+            return pos >= text.length();
+        }
+
+        double parseExpression() throws SyntaxException {
+            double value = parseTerm();
+            while (true) {
+                char c = peek();
+                if (c == '+') {
+                    pos++;
+                    value += parseTerm();
+                } else if (c == '-') {
+                    pos++;
+                    value -= parseTerm();
+                } else {
+                    return value;
+                }
+            }
+        }
+
+        private double parseTerm() throws SyntaxException {
+            double value = parseFactor();
+            while (true) {
+                char c = peek();
+                if (c == '*') {
+                    pos++;
+                    value *= parseFactor();
+                } else if (c == '/') {
+                    pos++;
+                    double divisor = parseFactor();
+                    if (divisor == 0.0) {
+                        // Keep parsing: a later syntax error takes precedence
+                        dividedByZero = true;
+                    }
+                    value /= divisor;
+                } else {
+                    return value;
+                }
+            }
+        }
+
+        private double parseFactor() throws SyntaxException {
+            if (peek() == '-') {
+                pos++;
+                return -parsePrimary();
+            }
+            return parsePrimary();
+        }
+
+        private double parsePrimary() throws SyntaxException {
+            char c = peek();
+            if (c == '(') {
+                pos++;
+                double value = parseExpression();
+                if (peek() != ')') {
+                    throw new SyntaxException();
+                }
+                pos++;
+                return value;
+            }
+            if (isDigit(c)) {
+                int start = pos;
+                skipDigits();
+                if (pos < text.length() && text.charAt(pos) == '.') {
+                    pos++;
+                    int fractionStart = pos;
+                    skipDigits();
+                    if (pos == fractionStart) {
+                        throw new SyntaxException();
+                    }
+                }
+                return Double.parseDouble(text.substring(start, pos));
+            }
+            throw new SyntaxException();
+        }
+
+        private void skipDigits() {
+            while (pos < text.length() && isDigit(text.charAt(pos))) {
+                pos++;
+            }
+        }
+
+        private static boolean isDigit(char c) {
+            return c >= '0' && c <= '9';
+        }
+    }
+
+    public static Object solve(List<String> formulas) {
+        List<Object> result = new ArrayList<>();
+        for (String formula : formulas) {
+            result.add(evaluate(formula));
+        }
+        return result;
+    }
+
+    private static Object evaluate(String formula) {
+        Parser parser = new Parser(formula);
+        try {
+            double value = parser.parseExpression();
+            if (!parser.atEnd()) {
+                return "syntax error";
+            }
+            if (parser.dividedByZero) {
+                return "division by zero";
+            }
+            // Adding 0.0 turns a negative zero into a plain zero
+            return Double.valueOf(value + 0.0);
+        } catch (SyntaxException e) {
+            return "syntax error";
+        }
+    }
+}

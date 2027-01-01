@@ -1,0 +1,73 @@
+// Recursive descent parser that evaluates arithmetic expressions
+// Supports + - * / ^, unary minus, parentheses and decimal numbers
+// The current position is passed as an array with one element, so that all methods can advance it
+
+double evaluate(String expression) {
+    String input = expression.replaceAll("\\s+", "");
+    int[] pos = {0};
+    double value = parseSum(input, pos);
+    if (pos[0] < input.length()) {
+        throw new IllegalArgumentException("Unexpected '" + input.charAt(pos[0]) + "' at position " + pos[0]);
+    }
+    return value;
+}
+
+boolean accept(String input, int[] pos, char expected) {
+    if (pos[0] < input.length() && input.charAt(pos[0]) == expected) {
+        pos[0]++;
+        return true;
+    }
+    return false;
+}
+
+double parseSum(String input, int[] pos) {
+    double value = parseProduct(input, pos);
+    while (true) {
+        if (accept(input, pos, '+')) value += parseProduct(input, pos);
+        else if (accept(input, pos, '-')) value -= parseProduct(input, pos);
+        else return value;
+    }
+}
+
+double parseProduct(String input, int[] pos) {
+    double value = parseUnary(input, pos);
+    while (true) {
+        if (accept(input, pos, '*')) value *= parseUnary(input, pos);
+        else if (accept(input, pos, '/')) value /= parseUnary(input, pos);
+        else return value;
+    }
+}
+
+double parseUnary(String input, int[] pos) {
+    return accept(input, pos, '-') ? -parseUnary(input, pos) : parsePower(input, pos);
+}
+
+double parsePower(String input, int[] pos) {
+    double base = parsePrimary(input, pos);
+    return accept(input, pos, '^') ? Math.pow(base, parseUnary(input, pos)) : base;
+}
+
+double parsePrimary(String input, int[] pos) {
+    if (accept(input, pos, '(')) {
+        double value = parseSum(input, pos);
+        if (!accept(input, pos, ')')) throw new IllegalArgumentException("Missing ')' at position " + pos[0]);
+        return value;
+    }
+    int start = pos[0];
+    while (pos[0] < input.length() && (Character.isDigit(input.charAt(pos[0])) || input.charAt(pos[0]) == '.')) {
+        pos[0]++;
+    }
+    if (start == pos[0]) throw new IllegalArgumentException("Number expected at position " + pos[0]);
+    return Double.parseDouble(input.substring(start, pos[0]));
+}
+
+String[] expressions = {"1 + 2 * 3", "(1 + 2) * 3", "-2 ^ 2", "2 ^ 3 ^ 2", "10 / 4 - 1.5", "2 * (3 + 4", "7 + * 2"};
+Map<String, Object> results = new LinkedHashMap<>();
+for (String expression : expressions) {
+    try {
+        results.put(expression, evaluate(expression));
+    } catch (IllegalArgumentException e) {
+        results.put(expression, "Error: " + e.getMessage());
+    }
+}
+return results;

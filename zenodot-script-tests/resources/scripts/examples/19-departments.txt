@@ -1,0 +1,58 @@
+// Join employees with departments and report averages per department
+
+Map<String, Object> employee(String name, int departmentId, double salary, int age) {
+    Map<String, Object> employee = new LinkedHashMap<>();
+    employee.put("name", name);
+    employee.put("departmentId", departmentId);
+    employee.put("salary", salary);
+    employee.put("age", age);
+    return employee;
+}
+
+// Department names by id
+Map<Integer, String> departments = new LinkedHashMap<>();
+departments.put(1, "Development");
+departments.put(2, "Sales");
+departments.put(3, "Support");
+departments.put(4, "Research");
+
+List<Map<String, Object>> employees = Arrays.asList(
+        employee("Anna", 1, 82000, 41),
+        employee("Ben", 1, 74500, 33),
+        employee("Carla", 2, 68000, 29),
+        employee("David", 3, 55000, 52),
+        employee("Eva", 1, 91000, 48),
+        employee("Frank", 2, 71000, 37),
+        employee("Grace", 9, 60000, 30));
+
+Map<Integer, List<Map<String, Object>>> employeesByDepartment = employees.stream()
+        .collect(Collectors.groupingBy(e -> (Integer) e.get("departmentId")));
+
+List<String> report = new ArrayList<>();
+departments.entrySet().stream()
+        .sorted(Map.Entry.comparingByValue())
+        .forEach(department -> {
+            String departmentName = department.getValue();
+            List<Map<String, Object>> members =
+                    employeesByDepartment.getOrDefault(department.getKey(), new ArrayList<>());
+            if (members.isEmpty()) {
+                report.add(departmentName + ": no employees");
+                return;
+            }
+            double averageSalary = members.stream().collect(Collectors.averagingDouble(e -> (Double) e.get("salary")));
+            double averageAge = members.stream().mapToInt(e -> (Integer) e.get("age")).average().orElse(0);
+            Map<String, Object> best = members.stream()
+                    .max(Comparator.comparingDouble(e -> (Double) e.get("salary"))).get();
+            report.add(String.format(Locale.US, "%s: %d employees, average salary %.2f, average age %.1f, highest salary: %s",
+                    departmentName, members.size(), averageSalary, averageAge, best.get("name")));
+        });
+
+String unassigned = employees.stream()
+        .filter(e -> !departments.containsKey(e.get("departmentId")))
+        .map(e -> e.get("name") + " (department " + e.get("departmentId") + ")")
+        .collect(Collectors.joining(", "));
+if (!unassigned.isEmpty()) {
+    report.add("Without valid department: " + unassigned);
+}
+
+return report;

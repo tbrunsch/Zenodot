@@ -7,7 +7,7 @@ import dd.kms.zenodot.v2.tagfiles.JavaTagFile;
 /**
  * The security tags of the API for measurement data. Changing and adding data is harmless, but deleting and exporting is not.
  */
-final class MeasurementTags
+public final class MeasurementTags
 {
 	private static final String	PACKAGE	= "dd.kms.zenodot.tests.scripts.measurement";
 
@@ -19,7 +19,7 @@ final class MeasurementTags
 		"@method " + PACKAGE + ".Group#delete(); deletion",
 		"@method " + PACKAGE + ".Project#export(*); file modification");
 
-	static JavaTagFile load() throws TagFileException {
+	public static JavaTagFile load() throws TagFileException {
 		return JavaTagFile.load(TagFile.parse(TEXT));
 	}
 }

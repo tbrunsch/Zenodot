@@ -1,0 +1,53 @@
+import dd.kms.zenodot.tests.scripts.measurement.Channel;
+import dd.kms.zenodot.tests.scripts.measurement.Group;
+import dd.kms.zenodot.tests.scripts.measurement.Project;
+
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public class Task29 {
+	public static Object solve(Project project) {
+		List<Group> groups = project.getGroups();
+
+		Map<String, Double> durations = new LinkedHashMap<>();
+		for (Group group : groups) {
+			durations.put(group.getName(), getDuration(group));
+		}
+
+		Map<String, Double> overlaps = new LinkedHashMap<>();
+		for (int i = 0; i < groups.size(); i++) {
+			for (int j = i + 1; j < groups.size(); j++) {
+				Group first = groups.get(i);
+				Group second = groups.get(j);
+				double overlap = getOverlap(first, durations.get(first.getName()), second, durations.get(second.getName()));
+				if (overlap > 0) {
+					overlaps.put(first.getName() + " + " + second.getName(), overlap);
+				}
+			}
+		}
+
+		Map<String, Map<String, Double>> result = new LinkedHashMap<>();
+		result.put("durations", durations);
+		result.put("overlaps", overlaps);
+		return result;
+	}
+
+	private static double getDuration(Group group) {
+		double duration = 0;
+		for (Channel channel : group.getChannels()) {
+			duration = Math.max(duration, channel.size() / channel.getSampleRate());
+		}
+		return duration;
+	}
+
+	/** Returns the length of the overlap in seconds. It is not positive if the groups do not overlap. */
+	private static double getOverlap(Group a, double durationA, Group b, double durationB) {
+		if (b.getStartTime().isBefore(a.getStartTime())) {
+			return getOverlap(b, durationB, a, durationA);
+		}
+		double offset = Duration.between(a.getStartTime(), b.getStartTime()).toNanos() / 1e9;
+		return Math.min(durationA - offset, durationB);
+	}
+}

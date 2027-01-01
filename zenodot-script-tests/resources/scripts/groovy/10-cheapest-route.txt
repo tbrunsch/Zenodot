@@ -1,0 +1,65 @@
+Map<String, List<List>> graph = new HashMap<String, List<List>>()
+def addEdge = { String a, String b, BigDecimal len ->
+    if (!graph.containsKey(a)) graph.put(a, new ArrayList<List>())
+    graph.get(a).add([b, len])
+}
+
+for (String road : roads) {
+    int colon = road.lastIndexOf(":")
+    String towns = road.substring(0, colon)
+    BigDecimal len = new BigDecimal(road.substring(colon + 1).trim())
+    int dash = towns.indexOf("-")
+    String a = towns.substring(0, dash).trim()
+    String b = towns.substring(dash + 1).trim()
+    addEdge(a, b, len)
+    addEdge(b, a, len)
+}
+
+// Order: length, then number of towns, then alphabetical town by town
+Comparator routeOrder = { x, y ->
+    int c = ((BigDecimal) x[0]).compareTo((BigDecimal) y[0])
+    if (c != 0) return c
+    List<String> p = (List<String>) x[1]
+    List<String> q = (List<String>) y[1]
+    c = Integer.compare(p.size(), q.size())
+    if (c != 0) return c
+    for (int i = 0; i < p.size(); i++) {
+        c = p.get(i).compareTo(q.get(i))
+        if (c != 0) return c
+    }
+    return 0
+} as Comparator
+
+List<String> result = new ArrayList<String>()
+for (String query : queries) {
+    int sep = query.indexOf(">")
+    String source = query.substring(0, sep).trim()
+    String target = query.substring(sep + 1).trim()
+    String answer = "no route"
+
+    if (graph.containsKey(source) && graph.containsKey(target)) {
+        PriorityQueue queue = new PriorityQueue(11, routeOrder)
+        Set<String> settled = new HashSet<String>()
+        queue.add([BigDecimal.ZERO, [source]])
+        while (!queue.isEmpty()) {
+            List entry = (List) queue.poll()
+            BigDecimal dist = (BigDecimal) entry.get(0)
+            List<String> path = (List<String>) entry.get(1)
+            String town = path.get(path.size() - 1)
+            if (!settled.add(town)) continue
+            if (town == target) {
+                answer = path.join("->") + " (" + dist.stripTrailingZeros().toPlainString() + ")"
+                break
+            }
+            for (List edge : graph.get(town)) {
+                String nextTown = (String) edge.get(0)
+                if (settled.contains(nextTown)) continue
+                List<String> nextPath = new ArrayList<String>(path)
+                nextPath.add(nextTown)
+                queue.add([dist.add((BigDecimal) edge.get(1)), nextPath])
+            }
+        }
+    }
+    result.add(answer)
+}
+return result

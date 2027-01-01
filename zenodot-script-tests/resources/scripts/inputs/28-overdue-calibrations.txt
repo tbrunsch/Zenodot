@@ -1,0 +1,2 @@
+List<String> calibrations = Arrays.asList("GPS;2025-11-03", "Encoder;2025-05-03", "Hall;2025-05-04", "PT100;2023-01-10", "PT100;2024-02-29", "Piezo;2026-01-15");
+int validMonths = 12;

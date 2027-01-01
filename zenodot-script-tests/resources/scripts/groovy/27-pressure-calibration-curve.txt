@@ -1,0 +1,44 @@
+def channel = project.getGroup("Engine").getChannel("Oil pressure")
+def unit = channel.getUnit()
+
+def rows = calibration.toList()
+rows.sort { double[] a, double[] b -> Double.compare(a[0], b[0]) }
+double[] measured = new double[rows.size()]
+double[] actual = new double[rows.size()]
+for (int i = 0; i < rows.size(); i++) {
+    measured[i] = rows[i][0]
+    actual[i] = rows[i][1]
+}
+int last = measured.length - 1
+
+def correct = { double x ->
+    int i = 0
+    while (i < last - 1 && x > measured[i + 1]) {
+        i++
+    }
+    double slope = (actual[i + 1] - actual[i]) / (measured[i + 1] - measured[i])
+    return actual[i] + (x - measured[i]) * slope
+}
+
+def function = { double value ->
+    double bar = unit.convert(value, Unit.BAR)
+    double corrected = correct(bar)
+    return Unit.BAR.convert(corrected, unit)
+} as DoubleUnaryOperator
+def correctedChannel = channel.calculate("Oil pressure corrected", function)
+
+double[] originalValues = channel.getValues(Unit.BAR)
+double[] correctedValues = correctedChannel.getValues(Unit.BAR)
+double sum = 0.0d
+double maxDifference = 0.0d
+int outside = 0
+for (int i = 0; i < originalValues.length; i++) {
+    double original = originalValues[i]
+    sum += correctedValues[i]
+    maxDifference = Math.max(maxDifference, Math.abs(correctedValues[i] - original))
+    if (original < measured[0] || original > measured[last]) {
+        outside++
+    }
+}
+double mean = sum / originalValues.length
+return [mean: mean, maxDifference: maxDifference, outside: outside]

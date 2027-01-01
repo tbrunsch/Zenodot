@@ -1,0 +1,59 @@
+import dd.kms.zenodot.tests.scripts.measurement.Channel;
+import dd.kms.zenodot.tests.scripts.measurement.Group;
+import dd.kms.zenodot.tests.scripts.measurement.Project;
+import dd.kms.zenodot.tests.scripts.measurement.Unit;
+
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+public class Task27 {
+	public static Object solve(Project project, double[][] calibration) {
+		double[][] table = calibration.clone();
+		Arrays.sort(table, Comparator.comparingDouble((double[] row) -> row[0]));
+		double smallest = table[0][0];
+		double largest = table[table.length - 1][0];
+
+		Group group = project.getGroup("Engine");
+		Channel channel = group.getChannel("Oil pressure");
+		Unit unit = channel.getUnit();
+
+		// The calibration is in bar, so the calculation is done in bar
+		double[] original = unit == Unit.BAR ? channel.getValues() : channel.getValues(Unit.BAR);
+		double[] corrected = new double[original.length];
+		double sum = 0;
+		double maxDifference = 0;
+		int outside = 0;
+		for (int i = 0; i < original.length; i++) {
+			double value = original[i];
+			double correctedValue = correct(table, value);
+			corrected[i] = unit == Unit.BAR ? correctedValue : Unit.BAR.convert(correctedValue, unit);
+			sum += correctedValue;
+			maxDifference = Math.max(maxDifference, Math.abs(correctedValue - value));
+			if (value < smallest || value > largest) {
+				outside++;
+			}
+		}
+		group.createChannel("Oil pressure corrected", unit, channel.getSampleRate(), corrected);
+
+		Map<String, Number> result = new LinkedHashMap<>();
+		result.put("mean", original.length == 0 ? Double.NaN : sum / original.length);
+		result.put("maxDifference", original.length == 0 ? Double.NaN : maxDifference);
+		result.put("outside", outside);
+		return result;
+	}
+
+	private static double correct(double[][] table, double value) {
+		// The first and the last segment are also used for the values outside of the table
+		int segment = 0;
+		while (segment < table.length - 2 && value > table[segment + 1][0]) {
+			segment++;
+		}
+		double x0 = table[segment][0];
+		double y0 = table[segment][1];
+		double x1 = table[segment + 1][0];
+		double y1 = table[segment + 1][1];
+		return y0 + (value - x0) * (y1 - y0) / (x1 - x0);
+	}
+}

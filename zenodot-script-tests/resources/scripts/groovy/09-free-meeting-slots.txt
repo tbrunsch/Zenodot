@@ -1,0 +1,40 @@
+def toMinutes = { String t ->
+    String[] parts = t.trim().split(":")
+    return Integer.parseInt(parts[0]) * 60 + Integer.parseInt(parts[1])
+}
+def toText = { int m ->
+    return String.format("%02d:%02d", m.intdiv(60), m % 60)
+}
+
+int dayFrom = toMinutes(dayStart)
+int dayTo = toMinutes(dayEnd)
+
+List<List<Integer>> intervals = new ArrayList<List<Integer>>()
+for (String entry : busy) {
+    String text = entry.trim()
+    String span = text.substring(text.lastIndexOf(" ") + 1)
+    String[] ends = span.split("-")
+    int from = Math.max(dayFrom, (int) toMinutes(ends[0]))
+    int to = Math.min(dayTo, (int) toMinutes(ends[1]))
+    if (from < to) {
+        intervals.add([from, to])
+    }
+}
+intervals.sort { it[0] }
+
+List<String> result = new ArrayList<String>()
+def addGap = { int from, int to ->
+    if (to > from && to - from >= minMinutes) {
+        result.add(toText(from) + "-" + toText(to))
+    }
+}
+
+int cursor = dayFrom
+for (List<Integer> interval : intervals) {
+    int from = interval.get(0)
+    int to = interval.get(1)
+    addGap(cursor, from)
+    cursor = Math.max(cursor, to)
+}
+addGap(cursor, dayTo)
+return result

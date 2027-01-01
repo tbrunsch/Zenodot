@@ -1,0 +1,36 @@
+Map<String, BigInteger> totals = new LinkedHashMap<>()
+for (String bill : bills) {
+    String[] halves = bill.split("\\|")
+    BigInteger cents = new BigDecimal(halves[0].trim()).movePointRight(2).toBigIntegerExact()
+    List<Map<String, Object>> parts = []
+    BigInteger shareSum = BigInteger.ZERO
+    for (String item : halves[1].split(",")) {
+        String[] f = item.split(":")
+        BigInteger share = new BigInteger(f[1].trim())
+        shareSum = shareSum.add(share)
+        parts.add([name: f[0].trim(), share: share])
+    }
+    BigInteger assigned = BigInteger.ZERO
+    for (p in parts) {
+        BigInteger[] qr = cents.multiply((BigInteger) p.share).divideAndRemainder(shareSum)
+        p.part = qr[0]
+        p.rest = qr[1]
+        assigned = assigned.add(qr[0])
+    }
+    int left = cents.subtract(assigned).intValue()
+    // The sort is stable, so equal fractions keep the order of the bill
+    List<Map<String, Object>> order = parts.sort(false) { a, b -> b.rest <=> a.rest }
+    for (int i = 0; i < left; i++) {
+        order[i].part = ((BigInteger) order[i].part).add(BigInteger.ONE)
+    }
+    for (p in parts) {
+        String name = p.name
+        BigInteger old = totals.containsKey(name) ? totals.get(name) : BigInteger.ZERO
+        totals.put(name, old.add((BigInteger) p.part))
+    }
+}
+Map<String, String> result = new LinkedHashMap<>()
+for (e in totals.entrySet()) {
+    result.put(e.key, new BigDecimal(e.value, 2).toPlainString())
+}
+return result

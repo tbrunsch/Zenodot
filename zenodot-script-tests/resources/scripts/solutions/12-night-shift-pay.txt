@@ -1,0 +1,63 @@
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public class Task12 {
+
+    public static Object solve(List<String> shifts, BigDecimal hourlyRate, BigDecimal nightBonusPercent) {
+        // value: [total minutes, night minutes]
+        Map<String, long[]> sums = new LinkedHashMap<>();
+        for (String shift : shifts) {
+            String[] parts = shift.split(";");
+            String name = parts[0].trim();
+            LocalDateTime start = LocalDateTime.parse(parts[1].trim());
+            LocalDateTime end = LocalDateTime.parse(parts[2].trim());
+            if (!end.isAfter(start)) {
+                continue;
+            }
+            long[] sum = sums.computeIfAbsent(name, k -> new long[2]);
+            sum[0] += ChronoUnit.MINUTES.between(start, end);
+            sum[1] += nightMinutes(start, end);
+        }
+
+        Map<String, Map<String, Object>> result = new LinkedHashMap<>();
+        for (Map.Entry<String, long[]> e : sums.entrySet()) {
+            long minutes = e.getValue()[0];
+            long night = e.getValue()[1];
+            // wage = rate * (100 * minutes + bonus * night) / (60 * 100), with a single rounding
+            BigDecimal weighted = BigDecimal.valueOf(minutes).multiply(BigDecimal.valueOf(100))
+                    .add(nightBonusPercent.multiply(BigDecimal.valueOf(night)));
+            BigDecimal wage = hourlyRate.multiply(weighted)
+                    .divide(BigDecimal.valueOf(6000), 2, RoundingMode.HALF_UP);
+
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("minutes", Math.toIntExact(minutes));
+            row.put("nightMinutes", Math.toIntExact(night));
+            row.put("wage", wage.toPlainString());
+            result.put(e.getKey(), row);
+        }
+        return result;
+    }
+
+    private static long nightMinutes(LocalDateTime start, LocalDateTime end) {
+        long total = 0;
+        // The night that began the day before may reach into the start of the shift
+        LocalDate day = start.toLocalDate().minusDays(1);
+        while (!day.isAfter(end.toLocalDate())) {
+            LocalDateTime nightStart = day.atTime(22, 0);
+            LocalDateTime nightEnd = day.plusDays(1).atTime(6, 0);
+            LocalDateTime from = start.isAfter(nightStart) ? start : nightStart;
+            LocalDateTime to = end.isBefore(nightEnd) ? end : nightEnd;
+            if (to.isAfter(from)) {
+                total += ChronoUnit.MINUTES.between(from, to);
+            }
+            day = day.plusDays(1);
+        }
+        return total;
+    }
+}

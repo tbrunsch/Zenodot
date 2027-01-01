@@ -1,0 +1,123 @@
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.PriorityQueue;
+import java.util.Set;
+
+public class Task10 {
+
+    private static class Route implements Comparable<Route> {
+        final BigDecimal length;
+        final List<String> towns;
+
+        Route(BigDecimal length, List<String> towns) {
+            this.length = length;
+            this.towns = towns;
+        }
+
+        String last() {
+            return towns.get(towns.size() - 1);
+        }
+
+        @Override
+        public int compareTo(Route other) {
+            int cmp = length.compareTo(other.length);
+            if (cmp != 0) {
+                return cmp;
+            }
+            cmp = Integer.compare(towns.size(), other.towns.size());
+            if (cmp != 0) {
+                return cmp;
+            }
+            for (int i = 0; i < towns.size(); i++) {
+                cmp = towns.get(i).compareTo(other.towns.get(i));
+                if (cmp != 0) {
+                    return cmp;
+                }
+            }
+            return 0;
+        }
+    }
+
+    public static Object solve(List<String> roads, List<String> queries) {
+        Map<String, Map<String, BigDecimal>> graph = new HashMap<>();
+        for (String road : roads) {
+            int colon = road.lastIndexOf(':');
+            int dash = road.indexOf('-');
+            String a = road.substring(0, dash).trim();
+            String b = road.substring(dash + 1, colon).trim();
+            BigDecimal length = new BigDecimal(road.substring(colon + 1).trim());
+            addRoad(graph, a, b, length);
+            addRoad(graph, b, a, length);
+        }
+
+        List<String> result = new ArrayList<>();
+        for (String query : queries) {
+            int arrow = query.indexOf('>');
+            String from = query.substring(0, arrow).trim();
+            String to = query.substring(arrow + 1).trim();
+            Route route = findRoute(graph, from, to);
+            if (route == null) {
+                result.add("no route");
+            } else {
+                result.add(String.join("->", route.towns) + " (" + format(route.length) + ")");
+            }
+        }
+        return result;
+    }
+
+    private static void addRoad(Map<String, Map<String, BigDecimal>> graph,
+                                String from, String to, BigDecimal length) {
+        // Of several parallel roads only the shortest matters
+        graph.computeIfAbsent(from, k -> new HashMap<>()).merge(to, length, BigDecimal::min);
+    }
+
+    private static Route findRoute(Map<String, Map<String, BigDecimal>> graph, String from, String to) {
+        if (!graph.containsKey(from) || !graph.containsKey(to)) {
+            return null;
+        }
+        // Dijkstra, ordered by length, number of towns and town names
+        PriorityQueue<Route> queue = new PriorityQueue<>();
+        Map<String, Route> best = new HashMap<>();
+        Set<String> done = new HashSet<>();
+        Route first = new Route(BigDecimal.ZERO, Collections.singletonList(from));
+        queue.add(first);
+        best.put(from, first);
+        while (!queue.isEmpty()) {
+            Route route = queue.poll();
+            String town = route.last();
+            if (!done.add(town)) {
+                continue;
+            }
+            if (town.equals(to)) {
+                return route;
+            }
+            for (Map.Entry<String, BigDecimal> road : graph.get(town).entrySet()) {
+                String next = road.getKey();
+                if (done.contains(next)) {
+                    continue;
+                }
+                List<String> towns = new ArrayList<>(route.towns);
+                towns.add(next);
+                Route candidate = new Route(route.length.add(road.getValue()), towns);
+                Route known = best.get(next);
+                if (known == null || candidate.compareTo(known) < 0) {
+                    best.put(next, candidate);
+                    queue.add(candidate);
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String format(BigDecimal length) {
+        if (length.signum() == 0) {
+            return "0";
+        }
+        return length.stripTrailingZeros().toPlainString();
+    }
+}

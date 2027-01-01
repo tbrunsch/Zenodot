@@ -1,0 +1,34 @@
+int toMinutes(String t) {
+    String[] p = t.trim().split(":");
+    return Integer.parseInt(p[0]) * 60 + Integer.parseInt(p[1]);
+}
+
+String toText(int m) {
+    return String.format("%02d:%02d", m / 60, m % 60);
+}
+
+int dayFrom = toMinutes(dayStart);
+int dayTo = toMinutes(dayEnd);
+List<int[]> intervals = new ArrayList<>();
+for (String entry : busy) {
+    String e = entry.trim();
+    String[] times = e.substring(e.lastIndexOf(' ') + 1).split("-");
+    int from = Math.max(dayFrom, toMinutes(times[0]));
+    int to = Math.min(dayTo, toMinutes(times[1]));
+    if (from < to) {
+        intervals.add(new int[]{from, to});
+    }
+}
+intervals.sort((a, b) -> Integer.compare(a[0], b[0]));
+intervals.add(new int[]{dayTo, dayTo});
+
+List<String> free = new ArrayList<>();
+int current = dayFrom;
+for (int[] iv : intervals) {
+    int gap = iv[0] - current;
+    if (gap > 0 && gap >= minMinutes) {
+        free.add(toText(current) + "-" + toText(iv[0]));
+    }
+    current = Math.max(current, iv[1]);
+}
+return free;

@@ -1,0 +1,1 @@
+List<Integer> temperatures = Arrays.asList(30, 50, 65, 80, 100);

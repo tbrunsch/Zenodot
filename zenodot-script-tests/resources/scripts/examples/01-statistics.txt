@@ -1,0 +1,46 @@
+// Basic statistics of a list of measured values
+
+double percentile(List<Double> sorted, double p) {
+    if (sorted.isEmpty()) {
+        throw new IllegalArgumentException("No values");
+    }
+    // linear interpolation between the closest ranks
+    double rank = p / 100.0 * (sorted.size() - 1);
+    int lower = (int) Math.floor(rank);
+    int upper = (int) Math.ceil(rank);
+    double fraction = rank - lower;
+    return sorted.get(lower) + fraction * (sorted.get(upper) - sorted.get(lower));
+}
+
+double round(double value, int digits) {
+    double factor = Math.pow(10, digits);
+    return Math.round(value * factor) / factor;
+}
+
+List<Double> values = Arrays.asList(
+        12.4, 11.9, 13.1, 12.7, 12.2, 15.8, 11.5, 12.9, 12.6, 13.4,
+        12.0, 12.8, 13.0, 12.3, 11.7, 12.5);
+
+List<Double> sorted = new ArrayList<>(values);
+Collections.sort(sorted);
+
+double mean = values.stream().mapToDouble(Double::doubleValue).average().orElse(Double.NaN);
+
+double sumOfSquares = 0;
+for (double value : values) {
+    sumOfSquares += (value - mean) * (value - mean);
+}
+double standardDeviation = Math.sqrt(sumOfSquares / (values.size() - 1));
+
+Map<String, Double> result = new LinkedHashMap<>();
+result.put("count", (double) values.size());
+result.put("min", sorted.get(0));
+result.put("max", sorted.get(sorted.size() - 1));
+result.put("mean", round(mean, 4));
+result.put("median", round(percentile(sorted, 50), 4));
+result.put("standardDeviation", round(standardDeviation, 4));
+for (int p : new int[] {5, 25, 75, 95}) {
+    result.put("p" + p, round(percentile(sorted, p), 4));
+}
+
+return result;

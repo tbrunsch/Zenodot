@@ -1,0 +1,2 @@
+List<String> log = Arrays.asList("2024-09-02 06:00 press RUN", "2024-09-02 06:10 saw RUN", "2024-09-02 09:45 press STOP", "2024-09-02 08:30 saw STOP", "2024-09-02 10:05 press RUN", "2024-09-02 08:50 saw STOP", "2024-09-02 09:00 saw RUN", "2024-09-02 23:40 press STOP", "2024-09-03 00:25 press RUN", "2024-09-03 01:00 saw STOP", "2024-09-02 12:00 drill RUN");
+LocalDateTime logEnd = LocalDateTime.of(2024, 9, 3, 2, 0);

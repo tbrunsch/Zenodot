@@ -1,0 +1,46 @@
+// Bank account with monthly deposits and yearly interest over 10 years
+
+BigDecimal deposit(BigDecimal balance, BigDecimal amount) {
+    if (amount.signum() <= 0) {
+        throw new IllegalArgumentException("Deposit must be positive: " + amount);
+    }
+    return balance.add(amount);
+}
+
+BigDecimal withdraw(BigDecimal balance, BigDecimal amount) {
+    if (amount.compareTo(balance) > 0) {
+        throw new IllegalStateException("Insufficient funds: " + balance);
+    }
+    return balance.subtract(amount);
+}
+
+BigDecimal monthlyInterest(BigDecimal balance, BigDecimal annualRate) {
+    BigDecimal monthlyRate = annualRate.divide(BigDecimal.valueOf(12), 12, RoundingMode.HALF_EVEN);
+    return balance.multiply(monthlyRate);
+}
+
+BigDecimal balance = new BigDecimal("10000.00");
+BigDecimal annualRate = new BigDecimal("0.025");
+BigDecimal monthlyDeposit = new BigDecimal("150.00");
+BigDecimal totalInterest = BigDecimal.ZERO;
+
+StringBuilder report = new StringBuilder("Year   Interest     Balance\n");
+for (int year = 1; year <= 10; year++) {
+    BigDecimal accruedInterest = BigDecimal.ZERO;
+    for (int month = 1; month <= 12; month++) {
+        balance = deposit(balance, monthlyDeposit);
+        accruedInterest = accruedInterest.add(monthlyInterest(balance, annualRate));
+    }
+    if (year == 5) {
+        balance = withdraw(balance, new BigDecimal("4000.00")); // new kitchen
+    }
+    // Interest is credited once a year, rounded to cents
+    BigDecimal interest = accruedInterest.setScale(2, RoundingMode.HALF_EVEN);
+    balance = balance.add(interest);
+    totalInterest = totalInterest.add(interest);
+    report.append(String.format(Locale.US, "%4d %10.2f %11.2f%n", year, interest, balance));
+}
+report.append("Total interest: ").append(totalInterest.toPlainString()).append('\n');
+report.append("Final balance: ").append(balance.toPlainString());
+
+return report.toString();

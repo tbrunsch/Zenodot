@@ -1,0 +1,59 @@
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+public class Task15 {
+
+    public static Object solve(List<String> log, LocalDateTime logEnd) {
+        // machine -> (time -> is it a STOP?), sorted by time
+        Map<String, TreeMap<LocalDateTime, Boolean>> machines = new LinkedHashMap<>();
+        for (String line : log) {
+            String[] parts = line.trim().split("\\s+");
+            LocalDateTime time = LocalDateTime.of(LocalDate.parse(parts[0]), LocalTime.parse(parts[1]));
+            machines.computeIfAbsent(parts[2], k -> new TreeMap<>())
+                    .put(time, parts[3].equals("STOP"));
+        }
+
+        Map<String, Map<String, Object>> result = new LinkedHashMap<>();
+        for (Map.Entry<String, TreeMap<LocalDateTime, Boolean>> machine : machines.entrySet()) {
+            TreeMap<LocalDateTime, Boolean> messages = machine.getValue();
+            int count = 0;
+            long total = 0;
+            long longest = 0;
+            LocalDateTime stoppedSince = null;
+            for (Map.Entry<LocalDateTime, Boolean> message : messages.entrySet()) {
+                boolean stop = message.getValue();
+                if (stop && stoppedSince == null) {
+                    stoppedSince = message.getKey();
+                    count++;
+                } else if (!stop && stoppedSince != null) {
+                    long minutes = ChronoUnit.MINUTES.between(stoppedSince, message.getKey());
+                    total += minutes;
+                    longest = Math.max(longest, minutes);
+                    stoppedSince = null;
+                }
+            }
+            if (stoppedSince != null) {
+                long minutes = ChronoUnit.MINUTES.between(stoppedSince, logEnd);
+                total += minutes;
+                longest = Math.max(longest, minutes);
+            }
+
+            long observed = ChronoUnit.MINUTES.between(messages.firstKey(), logEnd);
+            double availability = total == 0 ? 100.0 : 100.0 * (observed - total) / observed;
+
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("count", count);
+            row.put("totalMinutes", Math.toIntExact(total));
+            row.put("longestMinutes", Math.toIntExact(longest));
+            row.put("availability", availability);
+            result.put(machine.getKey(), row);
+        }
+        return result;
+    }
+}

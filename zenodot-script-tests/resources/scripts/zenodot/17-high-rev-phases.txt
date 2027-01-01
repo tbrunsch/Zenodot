@@ -1,0 +1,21 @@
+Channel channel = project.getGroup("Engine").getChannel("Engine speed");
+double[] values = channel.getValues(Unit.REVOLUTIONS_PER_MINUTE);
+List<Map<String, Double>> phases = new ArrayList<>();
+int i = 0;
+while (i < values.length) {
+	if (values[i] > threshold) {
+		int start = i;
+		double max = values[i];
+		while (i + 1 < values.length && values[i + 1] > threshold) {
+			i++;
+			max = Math.max(max, values[i]);
+		}
+		Map<String, Double> phase = new LinkedHashMap<>();
+		phase.put("start", channel.getTime(start));
+		phase.put("end", channel.getTime(i));
+		phase.put("max", max);
+		phases.add(phase);
+	}
+	i++;
+}
+return phases;

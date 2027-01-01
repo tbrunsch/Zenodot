@@ -1,0 +1,70 @@
+// Render a text table: text columns left-aligned, numeric columns right-aligned
+
+enum Alignment { LEFT, RIGHT }
+
+String repeat(char c, int count) {
+    char[] chars = new char[count];
+    Arrays.fill(chars, c);
+    return new String(chars);
+}
+
+String pad(String text, int width, Alignment alignment) {
+    String padding = repeat(' ', width - text.length());
+    return alignment == Alignment.LEFT ? text + padding : padding + text;
+}
+
+String cellText(Object value) {
+    if (value == null) {
+        return "-";
+    }
+    if (value instanceof Double) {
+        return String.format(Locale.US, "%,.2f", (Double) value);
+    }
+    return value.toString();
+}
+
+String renderTable(String[] headers, Object[][] data) {
+    int columns = headers.length;
+    int[] widths = new int[columns];
+    Alignment[] alignments = new Alignment[columns];
+    for (int col = 0; col < columns; col++) {
+        widths[col] = headers[col].length();
+        alignments[col] = Alignment.RIGHT;
+        for (Object[] row : data) {
+            widths[col] = Math.max(widths[col], cellText(row[col]).length());
+            if (row[col] != null && !(row[col] instanceof Number)) {
+                alignments[col] = Alignment.LEFT;
+            }
+        }
+    }
+
+    StringBuilder separator = new StringBuilder("+");
+    for (int width : widths) {
+        separator.append(repeat('-', width + 2)).append('+');
+    }
+
+    StringBuilder table = new StringBuilder();
+    table.append(separator).append('\n').append('|');
+    for (int col = 0; col < columns; col++) {
+        table.append(' ').append(pad(headers[col], widths[col], alignments[col])).append(" |");
+    }
+    table.append('\n').append(separator).append('\n');
+    for (Object[] row : data) {
+        table.append('|');
+        for (int col = 0; col < columns; col++) {
+            table.append(' ').append(pad(cellText(row[col]), widths[col], alignments[col])).append(" |");
+        }
+        table.append('\n');
+    }
+    return table.append(separator).toString();
+}
+
+String[] headers = {"City", "Country", "Population", "Area km2"};
+Object[][] data = {
+    {"Berlin", "Germany", 3677472, 891.7},
+    {"Winterthur", "Switzerland", 115104, 68.07},
+    {"Vienna", "Austria", 1973403, 414.78},
+    {"Atlantis", null, null, 1234567.0}
+};
+
+return renderTable(headers, data);

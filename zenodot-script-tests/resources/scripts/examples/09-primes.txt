@@ -1,0 +1,66 @@
+// Sieve of Eratosthenes and prime factorization
+
+List<Integer> sieve(int limit) {
+    boolean[] composite = new boolean[limit + 1];
+    List<Integer> primes = new ArrayList<>();
+    for (int i = 2; i <= limit; i++) {
+        if (composite[i]) {
+            continue;
+        }
+        primes.add(i);
+        for (long j = (long) i * i; j <= limit; j += i) {
+            composite[(int) j] = true;
+        }
+    }
+    return primes;
+}
+
+Map<Long, Integer> factorize(long number, List<Integer> primes) {
+    Map<Long, Integer> factors = new TreeMap<>();
+    long rest = number;
+    for (int prime : primes) {
+        if ((long) prime * prime > rest) {
+            break;
+        }
+        while (rest % prime == 0) {
+            factors.merge((long) prime, 1, Integer::sum);
+            rest /= prime;
+        }
+    }
+    if (rest > 1) {
+        factors.merge(rest, 1, Integer::sum);
+    }
+    return factors;
+}
+
+String describe(Map<Long, Integer> factors) {
+    return factors.entrySet().stream()
+            .map(e -> e.getValue() == 1 ? String.valueOf(e.getKey()) : e.getKey() + "^" + e.getValue())
+            .collect(Collectors.joining(" * "));
+}
+
+// Primes up to 100000 are sufficient for all numbers below 10^10
+List<Integer> primes = sieve(100_000);
+long[] numbers = {97L, 360L, 1001L, 65_536L, 999_999L, 1_234_567_890L, 9_999_999_967L};
+
+Map<String, Object> result = new LinkedHashMap<>();
+result.put("number of primes", primes.size());
+result.put("first primes", new ArrayList<>(primes.subList(0, 10)));
+result.put("largest prime", primes.get(primes.size() - 1));
+
+for (long number : numbers) {
+    Map<Long, Integer> factors = factorize(number, primes);
+    long product = 1;
+    for (Map.Entry<Long, Integer> factor : factors.entrySet()) {
+        for (int i = 0; i < factor.getValue(); i++) {
+            product *= factor.getKey();
+        }
+    }
+    if (product != number) {
+        throw new IllegalStateException("Wrong factorization of " + number + ": " + factors);
+    }
+    boolean isPrime = factors.size() == 1 && factors.containsKey(number);
+    result.put(String.valueOf(number), isPrime ? "prime" : describe(factors));
+}
+
+return result;

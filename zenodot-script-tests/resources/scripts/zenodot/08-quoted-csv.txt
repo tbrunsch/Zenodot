@@ -1,0 +1,55 @@
+List<List<String>> records = new ArrayList<>();
+List<String> fields = new ArrayList<>();
+StringBuilder field = new StringBuilder();
+boolean inQuotes = false;
+boolean lineHasContent = false;
+int n = csv.length();
+for (int i = 0; i <= n; i++) {
+    boolean atEnd = i == n;
+    char c = atEnd ? '\n' : csv.charAt(i);
+    if (inQuotes && !atEnd) {
+        if (c == '"') {
+            if (i + 1 < n && csv.charAt(i + 1) == '"') {
+                field.append('"');
+                i++;
+            } else {
+                inQuotes = false;
+            }
+        } else {
+            field.append(c);
+        }
+    } else if (c == '\n') {
+        if (lineHasContent) {
+            fields.add(field.toString());
+            records.add(fields);
+        }
+        fields = new ArrayList<>();
+        field.setLength(0);
+        lineHasContent = false;
+    } else {
+        lineHasContent = true;
+        if (c == ',') {
+            fields.add(field.toString());
+            field.setLength(0);
+        } else if (c == '"' && field.length() == 0) {
+            inQuotes = true;
+        } else {
+            field.append(c);
+        }
+    }
+}
+
+List<Map<String, String>> result = new ArrayList<>();
+if (records.isEmpty()) {
+    return result;
+}
+List<String> header = records.get(0);
+for (int r = 1; r < records.size(); r++) {
+    List<String> rec = records.get(r);
+    Map<String, String> map = new LinkedHashMap<>();
+    for (int k = 0; k < header.size(); k++) {
+        map.put(header.get(k), k < rec.size() ? rec.get(k) : "");
+    }
+    result.add(map);
+}
+return result;

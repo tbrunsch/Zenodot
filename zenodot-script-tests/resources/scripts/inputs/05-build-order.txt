@@ -1,0 +1,1 @@
+List<String> modules = Arrays.asList("web: service, ui", "service: model, util", "ui: util", "model:", "util:", "report: model, charts", "charts: ui", "admin: web, report");

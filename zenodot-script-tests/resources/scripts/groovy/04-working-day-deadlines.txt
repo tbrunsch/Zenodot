@@ -1,0 +1,31 @@
+Set<LocalDate> holidaySet = new HashSet<LocalDate>(holidays)
+
+def isWorkingDay = { LocalDate date ->
+    date.getDayOfWeek() != DayOfWeek.SATURDAY &&
+        date.getDayOfWeek() != DayOfWeek.SUNDAY &&
+        !holidaySet.contains(date)
+}
+
+Map<String, String> result = new LinkedHashMap<String, String>()
+for (String job : jobs) {
+    String[] parts = job.split(';')
+    String id = parts[0].trim()
+    LocalDate date = LocalDate.parse(parts[1].trim())
+    int days = Integer.parseInt(parts[2].trim())
+
+    if (days == 0) {
+        while (!isWorkingDay(date)) {
+            date = date.plusDays(1)
+        }
+    } else {
+        int counted = 0
+        while (counted < days) {
+            date = date.plusDays(1)
+            if (isWorkingDay(date)) {
+                counted++
+            }
+        }
+    }
+    result.put(id, date.toString())
+}
+return result

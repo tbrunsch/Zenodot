@@ -1,0 +1,33 @@
+import dd.kms.zenodot.tests.scripts.measurement.*;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public class Task17 {
+	public static Object solve(Project project, double threshold) {
+		Channel channel = project.getGroup("Engine").getChannel("Engine speed");
+		double[] values = channel.getValues(Unit.REVOLUTIONS_PER_MINUTE);
+		List<Map<String, Double>> phases = new ArrayList<>();
+		int i = 0;
+		while (i < values.length) {
+			if (!(values[i] > threshold)) {
+				i++;
+				continue;
+			}
+			int start = i;
+			double max = values[i];
+			while (i < values.length && values[i] > threshold) {
+				max = Math.max(max, values[i]);
+				i++;
+			}
+			Map<String, Double> phase = new LinkedHashMap<>();
+			phase.put("start", channel.getTime(start));
+			phase.put("end", channel.getTime(i - 1));
+			phase.put("max", max);
+			phases.add(phase);
+		}
+		return phases;
+	}
+}

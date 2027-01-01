@@ -1,0 +1,2 @@
+List<String> parcels = Arrays.asList("lamp,4,30", "desk,9,62", "chair,5,41", "rug,3,18", "mirror,6,45", "books,7,39", "radio,2,17");
+int maxWeight = 17;

@@ -1,0 +1,46 @@
+// Group orders by customer, compute totals and create a report sorted by total
+
+Map<String, Object> order(String customer, String product, int quantity, String unitPrice) {
+    Map<String, Object> order = new LinkedHashMap<>();
+    order.put("customer", customer);
+    order.put("product", product);
+    order.put("quantity", quantity);
+    order.put("total", new BigDecimal(unitPrice).multiply(BigDecimal.valueOf(quantity)));
+    return order;
+}
+
+List<Map<String, Object>> orders = Arrays.asList(
+        order("Miller", "Sensor", 4, "129.90"),
+        order("Smith", "Cable", 10, "12.50"),
+        order("Miller", "Amplifier", 1, "899.00"),
+        order("Garcia", "Sensor", 2, "129.90"),
+        order("Smith", "Connector", 25, "3.20"),
+        order("Garcia", "Software", 1, "1490.00"),
+        order("Lee", "Cable", 3, "12.50"));
+
+Map<String, List<Map<String, Object>>> ordersByCustomer = orders.stream()
+        .collect(Collectors.groupingBy(o -> (String) o.get("customer"), TreeMap::new, Collectors.toList()));
+
+Map<String, BigDecimal> totals = new HashMap<>();
+ordersByCustomer.forEach((customer, customerOrders) -> totals.put(customer,
+        customerOrders.stream().map(o -> (BigDecimal) o.get("total")).reduce(BigDecimal.ZERO, BigDecimal::add)));
+
+List<Map.Entry<String, BigDecimal>> ranking = new ArrayList<>(totals.entrySet());
+ranking.sort(Map.Entry.<String, BigDecimal>comparingByValue(Comparator.reverseOrder())
+        .thenComparing(Map.Entry.comparingByKey()));
+
+StringBuilder report = new StringBuilder();
+BigDecimal grandTotal = BigDecimal.ZERO;
+for (Map.Entry<String, BigDecimal> entry : ranking) {
+    List<Map<String, Object>> customerOrders = ordersByCustomer.get(entry.getKey());
+    report.append(String.format(Locale.US, "%-10s %d orders %12.2f%n",
+            entry.getKey(), customerOrders.size(), entry.getValue()));
+    for (Map<String, Object> order : customerOrders) {
+        report.append(String.format(Locale.US, "    %3d x %-12s %10.2f%n",
+                order.get("quantity"), order.get("product"), order.get("total")));
+    }
+    grandTotal = grandTotal.add(entry.getValue());
+}
+report.append(String.format(Locale.US, "Grand total: %.2f", grandTotal));
+
+return report.toString();

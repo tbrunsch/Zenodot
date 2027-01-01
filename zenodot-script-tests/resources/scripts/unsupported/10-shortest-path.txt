@@ -1,0 +1,74 @@
+// Shortest paths in a weighted graph with Dijkstra's algorithm
+
+class Node implements Comparable<Node> {
+    final String name;
+    final int distance;
+
+    Node(String name, int distance) {
+        this.name = name;
+        this.distance = distance;
+    }
+
+    @Override
+    public int compareTo(Node other) {
+        return Integer.compare(distance, other.distance);
+    }
+}
+
+void addEdge(Map<String, Map<String, Integer>> graph, String from, String to, int weight) {
+    graph.computeIfAbsent(from, key -> new TreeMap<>()).put(to, weight);
+    graph.computeIfAbsent(to, key -> new TreeMap<>()).put(from, weight);
+}
+
+List<String> buildPath(Map<String, String> previous, String target) {
+    LinkedList<String> path = new LinkedList<>();
+    for (String node = target; node != null; node = previous.get(node)) {
+        path.addFirst(node);
+    }
+    return path;
+}
+
+Map<String, Map<String, Integer>> graph = new TreeMap<>();
+addEdge(graph, "A", "B", 7);
+addEdge(graph, "A", "C", 9);
+addEdge(graph, "A", "F", 14);
+addEdge(graph, "B", "C", 10);
+addEdge(graph, "B", "D", 15);
+addEdge(graph, "C", "D", 11);
+addEdge(graph, "C", "F", 2);
+addEdge(graph, "D", "E", 6);
+addEdge(graph, "E", "F", 9);
+addEdge(graph, "X", "Y", 1); // not reachable from A
+
+String start = "A";
+Map<String, Integer> distances = new HashMap<>();
+Map<String, String> previous = new HashMap<>();
+PriorityQueue<Node> queue = new PriorityQueue<>();
+distances.put(start, 0);
+queue.add(new Node(start, 0));
+
+while (!queue.isEmpty()) {
+    Node current = queue.poll();
+    if (current.distance > distances.get(current.name)) {
+        continue; // outdated entry
+    }
+    for (Map.Entry<String, Integer> edge : graph.get(current.name).entrySet()) {
+        int candidate = current.distance + edge.getValue();
+        if (candidate < distances.getOrDefault(edge.getKey(), Integer.MAX_VALUE)) {
+            distances.put(edge.getKey(), candidate);
+            previous.put(edge.getKey(), current.name);
+            queue.add(new Node(edge.getKey(), candidate));
+        }
+    }
+}
+
+List<String> report = new ArrayList<>();
+for (String target : graph.keySet()) {
+    if (!distances.containsKey(target)) {
+        report.add(start + " to " + target + ": not reachable");
+    } else {
+        report.add(start + " to " + target + ": " + distances.get(target)
+                + " via " + String.join(" -> ", buildPath(previous, target)));
+    }
+}
+return report;

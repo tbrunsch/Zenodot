@@ -1,0 +1,3 @@
+String text = "The river runs past the old mill. The mill, once busy, is quiet now; the river isn't. Old stones, old wood, and a quiet river: that's all that remains of the mill.";
+List<String> stopWords = Arrays.asList("the", "a", "and", "is", "of");
+int limit = 6;

@@ -1,0 +1,39 @@
+import dd.kms.zenodot.tests.scripts.measurement.*;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public class Task20 {
+	public static Object solve(Project project, List<Integer> temperatures) {
+		Group group = project.getGroup("Engine");
+		Map<String, List<Double>> result = new LinkedHashMap<>();
+		for (String name : Arrays.asList("Oil temperature", "Coolant temperature")) {
+			Channel channel = group.getChannel(name);
+			double[] values = channel.getValues(Unit.CELSIUS);
+			List<Double> times = new ArrayList<>();
+			for (int temperature : temperatures) {
+				times.add(findTime(channel, values, temperature));
+			}
+			result.put(name, times);
+		}
+		return result;
+	}
+
+	private static double findTime(Channel channel, double[] values, double temperature) {
+		for (int i = 0; i < values.length; i++) {
+			if (values[i] >= temperature) {
+				if (i == 0) {
+					return 0.0;
+				}
+				double previousTime = channel.getTime(i - 1);
+				double time = channel.getTime(i);
+				double fraction = (temperature - values[i - 1]) / (values[i] - values[i - 1]);
+				return previousTime + fraction * (time - previousTime);
+			}
+		}
+		return -1.0;
+	}
+}

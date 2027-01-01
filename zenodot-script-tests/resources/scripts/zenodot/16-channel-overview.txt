@@ -1,0 +1,14 @@
+List<String> lines = new ArrayList<>();
+for (Group group : project.getGroups()) {
+	List<Channel> channels = group.getChannels();
+	lines.add(group.getName() + " (" + channels.size() + ")");
+	if (channels.isEmpty()) {
+		lines.add("- no channels");
+	}
+	for (Channel channel : channels) {
+		double duration = channel.size() / channel.getSampleRate();
+		lines.add("- " + channel.getName() + ": " + channel.size() + " values, "
+				+ String.format(Locale.ROOT, "%.1f", duration) + " s");
+	}
+}
+return lines;

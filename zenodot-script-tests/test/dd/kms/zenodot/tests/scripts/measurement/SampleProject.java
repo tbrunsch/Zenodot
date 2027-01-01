@@ -5,9 +5,9 @@ import java.time.LocalDateTime;
 /**
  * Creates the project that the scripts of the tests get. The data are simple and the same in each run.
  */
-final class SampleProject
+public final class SampleProject
 {
-	static Project create() {
+	public static Project create() {
 		Project project = new Project("Test drive");
 
 		Group vehicle = project.createGroup("Vehicle", LocalDateTime.of(2026, 5, 4, 9, 30));

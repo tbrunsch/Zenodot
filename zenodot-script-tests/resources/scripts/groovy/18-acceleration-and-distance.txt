@@ -1,0 +1,16 @@
+Channel channel = project.getGroup("Vehicle").getChannel("Speed")
+double[] speeds = channel.getValues(Unit.METER_PER_SECOND)
+if (speeds.length < 2) {
+    return [maxAcceleration: 0.0d, minAcceleration: 0.0d, distance: 0.0d]
+}
+double dt = 1.0d / channel.getSampleRate()
+double maxAcceleration = Double.NEGATIVE_INFINITY
+double minAcceleration = Double.POSITIVE_INFINITY
+double distance = 0.0d
+for (int i = 1; i < speeds.length; i++) {
+    double acceleration = (speeds[i] - speeds[i - 1]) / dt
+    maxAcceleration = Math.max(maxAcceleration, acceleration)
+    minAcceleration = Math.min(minAcceleration, acceleration)
+    distance += (speeds[i] + speeds[i - 1]) / 2.0d * dt
+}
+return [maxAcceleration: maxAcceleration, minAcceleration: minAcceleration, distance: distance]

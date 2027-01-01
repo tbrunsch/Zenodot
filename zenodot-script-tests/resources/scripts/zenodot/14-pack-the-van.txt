@@ -1,0 +1,58 @@
+// Compares two selections of the same total weight
+boolean isBetter(int valueA, List<String> namesA, int valueB, List<String> namesB) {
+    if (valueA != valueB) {
+        return valueA > valueB;
+    }
+    if (namesA.size() != namesB.size()) {
+        return namesA.size() < namesB.size();
+    }
+    for (int i = 0; i < namesA.size(); i++) {
+        int c = namesA.get(i).compareTo(namesB.get(i));
+        if (c != 0) {
+            return c < 0;
+        }
+    }
+    return false;
+}
+
+// Best selection for each exact total weight; null = not reachable
+int[] bestValue = new int[maxWeight + 1];
+List<List<String>> bestNames = new ArrayList<>();
+for (int w = 0; w <= maxWeight; w++) {
+    bestNames.add(null);
+}
+bestNames.set(0, new ArrayList<String>());
+
+for (String parcel : parcels) {
+    String[] p = parcel.split(",");
+    String name = p[0].trim();
+    int weight = Integer.parseInt(p[1].trim());
+    int value = Integer.parseInt(p[2].trim());
+    for (int w = maxWeight; w >= weight; w--) {
+        List<String> previous = bestNames.get(w - weight);
+        if (previous == null) {
+            continue;
+        }
+        int newValue = bestValue[w - weight] + value;
+        List<String> newNames = new ArrayList<>(previous);
+        newNames.add(name);
+        Collections.sort(newNames);
+        if (bestNames.get(w) == null || isBetter(newValue, newNames, bestValue[w], bestNames.get(w))) {
+            bestValue[w] = newValue;
+            bestNames.set(w, newNames);
+        }
+    }
+}
+
+int best = 0;
+for (int w = 1; w <= maxWeight; w++) {
+    if (bestNames.get(w) != null && bestValue[w] > bestValue[best]) {
+        best = w;
+    }
+}
+
+Map<String, Object> result = new LinkedHashMap<>();
+result.put("names", bestNames.get(best));
+result.put("weight", best);
+result.put("value", bestValue[best]);
+return result;

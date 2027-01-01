@@ -1,0 +1,1 @@
+List<String> limits = Arrays.asList("Oil pressure;1;4", "Engine speed;0;2950", "Battery;12.3;14.5", "Boost pressure;0;2", "Speed;0", "Wheel speed;0;20", "Coolant temperature;290;high", "Oil temperature;15;85");

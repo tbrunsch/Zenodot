@@ -1,0 +1,40 @@
+Map<String, Long> totals = new LinkedHashMap<>();
+for (String bill : bills) {
+    String[] halves = bill.split("\\|");
+    long cents = new BigDecimal(halves[0].trim()).movePointRight(2).longValueExact();
+    String[] entries = halves[1].split(",");
+    int n = entries.length;
+    String[] names = new String[n];
+    long[] shares = new long[n];
+    long shareSum = 0;
+    for (int i = 0; i < n; i++) {
+        String[] p = entries[i].split(":");
+        names[i] = p[0].trim();
+        shares[i] = Long.parseLong(p[1].trim());
+        shareSum += shares[i];
+    }
+    long[] parts = new long[n];
+    long[] remainders = new long[n];
+    long left = cents;
+    List<Integer> order = new ArrayList<>();
+    for (int i = 0; i < n; i++) {
+        long product = Math.multiplyExact(cents, shares[i]);
+        parts[i] = product / shareSum;
+        remainders[i] = product % shareSum;
+        left -= parts[i];
+        order.add(i);
+    }
+    // Stable sort: equal fractions keep the order of the bill
+    order.sort((a, b) -> Long.compare(remainders[b], remainders[a]));
+    for (int k = 0; k < left; k++) {
+        parts[order.get(k)]++;
+    }
+    for (int i = 0; i < n; i++) {
+        totals.merge(names[i], parts[i], Long::sum);
+    }
+}
+Map<String, String> result = new LinkedHashMap<>();
+for (Map.Entry<String, Long> e : totals.entrySet()) {
+    result.put(e.getKey(), BigDecimal.valueOf(e.getValue(), 2).toPlainString());
+}
+return result;

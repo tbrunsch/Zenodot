@@ -1,0 +1,29 @@
+import java.util.regex.Matcher
+import java.util.regex.Pattern
+
+Set<String> stops = new HashSet<String>()
+for (String s : stopWords) {
+    stops.add(s.toLowerCase(Locale.ROOT))
+}
+
+Map<String, Integer> counts = new HashMap<String, Integer>()
+Matcher matcher = Pattern.compile("[A-Za-z']+").matcher(text)
+while (matcher.find()) {
+    String word = matcher.group().toLowerCase(Locale.ROOT)
+    if (!stops.contains(word)) {
+        Integer current = counts.get(word)
+        counts.put(word, current == null ? 1 : current + 1)
+    }
+}
+
+List<String> words = new ArrayList<String>(counts.keySet())
+words.sort(true) { String a, String b ->
+    int byCount = counts.get(b).compareTo(counts.get(a))
+    byCount != 0 ? byCount : a.compareTo(b)
+}
+
+List<String> result = new ArrayList<String>()
+for (String word : words.take(limit)) {
+    result.add(word + '=' + counts.get(word))
+}
+return result

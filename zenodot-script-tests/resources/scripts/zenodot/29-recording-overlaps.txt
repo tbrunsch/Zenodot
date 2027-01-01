@@ -1,0 +1,32 @@
+List<Group> groups = project.getGroups();
+Map<String, Double> durations = new LinkedHashMap<>();
+for (Group group : groups) {
+	double longest = 0;
+	for (Channel channel : group.getChannels()) {
+		longest = Math.max(longest, channel.size() / channel.getSampleRate());
+	}
+	durations.put(group.getName(), longest);
+}
+
+Map<String, Double> overlaps = new LinkedHashMap<>();
+for (int i = 0; i < groups.size(); i++) {
+	for (int j = i + 1; j < groups.size(); j++) {
+		Group first = groups.get(i);
+		Group second = groups.get(j);
+		double firstDuration = durations.get(first.getName());
+		double secondDuration = durations.get(second.getName());
+		Duration between = Duration.between(first.getStartTime(), second.getStartTime());
+		double offset = between.getSeconds() + between.getNano() / 1e9;
+		double overlap = offset >= 0
+				? Math.min(firstDuration - offset, secondDuration)
+				: Math.min(secondDuration + offset, firstDuration);
+		if (overlap > 0) {
+			overlaps.put(first.getName() + " + " + second.getName(), overlap);
+		}
+	}
+}
+
+Map<String, Map<String, Double>> result = new LinkedHashMap<>();
+result.put("durations", durations);
+result.put("overlaps", overlaps);
+return result;

@@ -1,0 +1,59 @@
+// Find peaks in a signal and report the distances between them
+
+List<Integer> findPeaks(double[] signal, double minHeight, int minDistance) {
+    List<Integer> candidates = new ArrayList<>();
+    for (int i = 1; i < signal.length - 1; i++) {
+        if (signal[i] >= minHeight && signal[i] > signal[i - 1] && signal[i] >= signal[i + 1]) {
+            candidates.add(i);
+        }
+    }
+    // Highest peaks win if two candidates are too close to each other
+    candidates.sort((a, b) -> Double.compare(signal[b], signal[a]));
+    List<Integer> peaks = new ArrayList<>();
+    for (int candidate : candidates) {
+        boolean farEnough = peaks.stream().allMatch(peak -> Math.abs(peak - candidate) >= minDistance);
+        if (farEnough) {
+            peaks.add(candidate);
+        }
+    }
+    Collections.sort(peaks);
+    return peaks;
+}
+
+// 2 seconds of a 3 Hz oscillation with a small 25 Hz disturbance
+final double sampleRate = 200.0;
+int samples = (int) (2 * sampleRate);
+double[] signal = new double[samples];
+for (int i = 0; i < samples; i++) {
+    double t = i / sampleRate;
+    signal[i] = Math.sin(2 * Math.PI * 3 * t) + 0.1 * Math.sin(2 * Math.PI * 25 * t);
+}
+
+List<Integer> peaks = findPeaks(signal, 0.5, 30);
+
+StringBuilder report = new StringBuilder();
+report.append("Found ").append(peaks.size()).append(" peaks\n");
+Integer previous = null;
+List<Double> distances = new ArrayList<>();
+for (Integer peak : peaks) {
+    double time = peak / sampleRate;
+    report.append(String.format(Locale.US, "t = %.3f s, value = %.3f", time, signal[peak]));
+    if (previous != null) {
+        double distance = (peak - previous) / sampleRate;
+        distances.add(distance);
+        report.append(String.format(Locale.US, ", distance = %.3f s", distance));
+    }
+    report.append('\n');
+    previous = peak;
+}
+
+DoubleSummaryStatistics statistics = distances.stream()
+        .mapToDouble(Double::doubleValue)
+        .summaryStatistics();
+if (statistics.getCount() > 0) {
+    report.append(String.format(Locale.US, "Distance: min %.3f s, max %.3f s, mean %.4f s%n",
+            statistics.getMin(), statistics.getMax(), statistics.getAverage()));
+    report.append(String.format(Locale.US, "Estimated frequency: %.2f Hz", 1 / statistics.getAverage()));
+}
+
+return report.toString();
