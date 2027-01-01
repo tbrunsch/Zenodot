@@ -627,6 +627,8 @@ Decided on 2026-12-22. An agent script must not be able to block the host, e.g. 
   expressions under dynamic typing), so with the parser it can in theory take three times the timeout; in practice the analysis evaluates each
   node about once and takes little time. A common guard for both runs was implemented first and dropped: it needed a guard for the
   whole call, which the interpreter does not model. While the run is active, the calls of its lambdas count against it.
+- **Access listeners** (decided on 2027-01-01): the timeout stands still while a listener is running, because it limits the script, not the user who answers a question. If a run has several threads, it
+  stands still for all of them. A listener that never returns blocks the run, but it is code of the host.
 - **After the run** (decided on 2026-12-29): the timeout does not apply to a lambda that is called after the run that created it. It
   limits the script, and what the script returns is called at the host's own risk. A script can also return a `Runnable` of the
   host that no timeout would cover, and a timeout could not be switched off for a task that is meant to run long. A host that wants a

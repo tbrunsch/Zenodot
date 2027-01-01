@@ -521,14 +521,17 @@ final class Context implements EvaluationContext
 		Class<?> targetClass = instance == null ? null : instance.getClass();
 		ConstructUse use = new ConstructUse(run.text, node, expression, construct, kind, run.config.getTags(), targetClass, getTags(construct, targetClass));
 		Access access = new Access(use, instance, Collections.unmodifiableList(Arrays.asList(arguments)));
-		for (AccessListener listener : listeners) {
-			try {
-				listener.beforeAccess(access);
-			} catch (Throwable t) {
-				// the guard remembers it, so neither a finally block nor the called code can swallow it
-				throw guard.stop(new Signals.AccessDenied(node, "Access to " + construct + " has been denied: " + t.getMessage(), t));
+		guard.pauseTimeout(run.text, node, g -> {
+			for (AccessListener listener : listeners) {
+				try {
+					listener.beforeAccess(access);
+				} catch (Throwable t) {
+					// the guard remembers it, so neither a finally block nor the called code can swallow it
+					throw guard.stop(new Signals.AccessDenied(node, "Access to " + construct + " has been denied: " + t.getMessage(), t));
+				}
 			}
-		}
+			return null;
+		});
 	}
 
 	/**

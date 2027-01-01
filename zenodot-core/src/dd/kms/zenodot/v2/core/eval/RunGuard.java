@@ -29,6 +29,7 @@ import java.util.concurrent.Future;
  *     <li>If a script in the AWT thread opens a modal dialog, then the interrupt ends the event processing of the dialog. Do not
  *         set a timeout for such scripts. It would also count the time the user needs to answer.</li>
  * </ul>
+ * The time of access listeners does not count (see {@link #pauseTimeout}), so they can ask the user, also in a dialog.
  */
 public final class RunGuard
 {
@@ -77,6 +78,9 @@ public final class RunGuard
 	private final Thread					runThread	= Thread.currentThread();
 	@Nullable
 	private Future<?>						alarm;
+	private long							alarmStart;
+	private long							remainingNanos;
+	private int								numPauses;
 	private volatile boolean				timeoutExceeded;
 	@Nullable
 	private volatile Throwable				stopCause;
@@ -84,10 +88,45 @@ public final class RunGuard
 
 	private RunGuard(Optional<Duration> timeout) {
 		this.timeout = timeout;
+		this.remainingNanos = timeout.map(Watchdog::toNanos).orElse(0L);
 	}
 
-	private void startWatchdog() {
-		timeout.ifPresent(duration -> alarm = Watchdog.schedule(this::onTimeout, duration));
+	private synchronized void startWatchdog() {
+		if (timeout.isPresent()) {
+			alarmStart = System.nanoTime();
+			alarm = Watchdog.schedule(this::onTimeout, remainingNanos);
+		}
+	}
+
+	/**
+	 * Executes code of the host whose time does not count, e.g. an access listener that waits for an answer of the user. The time that is left
+	 * continues afterwards. If the run has several threads, then it stands still for all of them as long as one thread is in this method.
+	 *
+	 * @param node	the node that is being evaluated
+	 * @throws ExecutionAbortedError if the timeout has been exceeded before. The code is not executed then.
+	 */
+	public <T, E extends Throwable> T pauseTimeout(String text, Node node, Body<T, E> body) throws E {
+		startPause();
+		try {
+			// the interrupt of the watchdog would disturb the code. During the pause, it cannot come anymore.
+			checkTimeout(text, node);
+			return body.run(this);
+		} finally {
+			endPause();
+		}
+	}
+
+	private synchronized void startPause() {
+		if (numPauses++ == 0 && alarm != null) {
+			alarm.cancel(false);
+			remainingNanos = Math.max(0, remainingNanos - (System.nanoTime() - alarmStart));
+		}
+	}
+
+	private synchronized void endPause() {
+		if (--numPauses == 0 && !finished && !timeoutExceeded) {
+			startWatchdog();
+		}
 	}
 
 	/**
@@ -95,7 +134,8 @@ public final class RunGuard
 	 * swallows the interrupt.
 	 */
 	private synchronized void onTimeout() {
-		if (!finished) {
+		// an alarm that was already about to come when it was cancelled does not count
+		if (!finished && numPauses == 0) {
 			timeoutExceeded = true;
 			runThread.interrupt();
 		}

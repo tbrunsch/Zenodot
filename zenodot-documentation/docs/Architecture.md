@@ -252,6 +252,9 @@ checked before each step, after each call of Java code (`checkTimeout`), and at 
 - A step reads the interrupt flag first and then `timeoutExceeded`. In the other order, the interrupt of the alarm could be
   taken for one of the host (`RunGuardTest.testEndAtTimeout`).
 
+**Pause:** access listeners are called in `RunGuard.pauseTimeout`, because they may wait for the user. It cancels the alarm and registers a new one with the remaining time afterwards. An alarm that has already
+started when it is cancelled is ignored during the pause, so a listener is never interrupted by the timeout (`RunGuardTest.testPauseAtTimeout`).
+
 What a timeout cannot stop, and what an interrupt can damage, is described in the Javadoc of `RunGuard`. The scan of
 the class path is not interrupted, because all later runs need its result. The run ends after it.
 

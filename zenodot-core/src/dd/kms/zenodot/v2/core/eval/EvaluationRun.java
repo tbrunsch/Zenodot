@@ -86,14 +86,17 @@ public final class EvaluationRun<C>
 		Class<?> targetClass = instance == null ? null : instance.getClass();
 		ConstructUse use = new ConstructUse(text, node, expression, construct, kind, tags, targetClass, tags.getTags(construct, targetClass, false));
 		Access access = new Access(use, instance, Collections.unmodifiableList(Arrays.asList(arguments)));
-		for (AccessListener listener : listeners) {
-			try {
-				listener.beforeAccess(access);
-			} catch (Throwable t) {
-				denial = new EvaluationException(node, "Access to " + construct + " has been denied: " + t.getMessage(), t);
-				throw denial;
+		guard.<Object, EvaluationException>pauseTimeout(text, node, g -> {
+			for (AccessListener listener : listeners) {
+				try {
+					listener.beforeAccess(access);
+				} catch (Throwable t) {
+					denial = new EvaluationException(node, "Access to " + construct + " has been denied: " + t.getMessage(), t);
+					throw denial;
+				}
 			}
-		}
+			return null;
+		});
 	}
 
 	/**

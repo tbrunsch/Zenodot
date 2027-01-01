@@ -198,7 +198,7 @@ ParserSettings settings = ParserSettingsBuilder.create()
 	.build();
 ```
 
-`askUser` stands for a method of the host.
+`askUser` stands for a method of the host. It can wait for the answer: the timeout of the script stands still while a listener is running.
 
 The tag `security` is the common parent of all tags for calls that can do harm or reveal data. With it, a host can log all these calls without listing the
 single tags. Only `file reference` does not belong to it: `new File(…)` does nothing with the file, and the calls that do have their own tags. To ask the

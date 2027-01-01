@@ -7,6 +7,7 @@ import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.parser.Diagnostic;
 import dd.kms.zenodot.v2.java.api.CodeParser;
 import dd.kms.zenodot.v2.java.api.EvaluationException;
+import dd.kms.zenodot.v2.java.api.ExecutionAbortedException;
 import dd.kms.zenodot.v2.java.api.ParserBuilder;
 import dd.kms.zenodot.v2.java.api.JavaParser;
 import dd.kms.zenodot.v2.java.api.Parsers;
@@ -23,6 +24,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.lang.reflect.Method;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -142,6 +144,17 @@ public class AccessListenerTest
 		assertEquals(code.indexOf("deleteAll"), error.getStart());
 		assertInstanceOf(SecurityException.class, error.getCause());
 		assertSame(e.getCause(), error.getCause());
+	}
+
+	/**
+	 * The user may think longer than the timeout. Afterwards, the script still has only the time that is left.
+	 */
+	@Test
+	public void testListenerWaitsForUser() throws Exception {
+		createParser(access -> {}).evaluate("count();", new TestClass());
+		CodeParser parser = Parsers.createCodeParser(createSettings(access -> Thread.sleep(700)).timeout(Duration.ofMillis(500)).build());
+		assertEquals(3, parser.evaluate("return count();", new TestClass()));
+		assertThrows(ExecutionAbortedException.class, () -> parser.evaluate("count(); while (true) { }", new TestClass()));
 	}
 
 	/**

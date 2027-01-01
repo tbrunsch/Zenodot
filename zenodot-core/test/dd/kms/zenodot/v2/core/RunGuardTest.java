@@ -57,6 +57,90 @@ class RunGuardTest
 	}
 
 	/**
+	 * The pause is longer than the timeout. The time before and after the pause counts together.
+	 */
+	@Test
+	void testPause() {
+		long[] activeTime = new long[1];
+		run(Duration.ofMillis(300), guard -> {
+			stepFor(guard, Duration.ofMillis(100));
+			String answer = guard.pauseTimeout(TEXT, NODE, g -> {
+				sleep(600);
+				return "answer";
+			});
+			assertEquals("answer", answer);
+			long start = System.nanoTime();
+			assertEquals(AbortReason.TIMEOUT, assertThrows(ExecutionAbortedError.class, () -> stepFor(guard, Duration.ofSeconds(10))).getReason());
+			activeTime[0] = Duration.ofNanos(System.nanoTime() - start).toMillis();
+			// no pause after the timeout
+			assertThrows(ExecutionAbortedError.class, () -> guard.pauseTimeout(TEXT, NODE, g -> fail()));
+			return null;
+		});
+		// 200 ms are left
+		assertTrue(activeTime[0] >= 100 && activeTime[0] < 290, () -> activeTime[0] + " ms");
+		assertFalse(Thread.interrupted());
+	}
+
+	/**
+	 * The time stands still until the last thread has ended its pause
+	 */
+	@Test
+	void testPausesOfSeveralThreads() throws Exception {
+		run(Duration.ofMillis(200), guard -> {
+			Thread thread = new Thread(() -> guard.pauseTimeout(TEXT, NODE, g -> sleep(800)));
+			guard.pauseTimeout(TEXT, NODE, g -> {
+				thread.start();
+				return sleep(300);
+			});
+			// longer than the timeout, but the other thread is still waiting
+			stepFor(guard, Duration.ofMillis(350));
+			thread.join();
+			return assertThrows(ExecutionAbortedError.class, () -> stepFor(guard, Duration.ofSeconds(10)));
+		});
+	}
+
+	/**
+	 * Pauses that start and end at about the time of the timeout: the code in the pause is never interrupted
+	 */
+	@Test
+	void testPauseAtTimeout() {
+		Random random = new Random(1);
+		long end = System.nanoTime() + Duration.ofSeconds(1).toNanos();
+		int numAborted = 0;
+		while (System.nanoTime() < end) {
+			try {
+				run(Duration.ofNanos(100_000), guard -> {
+					while (true) {
+						stepFor(guard, Duration.ofNanos(random.nextInt(50_000)));
+						guard.pauseTimeout(TEXT, NODE, g -> {
+							long pauseEnd = System.nanoTime() + random.nextInt(50_000);
+							while (System.nanoTime() < pauseEnd) {
+								assertFalse(Thread.currentThread().isInterrupted());
+							}
+							return null;
+						});
+					}
+				});
+			} catch (ExecutionAbortedError e) {
+				numAborted++;
+				assertEquals(AbortReason.TIMEOUT, e.getReason());
+			}
+			assertFalse(Thread.interrupted());
+		}
+		assertTrue(numAborted > 0);
+	}
+
+	@Nullable
+	private static Object sleep(long millis) {
+		try {
+			Thread.sleep(millis);
+		} catch (InterruptedException e) {
+			fail(e);
+		}
+		return null;
+	}
+
+	/**
 	 * The run ends with a result as well as with an exception
 	 */
 	@Test

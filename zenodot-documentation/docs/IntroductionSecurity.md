@@ -66,7 +66,7 @@ private static ParserSettingsBuilder createSettings(Predicate<Access> askUser) t
 - `tag` does the same for a method of the application. Zenodot itself attaches no meaning to "deletion".
 - `tagRelation` says that "deletion" belongs to "security". Hence, the listener does not need to know the single tags.
 - The listener gets each access. `getTags(true)` returns the tags of the called method, including those they belong to.
-- `askUser` stands for the application, e.g. a dialog. It decides, not Zenodot.
+- `askUser` stands for the application, e.g. a dialog. It decides, not Zenodot. The user may take their time, because the timeout stands still meanwhile.
 - `timeout` is explained in [chapter 6](#6-time-threads-memory-and-stack).
 
 The script that counts channels works without a question. The harmful script renames the first channel, and then the user is asked about `delete()`. If they

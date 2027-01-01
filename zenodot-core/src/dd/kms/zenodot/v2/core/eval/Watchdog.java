@@ -27,13 +27,13 @@ final class Watchdog
 	}
 
 	/**
-	 * Calls {@code onTimeout} after {@code timeout} unless the returned object is cancelled before
+	 * Calls {@code onTimeout} after {@code nanos} nanoseconds unless the returned object is cancelled before
 	 */
-	static Future<?> schedule(Runnable onTimeout, Duration timeout) {
-		return EXECUTOR.schedule(onTimeout, toNanos(timeout), TimeUnit.NANOSECONDS);
+	static Future<?> schedule(Runnable onTimeout, long nanos) {
+		return EXECUTOR.schedule(onTimeout, nanos, TimeUnit.NANOSECONDS);
 	}
 
-	private static long toNanos(Duration duration) {
+	static long toNanos(Duration duration) {
 		try {
 			return duration.toNanos();
 		} catch (ArithmeticException e) {
