@@ -653,6 +653,14 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   - `java.util.spi.ToolProvider` runs `javac` and `jar` within the process. No list contained it; it was found by chance.
   - Loading the JDK file takes about 130 ms the first time and 25 ms afterwards. A script with three calls and a listener takes 132 instead of 66 µs with it (Java 17,
     minimum of 12 rounds).
-- Test counts of the last full run: `zenodot-core` 99, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
-  23,272 (4 skipped as in the old suite), `zenodot-documentation` 59, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196,
-  `tag-files-v2-tests` 130.
+- Accesses that depend on the arguments (2027-01-01):
+  - In code, an analysis knows only class literals and other literals that are written in the call. Variables, `"a" + "b"` and `true ? A.class : B.class` were unknown, also in loops and lambdas. With `Constants`, constant
+    expressions are known, too. Under mixed and dynamic typing, an expression also knew variables of the host, with their value at the time of the check. This value is not used.
+  - A listener that waited for 1.5 s with a timeout of 1 s was interrupted, and the access was denied with "sleep interrupted". Now, the timeout stands still.
+  - A provider that passes the object of the call on to its target ended for every variable, although the target was known. So `AccessCall` has `getInstanceOrUnknown()`.
+  - 23 of the 24 cases of `ReflectionTargetsTest` fail without the providers for reflection; the other one checks that errors stay the same.
+  - Cost with a listener and the JDK tag file (Java 25, one run each, minimum of 12 rounds): 1.8 instead of 1.6 µs for `new StringBuilder()`, 2.4 instead of 2.0 µs for `new ArrayList<String>()`, because the class is a second access. The
+    call of a method takes 1.1 µs before and after. The reports do not take longer.
+- Test counts of the last full run: `zenodot-core` 118, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
+  23,341 (4 skipped as in the old suite), `zenodot-documentation` 58, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196,
+  `tag-files-v2-tests` 112.

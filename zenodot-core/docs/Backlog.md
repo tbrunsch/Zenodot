@@ -7,33 +7,25 @@ Script, Java 8, Java > 8, Extras, Tags, Agents, Docs.
 
 ## P1: run typical agent scripts safely
 
-One item is open, the most important one of the backlog. It needs a design first.
+One item is open. It needs a design first.
 
-### Tags that depend on the arguments
+### Packages the host has thought about
 
-Theme: Security, Tags. Contains the former item "Reflection providers" (see Concept, [Reflection](Concept.md#reflection)).
+Theme: Security, Tags.
 
-**Problem:** tags are assigned to a method, but how dangerous a call is can depend on its arguments. Example: an application creates all its
-components with one method. `app.create(Label.class)` is normal. `app.create(FileImporter.class)` needs attention. `app.create(ScriptRunner.class)` is
-critical: a component that executes scripts of another language gets around all checks of Zenodot. One tag for `create` is either too
-strict or misses the critical calls. `Method.invoke` has the same problem.
+**Problem:** what has no tag is not noticed. Nobody has looked at most of the packages on the class path of a large application, and a new library adds more. An access to them looks as harmless as
+an access to a method that has been reviewed.
 
-**Today:** a listener can check `Access.getArguments()`, but each listener has to do this itself.
-
-**Idea:** a provider is registered for a method. Before the call, it gets the object and the arguments and returns what is really accessed, e.g. the class
-`ScriptRunner` for `app.create(ScriptRunner.class)`. The tags of this class can be in the tag file, so the file still shows all rules.
+**Idea:** the host declares the packages it has thought about. This does not mean "allowed": the dangerous members of these packages have tags. An access to any other package gets a tag such as `unknown package`, and the listener decides, like for
+`unknown target`. Zenodot does not reject anything by itself.
 
 **To decide:**
-- **Result of a provider:** constructs, tags or both? For `URL.openStream()`, which reads a file or uses the network, there is no construct to return.
-- **Effect on an allow list:** adding the tags of the target to those of the method is not enough. If `create` is allowed, it would stay allowed for a class without a
-  tag. Proposal: the target is a second access, and both must be allowed.
-- **Check before the execution:** `getConstructs()` does not know all arguments. Can they use those that are fixed in the text, e.g. `ScriptRunner.class`? For the
-  others, the report should say that the target is unknown, and an allow list should reject the text or leave the decision to the host.
-- **Errors:** if a provider fails or cannot determine the target, the access should be denied.
-- **Arguments in several forms:** a method can also accept a name or an id instead of the class. The provider has to translate them like the application does.
-- **Arguments that change:** e.g. a list can be changed by another thread between the check and the call.
+- **Subpackages:** does `com.example` include `com.example.internal`? A new subpackage would then count as reviewed.
+- **No question twice:** creating an object is an access to the constructor and to the class. Only one of them should get the tag.
+- **Inherited members:** `channel.toString()` can be declared in `Object`, in `Channel` or in a class of another package. Which one counts?
+- **Place:** in the tag file, next to the tags of the package, or in the settings?
 
-**Limit:** the provider only sees the creation. An object that already exists can be dangerous, too, so methods such as `ScriptRunner.setScript` need their own tags.
+**Limit:** a dangerous method that is added to a reviewed package is not noticed.
 
 ## Next: documentation of the architecture
 
@@ -56,6 +48,8 @@ application against scripts.
 | Item | Theme | Note |
 |---|---|---|
 | Packages in tag files | Tags | There is no entry for all classes of a package. A placeholder like `ClassMembers` would be easy to add, but it allows too much: `java.lang` contains `Runtime` and `ProcessBuilder`. |
+| Arguments in tag files | Security, Tags | A tag file could name the argument that matters for a call, e.g. the file for `FileOutputStream#new(*)`. Then messages and rules know what is critical, and this knowledge is in one place. The same syntax could declare simple targets such as "argument 0 is the class that is created", for which a host needs an `AccessTargetProvider` today. |
+| Rules with a function | Security, Tags | `TagRules` only looks at tags. A rule such as `access -> isInDirectory(access, directory) ? ALLOW : ASK` could look at the values, too. It can only decide at runtime, because most values are not known in a check. Fits well to the arguments in tag files. |
 | Fields that can only be read | Tags | A tag on a field applies to reading and writing. An entry form such as `Channel#unit (read)` would need tags that depend on the `AccessKind`. For now, a host needs its own listener for this. |
 | Patterns in `switch` | Java > 8 | Java 21: type patterns (`case String s ->`), `case null`, guards (`when`) and record patterns. Needs exhaustiveness over types. The variables of `instanceof` patterns (`PatternVariables`) can be reused. |
 | `?.` module | Extras | An example exists in `SafeNavigationExtensionTest`. Ranked above the other extras because it is often useful. |
