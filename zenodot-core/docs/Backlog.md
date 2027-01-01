@@ -7,7 +7,7 @@ Script, Java 8, Java > 8, Extras, Tags, Agents, Docs.
 
 ## P1: run typical agent scripts safely
 
-One item is open. It needs a design first.
+Two items are open. They need a design first.
 
 ### Packages the host has thought about
 
@@ -26,6 +26,33 @@ an access to a method that has been reviewed.
 - **Place:** in the tag file, next to the tags of the package, or in the settings?
 
 **Limit:** a dangerous method that is added to a reviewed package is not noticed.
+
+### Remembered decisions
+
+Theme: Security, Agents.
+
+**Problem:** a listener is called before every access. If the application asks the user each time, a script with a loop asks the same question again and again, and users start to confirm without reading.
+
+**Idea:** Zenodot provides a store for decisions (allow or deny) and finds the decision that fits an access. The application shows the dialog and manages the lifetime of the store, like that of `Variables`.
+
+**Features:**
+- **Scope:** once, this script, this session; in a later stage always, also after a restart.
+- **Breadth:** this call, this method with any arguments, or everything with this tag. In a loop over 1,000 files, a decision for "this call" never fits again.
+- **One question per expression:** `new X()` must not ask for the constructor and then for the class.
+- **Questions before the start:** one list for the whole script from the `ConstructReport`. At runtime, only what was unknown needs a question.
+- **Denials** are remembered as well. The message tells an agent that the user has refused, so that it does not try again.
+- **Control:** show and revoke decisions, and log what was allowed and why.
+- **Nobody there to ask:** a default, e.g. for a script that runs at night.
+- **Several threads:** the same question must not be open twice.
+
+**What exists:** an access contains the construct, its tags, the object, the arguments and the source text. A listener can already keep decisions for a session itself.
+
+**What is missing:**
+- An access does not tell which script it belongs to. The application could pass the store when it creates the parser.
+- `AccessTargets.visit` informs the listener about an access before it determines the targets. One question for both needs all of them first. This is possible, because providers have no side effects.
+- Constructs can be read from a text (`ConstructParser`), but not written. Decisions that outlive the application need this. The syntax of tag files would fit.
+
+**To decide:** when are two calls the same? After `runner.setScript(…)`, `runner.run()` has the same object and arguments, but does something else. Comparing the values is only reliable for strings, numbers, classes, files and the like.
 
 ## Next: documentation of the architecture
 
