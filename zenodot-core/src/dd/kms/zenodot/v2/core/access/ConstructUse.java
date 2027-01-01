@@ -97,6 +97,13 @@ public final class ConstructUse
 	}
 
 	/**
+	 * The tags of all constructs
+	 */
+	Tags getAllTags() {
+		return tags;
+	}
+
+	/**
 	 * Why the construct has its tags: what they have been assigned to, their descriptions and the tags they belong to. They are determined
 	 * by this call, so an access nobody asks for costs nothing.
 	 */

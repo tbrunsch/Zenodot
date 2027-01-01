@@ -144,6 +144,13 @@ public final class Tags
 	}
 
 	/**
+	 * The tags {@code tag} directly belongs to
+	 */
+	Set<String> getParentTags(String tag) {
+		return parentTagsByTag.getOrDefault(tag, Collections.emptySet());
+	}
+
+	/**
 	 * Returns the description of a tag, or an empty string if there is none
 	 */
 	public String getDescription(String tag) {

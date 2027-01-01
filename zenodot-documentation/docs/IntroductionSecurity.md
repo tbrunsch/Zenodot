@@ -69,6 +69,9 @@ private static ParserSettingsBuilder createSettings(Predicate<Access> askUser) t
 - `askUser` stands for the application, e.g. a dialog. It decides, not Zenodot. The user may take their time, because the timeout stands still meanwhile.
 - `timeout` is explained in [chapter 6](#6-time-threads-memory-and-stack).
 
+If an application needs more than one rule, e.g. "ask for everything in 'security', but allow reading files", `TagRules` evaluates them, see the
+[Extension Guide](ExtensionGuide.md#security-tags-for-java-and-zenodot).
+
 The script that counts channels works without a question. The harmful script renames the first channel, and then the user is asked about `delete()`. If they
 refuse, the script ends with an `EvaluationException`.
 

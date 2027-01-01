@@ -200,6 +200,31 @@ ParserSettings settings = ParserSettingsBuilder.create()
 
 `askUser` stands for a method of the host. It can wait for the answer: the timeout of the script stands still while a listener is running.
 
+**General rules:** if a host wants to ask, allow or deny depending on the tags, it does not have to compare them itself. `TagRules` returns the decision:
+
+```java
+TagRules rules = TagRules.builder()
+	.rule("security", AccessDecision.ASK)
+	.rule("file read", AccessDecision.ALLOW)
+	.rule("external process", AccessDecision.DENY)
+	.build();
+
+AccessListener listener = access -> {
+	TagRules.Result result = rules.apply(access);
+	if (result.getDecision() == AccessDecision.DENY || result.getDecision() == AccessDecision.ASK && !askUser(access)) {
+		throw new SecurityException("Not allowed: " + result);
+	}
+};
+```
+
+- A rule also applies to the tags that belong to its tag. The most specific rule counts, so `file read` is allowed here although it belongs to `security`.
+- If an access has several tags that do not belong to each other, the strictest decision counts.
+- An access without a matching rule is allowed. A rule for a misspelled tag never matches, and nobody reports it.
+- `result.getTag()` and `getRuleTag()` tell which tag of the access and which rule caused the decision.
+- `rules.apply(use)` does the same for the uses of a `ConstructReport`, before the script runs. Skip the uses of the kind `REFERENCE`, which only name something.
+
+The rules do not ask the user and do not remember answers. Both depend on the host.
+
 The tag `security` is the common parent of all tags for calls that can do harm or reveal data. With it, a host can log all these calls without listing the
 single tags. Only `file reference` does not belong to it: `new File(…)` does nothing with the file, and the calls that do have their own tags. To ask the
 user, the single tags are usually better, because `security` also contains calls such as `System.getProperty`.

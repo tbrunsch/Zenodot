@@ -1,6 +1,8 @@
 package dd.kms.zenodot.tests.tagfiles;
 
+import dd.kms.zenodot.v2.core.access.AccessDecision;
 import dd.kms.zenodot.v2.core.access.TagFile;
+import dd.kms.zenodot.v2.core.access.TagRules;
 import dd.kms.zenodot.v2.java.api.CodeParser;
 import dd.kms.zenodot.v2.java.api.EvaluationException;
 import dd.kms.zenodot.v2.java.api.Parsers;
@@ -17,8 +19,10 @@ import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -151,6 +155,32 @@ public class SecurityTagsTest
 			}
 			assertEquals(new TreeSet<>(Arrays.asList("file", "file reference")), otherTags, name);
 		}
+	}
+
+	/**
+	 * The same rules for the check in advance and while the script is running
+	 */
+	@Test
+	public void testRules() throws Exception {
+		TagRules rules = TagRules.builder().rule("security", AccessDecision.ASK).rule("file read", AccessDecision.ALLOW).build();
+		List<String> questions = new ArrayList<>();
+		CodeParser parser = Parsers.createCodeParser(ParserSettingsBuilder.create()
+			.extension(JDK)
+			.accessListener(access -> {
+				TagRules.Result result = rules.apply(access);
+				if (result.getDecision() != AccessDecision.ALLOW) {
+					questions.add(access.getExpression() + ": " + result);
+				}
+			})
+			.build());
+		String script = "java.io.File f = new java.io.File(\"does not exist\"); f.exists(); f.delete(); java.nio.file.Files.exists(f.toPath());";
+		parser.evaluate(script);
+		List<String> expected = Arrays.asList("f.delete(): ASK because of \"file modification\" (rule for \"security\")");
+		assertEquals(expected, questions);
+		assertEquals(expected, parser.getConstructs(script).getUses().stream()
+			.filter(use -> rules.apply(use).getDecision() != AccessDecision.ALLOW)
+			.map(use -> use.getExpression() + ": " + rules.apply(use))
+			.collect(Collectors.toList()));
 	}
 
 	private static TagFile read(String name) throws Exception {
