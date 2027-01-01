@@ -4,8 +4,10 @@ import com.google.common.collect.ImmutableList;
 import dd.kms.zenodot.v2.core.access.Access;
 import dd.kms.zenodot.v2.core.access.AccessKind;
 import dd.kms.zenodot.v2.core.access.AccessListener;
+import dd.kms.zenodot.v2.core.access.AccessTargets;
 import dd.kms.zenodot.v2.core.access.ConstructUse;
 import dd.kms.zenodot.v2.core.access.Tags;
+import dd.kms.zenodot.v2.core.access.UnknownTarget;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.eval.RunGuard;
 import dd.kms.zenodot.v2.core.eval.Scope;
@@ -23,6 +25,7 @@ import dd.kms.zenodot.v2.java.types.TypeInference;
 
 import java.lang.reflect.Member;
 import java.util.*;
+import java.util.function.Supplier;
 
 /**
  * The implementation of {@link EvaluationContext}. A context is immutable; derived contexts share the
@@ -493,19 +496,37 @@ final class Context implements EvaluationContext
 		recordConstruct(node, node, construct, kind, null);
 	}
 
+	void recordConstruct(Node node, Node expression, Object construct, AccessKind kind, @Nullable Class<?> targetClass) {
+		recordConstruct(node, expression, construct, kind, targetClass, () -> KnownValues.ofUnknownCall(construct));
+	}
+
 	/**
 	 * @param node			the part of the text that names the construct
 	 * @param expression	the whole expression
 	 * @param targetClass	the class whose field or method is accessed, see {@link #getTags(Object, Class)}
+	 * @param knownValues	returns what the analysis knows about the object and the arguments. Only called if it is needed.
 	 */
-	void recordConstruct(Node node, Node expression, Object construct, AccessKind kind, @Nullable Class<?> targetClass) {
-		if (!run.collectConstructUses || isPrimitiveType(construct)) {
+	void recordConstruct(Node node, Node expression, Object construct, AccessKind kind, @Nullable Class<?> targetClass, Supplier<KnownValues> knownValues) {
+		if (!run.collectConstructUses || isPrimitiveType(construct) || run.constructUses.containsKey(getKey(node, construct, kind))) {
 			return;
 		}
-		String key = node.getStart() + ":" + node.getEnd() + ":" + kind + ":" + construct;
-		if (!run.constructUses.containsKey(key)) {
-			run.constructUses.put(key, new ConstructUse(run.text, node, expression, construct, kind, run.config.getTags(), targetClass, getTags(construct, targetClass)));
+		ConstructUse constructUse = new ConstructUse(run.text, node, expression, construct, kind, run.config.getTags(), targetClass, getTags(construct, targetClass));
+		if (kind == AccessKind.REFERENCE) {
+			run.constructUses.put(getKey(node, construct, kind), constructUse);
+			return;
 		}
+		AccessTargets accessTargets = run.config.getAccessTargets();
+		KnownValues values = accessTargets.hasProviders(construct, targetClass) ? knownValues.get() : KnownValues.ofUnknownCall(construct);
+		accessTargets.visit(new Access(constructUse, values.getInstance(), values.getArguments()), access -> {
+			run.constructUses.putIfAbsent(getKey(node, access.getConstruct(), access.getKind()), access.getUse());
+			if (access.getConstruct() instanceof UnknownTarget) {
+				run.unresolvedUntilRuntime = true;
+			}
+		});
+	}
+
+	private static String getKey(Node node, Object construct, AccessKind kind) {
+		return node.getStart() + ":" + node.getEnd() + ":" + kind + ":" + construct;
 	}
 
 	@Override
@@ -521,13 +542,17 @@ final class Context implements EvaluationContext
 		Class<?> targetClass = instance == null ? null : instance.getClass();
 		ConstructUse use = new ConstructUse(run.text, node, expression, construct, kind, run.config.getTags(), targetClass, getTags(construct, targetClass));
 		Access access = new Access(use, instance, Collections.unmodifiableList(Arrays.asList(arguments)));
+		run.config.getAccessTargets().visit(access, a -> informListeners(listeners, node, a));
+	}
+
+	private void informListeners(List<AccessListener> listeners, Node node, Access access) {
 		guard.pauseTimeout(run.text, node, g -> {
 			for (AccessListener listener : listeners) {
 				try {
 					listener.beforeAccess(access);
 				} catch (Throwable t) {
 					// the guard remembers it, so neither a finally block nor the called code can swallow it
-					throw guard.stop(new Signals.AccessDenied(node, "Access to " + construct + " has been denied: " + t.getMessage(), t));
+					throw guard.stop(new Signals.AccessDenied(node, "Access to " + access.getConstruct() + " has been denied: " + t.getMessage(), t));
 				}
 			}
 			return null;

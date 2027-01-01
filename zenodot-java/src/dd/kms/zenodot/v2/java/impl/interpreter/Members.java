@@ -300,7 +300,8 @@ final class Members
 		Executables.retainForTypeArguments(ctx, nameNode, executables, typeArguments);
 		Arguments arguments = evaluateArguments(ctx, callNode, executables, targetType, typeArguments, argumentNodes, callerObject);
 		GeneralizedExecutable selectedMethod = selectMethod(ctx, callNode, nameNode, arguments);
-		ctx.recordConstruct(nameNode, callNode, selectedMethod.getWrappedExecutable(), AccessKind.CALL, targetType == null ? null : targetType.toClass());
+		ctx.recordConstruct(nameNode, callNode, selectedMethod.getWrappedExecutable(), AccessKind.CALL, targetType == null ? null : targetType.toClass(),
+			() -> KnownValues.ofCall(ctx, callNode, selectedMethod, callerObject, argumentNodes, arguments.values));
 		List<Value> argumentValues = arguments.completeLambdas(ctx, selectedMethod);
 
 		JavaType returnType = arguments.getResultType(selectedMethod);
@@ -365,7 +366,8 @@ final class Members
 		Arguments arguments = evaluateArguments(ctx, callNode, JavaExecutable.ofAll(constructors), type, Collections.emptyList(), argumentNodes, null);
 		GeneralizedExecutable selectedConstructor = selectExecutable(ctx, callNode, typeNode, arguments,
 			"No constructor matches the given arguments", "Ambiguous constructor call");
-		ctx.recordConstruct(typeNode, callNode, selectedConstructor.getWrappedExecutable(), AccessKind.CALL, null);
+		ctx.recordConstruct(typeNode, callNode, selectedConstructor.getWrappedExecutable(), AccessKind.CALL, null,
+			() -> KnownValues.ofCall(ctx, callNode, selectedConstructor, null, argumentNodes, arguments.values));
 		List<Value> argumentValues = arguments.completeLambdas(ctx, selectedConstructor);
 		JavaType resultType = arguments.getResultType(selectedConstructor);
 		if (!ctx.isExecuteSideEffects() || containsIndeterminate(argumentValues)) {

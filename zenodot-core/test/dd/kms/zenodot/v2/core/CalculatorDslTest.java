@@ -1,6 +1,8 @@
 package dd.kms.zenodot.v2.core;
 
 import dd.kms.zenodot.v2.core.access.AccessKind;
+import dd.kms.zenodot.v2.core.access.AccessTarget;
+import dd.kms.zenodot.v2.core.access.AccessTargets;
 import dd.kms.zenodot.v2.core.access.TagFile;
 import dd.kms.zenodot.v2.core.access.TagFileException;
 import dd.kms.zenodot.v2.core.access.Tags;
@@ -260,6 +262,30 @@ class CalculatorDslTest
 		assertDoesNotThrow(() -> evaluator.evaluate(Parser.parseExpression(GRAMMAR, "sqrt(16)"), new Scope<>()));
 		assertEquals(new HashSet<>(Arrays.asList("math", "fast")), effectiveTags);
 		assertEquals(Arrays.asList("sqrt(16): [math (Only calculates), assigned to sqrt, belongs to fast]"), descriptions);
+	}
+
+	/**
+	 * The square root of a negative number shall be a case of its own
+	 */
+	@Test
+	void testAccessTargets() throws EvaluationException {
+		List<String> accesses = new ArrayList<>();
+		Evaluator<Scope<Object>> evaluator = evaluatorBuilder()
+			.tags(Tags.builder().tag("complex number", "unusual").build())
+			.accessTargets(AccessTargets.builder()
+				.provider("sqrt", call -> ((Number) call.getArgument(0)).doubleValue() < 0 ? Arrays.asList(AccessTarget.call("complex number", call.getArgument(0))) : Collections.emptyList())
+				.build())
+			.accessListener(access -> {
+				accesses.add(access.getConstruct() + " " + access.getTags() + " " + access.getArguments());
+				if (access.getTags().contains("unusual")) {
+					throw new SecurityException("refused");
+				}
+			})
+			.build();
+		assertEquals(4.0, evaluator.evaluate(Parser.parseExpression(GRAMMAR, "sqrt(16)"), new Scope<>()));
+		EvaluationException e = assertThrows(EvaluationException.class, () -> evaluator.evaluate(Parser.parseExpression(GRAMMAR, "sqrt(0-4)"), new Scope<>()));
+		assertEquals("Access to complex number has been denied: refused", e.getMessage());
+		assertEquals(Arrays.asList("sqrt [] [16.0]", "sqrt [] [-4.0]", "complex number [unusual] [-4.0]"), accesses);
 	}
 
 	/**

@@ -1,6 +1,7 @@
 package dd.kms.zenodot.v2.core.eval;
 
 import dd.kms.zenodot.v2.core.access.AccessListener;
+import dd.kms.zenodot.v2.core.access.AccessTargets;
 import dd.kms.zenodot.v2.core.access.Tags;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.core.parser.Diagnostics;
@@ -33,12 +34,14 @@ public final class Evaluator<C>
 	private final Optional<Duration>								timeout;
 	private final List<AccessListener>								accessListeners;
 	private final Tags												tags;
+	private final AccessTargets										accessTargets;
 
 	private Evaluator(Builder<C> builder) {
 		this.nodeEvaluators = new HashMap<>(builder.nodeEvaluators);
 		this.timeout = builder.timeout;
 		this.accessListeners = Collections.unmodifiableList(new ArrayList<>(builder.accessListeners));
 		this.tags = builder.tags;
+		this.accessTargets = builder.accessTargets;
 	}
 
 	/**
@@ -80,6 +83,10 @@ public final class Evaluator<C>
 		return tags;
 	}
 
+	AccessTargets getAccessTargets() {
+		return accessTargets;
+	}
+
 	/**
 	 * Computes the value of a node. It evaluates child nodes with {@link EvaluationRun#evaluate(Node, Object)}, and throws an
 	 * {@link EvaluationException} with the node that is wrong if there is an error in the text. Other exceptions reach the caller of
@@ -100,6 +107,7 @@ public final class Evaluator<C>
 		private Optional<Duration>										timeout			= Optional.empty();
 		private final List<AccessListener>								accessListeners	= new ArrayList<>();
 		private Tags													tags			= Tags.NONE;
+		private AccessTargets											accessTargets	= AccessTargets.NONE;
 
 		/**
 		 * Registers how nodes of the class {@code nodeClass} are evaluated. It replaces an earlier registration for the same class.
@@ -134,6 +142,14 @@ public final class Evaluator<C>
 		 */
 		public Builder<C> tags(Tags tags) {
 			this.tags = tags;
+			return this;
+		}
+
+		/**
+		 * Sets which accesses cause others depending on their values. The access listeners are informed about these, too.
+		 */
+		public Builder<C> accessTargets(AccessTargets accessTargets) {
+			this.accessTargets = accessTargets;
 			return this;
 		}
 

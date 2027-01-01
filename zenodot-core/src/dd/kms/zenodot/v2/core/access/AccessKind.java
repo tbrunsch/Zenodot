@@ -16,7 +16,7 @@ public enum AccessKind
 	WRITE,
 
 	/**
-	 * The construct is executed, e.g. a method, a constructor, or a node kind of an extension
+	 * The construct is executed, e.g. a method, a constructor, or a node kind of an extension. For a class, an object of it is created.
 	 */
 	CALL,
 

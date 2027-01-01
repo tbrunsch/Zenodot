@@ -15,11 +15,24 @@ public final class Access
 	@Nullable
 	private final Object		instance;
 	private final List<Object>	arguments;
+	@Nullable
+	private final Access		cause;
 
 	public Access(ConstructUse use, @Nullable Object instance, List<Object> arguments) {
 		this.use = use;
 		this.instance = instance;
 		this.arguments = arguments;
+		this.cause = null;
+	}
+
+	/**
+	 * Creates an access that takes place because of another one
+	 */
+	Access(Access cause, AccessTarget target) {
+		this.use = new ConstructUse(cause.use, target);
+		this.instance = target.getInstance();
+		this.arguments = target.getArguments();
+		this.cause = cause;
 	}
 
 	public ConstructUse getUse() {
@@ -76,6 +89,15 @@ public final class Access
 	 */
 	public List<Object> getArguments() {
 		return arguments;
+	}
+
+	/**
+	 * The access this one takes place because of, or {@code null} if it is an access of the script itself. For example, {@code app.create(Label.class)}
+	 * can be the cause of an access to {@code Label}, see {@link AccessTargetProvider}. Both have the same position and expression.
+	 */
+	@Nullable
+	public Access getCause() {
+		return cause;
 	}
 
 	@Override

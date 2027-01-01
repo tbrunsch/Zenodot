@@ -83,7 +83,8 @@ Do not compare `access.getConstruct()` with a set of methods instead: in express
 typing, `list.clear()` calls the method of the runtime class, e.g. `ArrayList.clear()`, which is not equal to
 `List.clear()`. Overriding methods inherit the tag.
 
-For scripts that only need a small API, a listener can also deny every access without a certain tag, because it is called for all accesses:
+For scripts that only need a small API, a listener can also deny every access without a certain tag, because it is called for all accesses (for `new Channel()`, the
+constructor and the class need the tag):
 
 ```java
 ParserSettings settings = ParserSettingsBuilder.create()
@@ -102,10 +103,10 @@ This is not practical for a large application, see [How much protection is enoug
   are all constructs in the text, tagged or not, with source range and tags, e.g. to underline tagged ones while the
   user types. `report.getTags()` returns the tags of everything the text accesses, including those they belong to, e.g. to ask the user before a script
   runs. Nothing is executed. The report also contains
-  classes and packages (`String` in `String.valueOf(n)`, but not primitive types); the listener only gets members and
-  node classes, because naming a class has no effect at runtime.
+  classes and packages (`String` in `String.valueOf(n)`, but not primitive types) as `REFERENCE`; the listener does not get these, because naming a class has
+  no effect at runtime.
 - `report.isComplete()` is false if the text has errors (`getErrors()`) or if a member of an expression is only
-  resolved at runtime (dynamic typing). Uses may be missing then, so a host must not take the text for harmless.
+  resolved at runtime (dynamic typing), or if it contains an [unknown target](#accesses-that-depend-on-the-arguments). Uses may be missing then, so a host must not take the text for harmless.
   For expressions under mixed and dynamic typing, the execution may also select another overload than the report shows.
   Code always has static typing, so its execution uses the overloads of the report. The listener sees every access as it
   happens; the report is an additional check, no replacement.
@@ -116,7 +117,8 @@ This is not practical for a large application, see [How much protection is enoug
   the tags they belong to through `tagRelation`. A tag can belong to several tags, but circular relations are an error: creating
   a parser throws an `IllegalArgumentException`.
 - Tags are inherited: a tag on a method applies to the methods overriding or implementing it, a tag on a class or interface to its
-  subtypes. A tag on a class does not apply to its members; `JavaConstructs.getDeclaringClass(construct)` gives the
+  subtypes. A tag on a class does not apply to its members, but creating an object is an access to the class, too: `new Channel()` is a call of the constructor and then
+  of the class `Channel`. `JavaConstructs.getDeclaringClass(construct)` gives the
   class whose tags a listener may check as well.
 - To tag several members at once, use `ClassMembers`: `.tag(ClassMembers.all(Channel.class), "measurement")`, `ClassMembers.methods(Channel.class, "rename")` for all
   overloads, or `ClassMembers.member(Channel.class, toString)` for `toString()` of channels only. The object must be an instance of the class, and the class itself must
@@ -133,6 +135,50 @@ This is not practical for a large application, see [How much protection is enoug
   concatenation, and `close()` in a `try` statement with resources.
 - Limits: Zenodot only sees what appears in the text. Code inside called methods and calls via reflection are not reported.
   Listeners are one layer of protection, but no sandbox: a method without a tag may do anything.
+
+### Accesses that depend on the arguments
+
+How dangerous a call is can depend on its arguments. An application creates all its components with one method: `app.create(Label.class)` is harmless, and
+`app.create(ScriptRunner.class)` is not. A tag on `create` cannot distinguish them. An `AccessTargetProvider` tells what such a call really accesses:
+
+```java
+ParserSettings settings = ParserSettingsBuilder.create()
+	.tag(ScriptRunner.class, "code execution")
+	.accessTargets(App.class.getMethod("create", Class.class),
+		call -> Collections.singletonList(AccessTarget.call(call.getArgument(0))))
+	.build();
+```
+
+What happens for `app.create(ScriptRunner.class)`:
+
+1. The listeners are called for the method `create`, as before.
+2. The provider returns the class `ScriptRunner`, and the listeners are called for it with the tag "code execution". `access.getCause()` returns the first access. Position and
+   expression are the same, so the user sees `app.create(ScriptRunner.class)`.
+3. If no listener has thrown an exception, `create` is called.
+
+- A provider is registered like a tag: it also applies to overriding methods, and `ClassMembers` stands for several members. `ResolverBuilder` has the same method for extensions.
+- The targets can be called, read or written (`call`, `callOn`, `read`, `write`), and there can be none or several. They can have targets themselves: the target can also be a constructor, and its target is
+  the class.
+- If the method accepts a name or an id, then the provider has to translate it like the application does.
+- A provider must not change anything, because it is also called when a text is only checked.
+
+**Unknown targets:** if `getArgument` is called for a value that is not known, or if the provider throws an exception, then the target is an `UnknownTarget` with the tag `unknown target`
+(`UnknownTarget.TAG`) and the reason. Zenodot does not deny the access. The listener decides, e.g. with a rule for this tag. In the JDK tag file, it belongs to `security`.
+
+At runtime, all values are known. The report only knows class literals, `null` and constant expressions:
+
+| Script | Target in the report | Target for the listener |
+|---|---|---|
+| `app.create(Label.class);` | `Label` | `Label` |
+| `Class<?> c = Label.class; app.create(c);` | unknown | `Label` |
+| `final String s = "Label"; app.create(s);` | `Label` | `Label` |
+| `app.create(type);` with a variable `type` of the host | unknown | the class in `type` |
+
+A report with an unknown target is not complete. If a provider only passes a value on without looking at it, it should use `getInstanceOrUnknown()` and `getArgumentOrUnknown(index)`, so that the target
+is not unknown only because its object is.
+
+**Limits:** the provider sees the creation. An existing object can be dangerous, too, so a method such as `ScriptRunner.setScript` needs its own tag. And if an argument is an array or another object that can change,
+another thread can change it between the check and the call.
 
 ### Tag files
 
@@ -248,6 +294,7 @@ user, the single tags are usually better, because `security` also contains calls
 | `global state` | `security` | `System.exit`, `System.setProperty` |
 | `environment` | `security` | `System.getenv`, `System.getProperty` |
 | `desktop` | `security` | `Robot`, clipboard, printers |
+| `unknown target` | `security` | no entry, see [Accesses that depend on the arguments](#accesses-that-depend-on-the-arguments) |
 
 - **The files are only one layer of protection.** They name what is known to be dangerous. Other libraries are missing, and so are members nobody has thought of.
   See [What tags do not see](IntroductionSecurity.md#4-what-tags-do-not-see).

@@ -21,6 +21,8 @@ public final class ConstructUse
 	@Nullable
 	private final Class<?>		targetClass;
 	private final Set<String>	directTags;
+	@Nullable
+	private final ConstructUse	cause;
 
 	/**
 	 * Uses are created by languages.
@@ -41,6 +43,23 @@ public final class ConstructUse
 		this.tags = tags;
 		this.targetClass = targetClass;
 		this.directTags = directTags;
+		this.cause = null;
+	}
+
+	/**
+	 * Creates a use that takes place because of another one
+	 */
+	ConstructUse(ConstructUse cause, AccessTarget target) {
+		this.text = cause.text;
+		this.node = cause.node;
+		this.expression = cause.expression;
+		this.construct = target.getConstruct();
+		this.kind = target.getKind();
+		this.tags = cause.tags;
+		Object instance = target.getInstance();
+		this.targetClass = instance == null || instance == AccessCall.UNKNOWN_VALUE ? null : instance.getClass();
+		this.directTags = tags.getTags(construct, targetClass, false);
+		this.cause = cause;
 	}
 
 	/**
@@ -94,6 +113,19 @@ public final class ConstructUse
 	 */
 	public Set<String> getTags(boolean effective) {
 		return effective ? tags.getEffectiveTags(directTags) : directTags;
+	}
+
+	/**
+	 * The use this one takes place because of, or {@code null} if the text itself contains it, see {@link Access#getCause()}
+	 */
+	@Nullable
+	public ConstructUse getCause() {
+		return cause;
+	}
+
+	@Nullable
+	Class<?> getTargetClass() {
+		return targetClass;
 	}
 
 	/**

@@ -111,7 +111,8 @@ public class ClassMembersTest
 		ConstructReport report = parser.getConstructs(script);
 		assertTrue(report.isComplete(), report::toString);
 		return report.getUses().stream()
-			.filter(use -> use.getKind() != AccessKind.REFERENCE)
+			// creating an object is also an access to the class, which is no member
+			.filter(use -> use.getKind() != AccessKind.REFERENCE && !(use.getConstruct() instanceof Class))
 			.map(ConstructUse::getTags)
 			.allMatch(tags -> tags.contains("allowed"));
 	}
@@ -166,7 +167,7 @@ public class ClassMembersTest
 
 	private static ParserBuilder createParserBuilder(ParserSettingsBuilder settings) {
 		settings.importClasses(Item.class, SubItem.class, Base.class).accessListener(access -> {
-			if (!access.getTags().contains("allowed")) {
+			if (!access.getTags().contains("allowed") && !(access.getConstruct() instanceof Class)) {
 				throw new SecurityException(access.getConstruct() + " is not allowed");
 			}
 		});

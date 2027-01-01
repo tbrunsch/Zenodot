@@ -46,11 +46,15 @@ public class AccessDescriptionTest
 	})
 	public void testExpression(String script, String expectedExpressions) throws Exception {
 		List<String> expressions = new ArrayList<>();
-		CodeParser parser = createParser(ParserSettingsBuilder.create().accessListener(access -> expressions.add(access.getExpression())));
+		CodeParser parser = createParser(ParserSettingsBuilder.create().accessListener(access -> {
+			if (access.getCause() == null) {
+				expressions.add(access.getExpression());
+			}
+		}));
 		parser.evaluate(script);
 		assertEquals(expectedExpressions, String.join("; ", expressions));
 		assertEquals(expectedExpressions, parser.getConstructs(script).getUses().stream()
-			.filter(use -> use.getKind() != AccessKind.REFERENCE)
+			.filter(use -> use.getKind() != AccessKind.REFERENCE && use.getCause() == null)
 			.map(ConstructUse::getExpression)
 			.collect(Collectors.joining("; ")));
 	}
@@ -76,7 +80,7 @@ public class AccessDescriptionTest
 			.accessListener(accesses::add));
 		String script = "new java.util.ArrayList<String>().clear();";
 		parser.evaluate(script);
-		List<TagAssignment> assignments = accesses.get(1).getTagAssignments();
+		List<TagAssignment> assignments = accesses.get(accesses.size() - 1).getTagAssignments();
 		assertEquals(Arrays.asList(
 				"deletion (Deletes data), assigned to java.util.List#clear(*), belongs to security",
 				"list, assigned to java.util.List#clear(*)",

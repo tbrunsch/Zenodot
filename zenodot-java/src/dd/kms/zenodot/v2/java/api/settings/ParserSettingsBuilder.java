@@ -1,6 +1,7 @@
 package dd.kms.zenodot.v2.java.api.settings;
 
 import dd.kms.zenodot.v2.core.access.AccessListener;
+import dd.kms.zenodot.v2.core.access.AccessTargetProvider;
 import dd.kms.zenodot.v2.core.eval.RunGuard;
 import dd.kms.zenodot.v2.java.api.ZenodotExtension;
 import dd.kms.zenodot.v2.java.api.tags.ClassMembers;
@@ -215,6 +216,19 @@ public final class ParserSettingsBuilder
 	 */
 	public ParserSettingsBuilder tagDescription(String tag, String description) {
 		return extension((grammar, resolver) -> resolver.tagDescription(tag, description));
+	}
+
+	/**
+	 * Registers what calls of a method or constructor, or accesses to another construct, cause depending on their arguments:
+	 * <pre>
+	 * accessTargets(App.class.getMethod("create", Class.class), call -&gt; Collections.singletonList(AccessTarget.call(call.getArgument(0))))
+	 * </pre>
+	 * With it, {@code app.create(Label.class)} is also an access to {@code Label} with the tags of that class. Like a tag, the provider also applies to
+	 * overriding methods, and {@code construct} can be {@link dd.kms.zenodot.v2.java.api.tags.ClassMembers}. In a report, only class literals and constant
+	 * expressions are known. For other values, the target is a {@link dd.kms.zenodot.v2.core.access.UnknownTarget}.
+	 */
+	public ParserSettingsBuilder accessTargets(Object construct, AccessTargetProvider provider) {
+		return extension((grammar, resolver) -> resolver.accessTargets(construct, provider));
 	}
 
 	public ParserSettings build() {

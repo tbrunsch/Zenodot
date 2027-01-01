@@ -2,7 +2,11 @@ package dd.kms.zenodot.v2.java.impl.interpreter;
 
 import com.google.common.collect.ArrayListMultimap;
 import com.google.common.collect.ListMultimap;
+import dd.kms.zenodot.v2.core.access.AccessCall;
 import dd.kms.zenodot.v2.core.access.AccessListener;
+import dd.kms.zenodot.v2.core.access.AccessTarget;
+import dd.kms.zenodot.v2.core.access.AccessTargetProvider;
+import dd.kms.zenodot.v2.core.access.AccessTargets;
 import dd.kms.zenodot.v2.core.access.Tags;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.grammar.Grammar;
@@ -18,6 +22,7 @@ import dd.kms.zenodot.v2.java.common.ReflectionUtils;
 import dd.kms.zenodot.v2.java.impl.utils.ClassUtils;
 import dd.kms.zenodot.v2.java.syntax.JavaGrammar;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -38,6 +43,7 @@ public final class ResolverConfiguration implements ResolverBuilder
 	private final ListMultimap<Class<? extends Node>, CompletionProvider<?>>		completionProviders			= ArrayListMultimap.create();
 	private final ListMultimap<StringLiteralKey, StringLiteralCompletionProvider>	stringLiteralProviders		= ArrayListMultimap.create();
 	private final Tags.Builder														tagsBuilder					= Tags.builder().inheritance(TagInheritance::getAncestors);
+	private final AccessTargets.Builder												accessTargetsBuilder		= AccessTargets.builder().inheritance(TagInheritance::getAncestors);
 	private final List<AccessListener>												accessListeners				= new ArrayList<>();
 
 	/**
@@ -53,9 +59,10 @@ public final class ResolverConfiguration implements ResolverBuilder
 	 */
 	private final Map<String, Optional<Class<?>>>				classesByName			= new ConcurrentHashMap<>();
 
-	private final Grammar	grammar;
-	private final Tags		tags;
-	private boolean			frozen;
+	private final Grammar		grammar;
+	private final Tags			tags;
+	private final AccessTargets	accessTargets;
+	private boolean				frozen;
 
 	public ResolverConfiguration(ParserSettings settings) {
 		GrammarBuilder grammarBuilder = JavaGrammar.builder();
@@ -66,6 +73,7 @@ public final class ResolverConfiguration implements ResolverBuilder
 		}
 		grammar = grammarBuilder.build();
 		tags = tagsBuilder.build();
+		accessTargets = accessTargetsBuilder.generalProvider(ResolverConfiguration::getCreatedClass).build();
 		frozen = true;
 	}
 
@@ -75,6 +83,20 @@ public final class ResolverConfiguration implements ResolverBuilder
 
 	public Tags getTags() {
 		return tags;
+	}
+
+	AccessTargets getAccessTargets() {
+		return accessTargets;
+	}
+
+	/**
+	 * Calling a constructor is also an access to the class. So a tag on the class applies to the creation of objects, without an exception to the
+	 * rule that members do not have the tags of their class.
+	 */
+	private static List<AccessTarget> getCreatedClass(AccessCall call) {
+		return call.getConstruct() instanceof Constructor
+			? Collections.singletonList(AccessTarget.call(((Constructor<?>) call.getConstruct()).getDeclaringClass()))
+			: Collections.emptyList();
 	}
 
 	@Nullable
@@ -197,6 +219,13 @@ public final class ResolverConfiguration implements ResolverBuilder
 	public ResolverBuilder tagDescription(String tag, String description) {
 		checkNotFrozen();
 		tagsBuilder.description(tag, description);
+		return this;
+	}
+
+	@Override
+	public ResolverBuilder accessTargets(Object construct, AccessTargetProvider provider) {
+		checkNotFrozen();
+		accessTargetsBuilder.provider(construct, provider);
 		return this;
 	}
 

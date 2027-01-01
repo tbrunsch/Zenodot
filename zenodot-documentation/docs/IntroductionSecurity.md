@@ -100,6 +100,8 @@ In the last three cases, the script never calls `delete()` itself. They are only
 need attention:
 
 - **Methods that call others**: if `delete()` is tagged, but the application has a method `deleteAll()` that calls it, then `deleteAll()` needs the tag, too.
+- **Methods whose effect depends on the arguments**: `app.create(Label.class)` is harmless, but `app.create(ScriptRunner.class)` is not. For such a method, the application can register what a call
+  really accesses, see [Accesses that depend on the arguments](ExtensionGuide.md#accesses-that-depend-on-the-arguments).
 - **Other libraries**: the class path of an application contains thousands of classes. The two files only cover Java and Zenodot. If a library can
   load files, execute scripts or call methods by their names, then the application has to tag it.
 - **Objects of the application**: a script can call `task.run()` for a `Runnable` of the application without a question, whatever it does.

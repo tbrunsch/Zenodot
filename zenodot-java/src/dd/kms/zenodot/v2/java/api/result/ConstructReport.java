@@ -41,7 +41,8 @@ public final class ConstructReport
 
 	/**
 	 * The uses of packages, classes, fields, methods, constructors and node classes of extensions, tagged or not, with
-	 * their source range and tags
+	 * their source range and tags. Calling a constructor is also an access to its class. Like other accesses that are caused by an access, it follows
+	 * that one, and {@link ConstructUse#getCause()} returns it.
 	 */
 	public List<ConstructUse> getUses() {
 		return uses;
@@ -70,8 +71,9 @@ public final class ConstructReport
 	}
 
 	/**
-	 * Returns false if uses may be missing, because the text has errors or because a member of an expression can,
-	 * under dynamic typing, only be resolved when the expression is evaluated
+	 * Returns false if uses may be missing, because the text has errors, because a member of an expression can,
+	 * under dynamic typing, only be resolved when the expression is evaluated, or because the target of an access is not known before
+	 * (see {@link dd.kms.zenodot.v2.core.access.UnknownTarget})
 	 */
 	public boolean isComplete() {
 		return errors.isEmpty() && !unresolvedUntilRuntime;

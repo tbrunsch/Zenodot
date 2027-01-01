@@ -1,7 +1,7 @@
 // Security tags for the public API of the java.* modules, Java 8 to 25. Load it with JavaTagFile.jdk().
 
-// The tags say what a call can cause, either directly or later without another tagged call. They serve to ask a user, to log
-// accesses or to find dangerous entries of an allow list.
+// The tags say what a call can cause, either directly or later without another tagged call. They serve to ask a user or to log
+// accesses.
 // They are no protection on their own, because the list cannot be complete.
 
 // Only opening a file or a connection has a tag, not each later read or write of the stream. Entries for all members (#*) also
@@ -26,6 +26,7 @@
 @tag global state -> security: Changes settings that the whole application uses, or ends the application
 @tag environment -> security: Reads properties of the system, the application or the user
 @tag desktop -> security: Uses the desktop outside of the application, e.g. mouse, clipboard and printers
+@tag unknown target -> security: Zenodot cannot tell what the access causes, because a value is not known yet or a provider has failed
 
 java.applet.Applet#getAudioClip(*)  file read, network access
 java.applet.Applet#getImage(*)      file read, network access

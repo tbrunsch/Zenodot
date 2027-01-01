@@ -566,6 +566,14 @@ Tags:
   A tag on a class does not apply to its members. A call through a super type also has the tags of the method that is executed (decided on
   2026-12-31): `Object o = channel; o.toString()` has the tags of `Channel.toString()`. Only the listener knows the class of the object, so the
   report after the analysis does not contain these tags.
+- **Accesses that depend on the arguments** (decided on 2027-01-01): a provider (`AccessTargetProvider`) is registered for a method or another construct and returns what a call really accesses, e.g. the class `ScriptRunner` for
+  `app.create(ScriptRunner.class)`.
+  - **The target is a second access** with its own tags, object and arguments. Rejected: adding the tags of the target to those of the method. Then nobody could see which of them belong to the target.
+  - **A provider returns constructs, no tags.** So the tags of the targets can be in a tag file, and the same rules apply as for an access in the text.
+  - **Unknown targets** are accesses, too, with the tag `unknown target` and the reason. Rejected: denying the call if the provider fails. The user decides, not Zenodot.
+  - **In the report**, only class literals, `null` and constant expressions are known, also for expressions: a variable of the host can have another value when the text is executed.
+- **Creating an object** (decided on 2027-01-01) is an access to the constructor, whose target is the class. So a tag on a class applies to its creation and that of its subclasses, no matter whether a script uses `new` or a method of the application.
+  Rejected: letting constructors inherit the tags of their class. This would be an exception to the rule that members do not have the tags of their class.
 - **Members of a class** (decided on 2026-12-31): `ClassMembers` stands for one member, all methods with a name or all members of a class. An access belongs
   to them if the object is an instance of the class and the class itself has the member, declared or inherited. The members are not listed when the tag is
   assigned. Rejected: "the declaring class is the class or a subclass of it". It would never find `toString()` of a class that does not override it, and

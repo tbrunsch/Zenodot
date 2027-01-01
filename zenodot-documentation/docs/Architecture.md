@@ -59,7 +59,7 @@ the nodes. It finds all its node handlers and completion providers in a `Resolve
 | `parselets` | Reusable parselets and nodes: literals, names, parentheses, calls, expression statements. |
 | `operators` | Unary and binary operator parselets and nodes, numeric operations for DSLs. |
 | `eval` | `Scope`, a minimal `Evaluator` with `EvaluationRun` for DSLs that do not need the Java layer, and the timeout and the cancellation of runs (`RunGuard`, `Watchdog`, `ExecutionAbortedError`, `AbortReason`), which the Java layer uses too. |
-| `access` | `Tags` (with a pluggable inheritance rule), `ConstructUse`, `AccessKind`, `Access` and `AccessListener`: uses of constructs, their tags, and the listeners called before an access. `TagFile` reads tags from a text file. Used by the Java layer and by DSLs. |
+| `access` | `Tags` (with a pluggable inheritance rule), `ConstructUse`, `AccessKind`, `Access` and `AccessListener`: uses of constructs, their tags, and the listeners called before an access. `AccessTargets` finds further accesses an access causes, and `TagRules` evaluates general rules. `TagFile` reads tags from a text file. Used by the Java layer and by DSLs. |
 
 ### Pratt parsing
 
@@ -421,6 +421,11 @@ a super type executes an overriding method, and `ClassMembers` such as "all memb
 inheritance function of `Tags` gets this class together with the construct. In analysis runs, the target is the declared type. Results carry the directly
 assigned tags; `Tags.getEffectiveTags` and `Access.getTags(true)` add the tags they belong to. `Tags.getTagAssignments` applies the same rule again to tell
 which of the constructs a tag has been assigned to.
+
+**Targets:** `AccessTargets` contains the providers (`AccessTargetProvider`) that tell what an access causes depending on its values. Its method `visit` walks from an access to its targets and their targets. Both callers
+use it: `Context.informListeners` at runtime and `Context.recordConstruct` in an analysis, where `KnownValues` returns the values that are written in the text. So the report and the listener cannot follow different
+rules. An error of a provider becomes an `UnknownTarget`, and so does a chain of more than 10 targets, because `Method.invoke` can call itself. The Java layer registers one provider itself: the target of a
+constructor is its class (`ResolverConfiguration.getCreatedClass`). The providers of a construct are cached in `AccessTargets`, because they are searched with the same inheritance function as tags.
 
 An access has two nodes: the name of the member, to which errors refer, and the whole expression, which an application can show (`ConstructUse.getExpression`).
 

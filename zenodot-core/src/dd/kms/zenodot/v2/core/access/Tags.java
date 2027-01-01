@@ -112,6 +112,9 @@ public final class Tags
 	 * @param effective		if true, the tags the tags belong to are added
 	 */
 	public Set<String> getTags(Object construct, @Nullable Class<?> targetClass, boolean effective) {
+		if (construct instanceof UnknownTarget) {
+			return effective ? getEffectiveTags(Collections.singleton(UnknownTarget.TAG)) : Collections.singleton(UnknownTarget.TAG);
+		}
 		if (tagsByConstruct.isEmpty()) {
 			return Collections.emptySet();
 		}
@@ -127,6 +130,9 @@ public final class Tags
 	 * several of these constructs, then the list contains it several times. The parameters are those of {@link #getTags(Object, Class, boolean)}.
 	 */
 	public List<TagAssignment> getTagAssignments(Object construct, @Nullable Class<?> targetClass) {
+		if (construct instanceof UnknownTarget) {
+			return Collections.singletonList(createTagAssignment(UnknownTarget.TAG, construct));
+		}
 		if (tagsByConstruct.isEmpty()) {
 			return Collections.emptyList();
 		}
@@ -136,11 +142,14 @@ public final class Tags
 		List<TagAssignment> assignments = new ArrayList<>();
 		for (Object taggedConstruct : taggedConstructs) {
 			for (String tag : tagsByConstruct.getOrDefault(taggedConstruct, Collections.emptySet())) {
-				Set<String> parentTags = getEffectiveTags(parentTagsByTag.getOrDefault(tag, Collections.emptySet()));
-				assignments.add(new TagAssignment(tag, taggedConstruct, getDescription(tag), parentTags));
+				assignments.add(createTagAssignment(tag, taggedConstruct));
 			}
 		}
 		return Collections.unmodifiableList(assignments);
+	}
+
+	private TagAssignment createTagAssignment(String tag, Object construct) {
+		return new TagAssignment(tag, construct, getDescription(tag), getEffectiveTags(getParentTags(tag)));
 	}
 
 	/**

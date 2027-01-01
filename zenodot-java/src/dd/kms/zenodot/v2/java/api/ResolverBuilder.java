@@ -1,6 +1,7 @@
 package dd.kms.zenodot.v2.java.api;
 
 import dd.kms.zenodot.v2.core.access.AccessListener;
+import dd.kms.zenodot.v2.core.access.AccessTargetProvider;
 import dd.kms.zenodot.v2.core.common.Nullable;
 import dd.kms.zenodot.v2.core.nodes.Node;
 import dd.kms.zenodot.v2.java.api.completion.CompletionProvider;
@@ -58,6 +59,17 @@ public interface ResolverBuilder
 	 * {@link dd.kms.zenodot.v2.core.access.TagAssignment#getDescription()}.
 	 */
 	ResolverBuilder tagDescription(String tag, String description);
+
+	/**
+	 * Registers what calls of a method or constructor, or accesses to another construct, cause depending on their arguments:
+	 * <pre>
+	 * accessTargets(App.class.getMethod("create", Class.class), call -&gt; Collections.singletonList(AccessTarget.call(call.getArgument(0))))
+	 * </pre>
+	 * With it, {@code app.create(Label.class)} is also an access to {@code Label} with the tags of that class. Like a tag, the provider also applies to
+	 * overriding methods, and {@code construct} can be {@link dd.kms.zenodot.v2.java.api.tags.ClassMembers}. In a report, only class literals and constant
+	 * expressions are known. For other values, the target is a {@link dd.kms.zenodot.v2.core.access.UnknownTarget}.
+	 */
+	ResolverBuilder accessTargets(Object construct, AccessTargetProvider provider);
 
 	/**
 	 * Adds a listener that is informed at runtime before the script accesses a construct, tagged or not
