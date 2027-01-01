@@ -7,7 +7,33 @@ Script, Java 8, Java > 8, Extras, Tags, Agents, Docs.
 
 ## P1: run typical agent scripts safely
 
-All items are implemented.
+One item is open, the most important one of the backlog. It needs a design first.
+
+### Tags that depend on the arguments
+
+Theme: Security, Tags. Contains the former item "Reflection providers" (see Concept, [Reflection](Concept.md#reflection)).
+
+**Problem:** tags are assigned to a method, but how dangerous a call is can depend on its arguments. Example: an application creates all its
+components with one method. `app.create(Label.class)` is normal. `app.create(FileImporter.class)` needs attention. `app.create(ScriptRunner.class)` is
+critical: a component that executes scripts of another language gets around all checks of Zenodot. One tag for `create` is either too
+strict or misses the critical calls. `Method.invoke` has the same problem.
+
+**Today:** a listener can check `Access.getArguments()`, but each listener has to do this itself, and `AllowList` only looks at the tags of the method.
+
+**Idea:** a provider is registered for a method. Before the call, it gets the object and the arguments and returns what is really accessed, e.g. the class
+`ScriptRunner` for `app.create(ScriptRunner.class)`. The tags of this class can be in the tag file, so the file still shows all rules.
+
+**To decide:**
+- **Result of a provider:** constructs, tags or both? For `URL.openStream()`, which reads a file or uses the network, there is no construct to return.
+- **Effect on an allow list:** adding the tags of the target to those of the method is not enough. If `create` is allowed, it would stay allowed for a class without a
+  tag. Proposal: the target is a second access, and both must be allowed.
+- **Check before the execution:** `getConstructs()` and `AllowList.check` do not know all arguments. Can they use those that are fixed in the text, e.g. `ScriptRunner.class`? For the
+  others, the report should say that the target is unknown, and an allow list should reject the text or leave the decision to the host.
+- **Errors:** if a provider fails or cannot determine the target, the access should be denied.
+- **Arguments in several forms:** a method can also accept a name or an id instead of the class. The provider has to translate them like the application does.
+- **Arguments that change:** e.g. a list can be changed by another thread between the check and the call.
+
+**Limit:** the provider only sees the creation. An object that already exists can be dangerous, too, so methods such as `ScriptRunner.setScript` need their own tags.
 
 ## Next: documentation of the architecture
 
@@ -31,7 +57,6 @@ application against scripts.
 |---|---|---|
 | Packages in tag files | Tags | There is no entry for all classes of a package. A placeholder like `ClassMembers` would be easy to add, but it allows too much: `java.lang` contains `Runtime` and `ProcessBuilder`. |
 | Fields that can only be read | Tags | A tag on a field applies to reading and writing. An entry form such as `Channel#unit (read)` would need tags that depend on the `AccessKind`. For now, a host needs its own listener for this. |
-| Reflection providers | Tags | See Concept, [Reflection](Concept.md#reflection). Zenodot ships a provider for `java.lang.reflect`; external modules register providers for their own reflective APIs. Replaces the former item "Tags for reflective calls". |
 | Patterns in `switch` | Java > 8 | Java 21: type patterns (`case String s ->`), `case null`, guards (`when`) and record patterns. Needs exhaustiveness over types. The variables of `instanceof` patterns (`PatternVariables`) can be reused. |
 | `?.` module | Extras | An example exists in `SafeNavigationExtensionTest`. Ranked above the other extras because it is often useful. |
 | Configurable class loader | Security | Class lookups use the class loader of Zenodot (`ClassUtils.loadClass`). A host could restrict which classes a script can name. Static initialization on lookup is solved. |

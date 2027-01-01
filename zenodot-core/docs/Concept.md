@@ -589,7 +589,8 @@ Tags:
 
 ### Reflection
 
-Decided on 2026-12-22, not implemented yet.
+Decided on 2026-12-22, not implemented yet. The design will be extended to all methods whose effect depends on the arguments, see
+[Backlog](Backlog.md#tags-that-depend-on-the-arguments).
 
 A reflection provider is registered for a reflective method such as `Method.invoke`. At runtime, before the call, it
 gets the receiver and the arguments and returns the construct that is actually accessed, e.g. the `Method` object
