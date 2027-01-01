@@ -7,38 +7,6 @@ Script, Java 8, Java > 8, Extras, Tags, Agents, Docs.
 
 ## P1: run typical agent scripts safely
 
-The first item comes first, because its results show which of the other items matter.
-
-### Evidence of maturity
-
-Theme: Security, Script, Agents.
-
-**Goal:** Zenodot shall be an alternative (not a replacement) to Groovy where security matters, above all when an AI agent executes scripts. A team that decides about this, and that delivers it with its product, needs evidence that Zenodot is mature.
-
-**Problem:** the existing tests check single constructs. Their number says little: 20,088 of the 23,376 tests in `zenodot-java-tests` are permutations of binary operators. Hardly any test shows that the constructs work together in a longer script, and most expected values
-were written by the same people as the code.
-
-Each question of a sceptical reader needs its own evidence. The first two come first, because the others can use their scripts. Decided on 2027-01-01:
-
-- **Does it compute the right results? Script collection:** scripts for common tasks, in the new module `zenodot-script-tests`. The test compiles each one with `javac`, too, and both results must be equal. So Java decides what is right, not the author of the test. A harmless
-  script must not cause a question to the user. Scripts that use something unsupported have a folder of their own and must lead to the documented error.
-- **Does it understand what an agent writes? Success rate:** an agent without knowledge of Zenodot solves 30 tasks, half with the JDK, half with an invented API for measurement data. Each task has fixed input data and an expected result from a reference solution in Java. There are three
-  variants: Zenodot with the instructions for agents, Zenodot without the hint that classes cannot be declared, and Groovy. Groovy is only a reference and not part of the build.
-
-**Criteria** for Zenodot with the instructions, fixed before the measurement:
-- The script returns the expected result at the first attempt: at least 27 of 30.
-- After at most two corrections, using only the error message: at least 29 of 30.
-- A valid script gives a different result than in Java, or a harmless one causes a question: never.
-
-**Rules for credible results:**
-- The tasks and scripts are written without knowledge of Zenodot, and the tasks are fixed before the measurement.
-- Scripts that fail are counted and published together with the successes. A misunderstood task is a failure as well, but it is listed separately.
-- If bugs are fixed after the measurement, the report shows both results. Only the original one is the success rate.
-
-The report becomes `ScriptReport.md` in `zenodot-documentation/docs`. Afterwards, the comparison with Groovy in the `README.md` has to be checked: it calls Groovy "probably also much more reliable".
-
-The other questions are items of their own: [Further evidence of maturity](#further-evidence-of-maturity).
-
 ### Remembered decisions
 
 Theme: Security, Agents.
@@ -68,10 +36,13 @@ Theme: Security, Agents.
 
 ### Further evidence of maturity
 
-These items use the scripts of [Evidence of maturity](#evidence-of-maturity).
+**Goal:** Zenodot shall be an alternative (not a replacement) to Groovy where security matters, above all when an AI agent executes scripts. A team that decides about this, and that delivers it with its product, needs evidence that Zenodot is mature.
+
+The first part is done: a collection of scripts that are compared with Java (`zenodot-script-tests`) and the success rate of an agent ([report](../../zenodot-documentation/docs/ScriptReport.md)). The other items can use these scripts.
 
 | Item | Theme | Note |
 |---|---|---|
+| Harder tasks | Script, Agents | In the first measurement, all 30 scripts ran at the first attempt, so the tasks were too easy to find limits. Longer tasks, streams, and a second, weaker model would say more. |
 | Robustness | Script | Scripts of the collection with deleted, swapped and inserted tokens. The result is an error with a position, but never an internal exception or an endless loop. |
 | Operation | Script | The collection in several threads and for hours without growing memory, run times compared with Groovy, and the test suite with Java 8, 11, 17 and the latest version, automatically for each commit. So far, it only runs with one version. |
 | Attacks by others | Security | The attacks of `TagBypassTest`, extended by people or agents who did not develop Zenodot. |
