@@ -176,7 +176,9 @@ final class JavaHandlers
 	}
 
 	/**
-	 * Returns {@code this} as target for unqualified members, or its type if {@code this} is {@code null}
+	 * Returns {@code this} as target for unqualified members. If {@code this} is {@code null}, only static members can be used. Before the
+	 * execution, its type is returned then, so that only these are offered and accepted. During the execution, {@code toString()} fails
+	 * with the same {@link NullPointerException} as {@code this.toString()}.
 	 */
 	@Nullable
 	private static Value getThisTarget(Context ctx) {
@@ -184,7 +186,7 @@ final class JavaHandlers
 		if (thisValue.getDeclaredClass() == null) {
 			return null;
 		}
-		return thisValue.getObjectOrIndeterminate() == null ? Value.ofType(thisValue.getDeclaredType()) : thisValue;
+		return thisValue.getObjectOrIndeterminate() == null && !ctx.isExecution() ? Value.ofType(thisValue.getDeclaredType()) : thisValue;
 	}
 
 	private static Value evaluateQualifier(Context ctx, Node node) {

@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -131,6 +132,22 @@ public class CodeExecutionTest
 		assertEquals(4, parser.evaluate("return ((String) object).length();", testInstance));
 		// the overload is selected by the declared type, like in Java
 		assertEquals(true, parser.evaluate("Object o = new char[]{ 'a' }; return String.valueOf(o).startsWith(\"[C@\");", testInstance));
+	}
+
+	/**
+	 * Without an object for {@code this}, only static members can be used. Others fail like those of any other object that is {@code null}.
+	 */
+	@Test
+	public void testUnqualifiedMembersWithoutThis() throws ParseException {
+		CodeParser parser = createParser();
+		for (String code : new String[]{ "return toString();", "return this.toString();", "return counter;", "return this.counter;" }) {
+			CompiledExpression compiled = parser.compileForType(code, TestClass.class);
+			EvaluationException e = assertThrows(EvaluationException.class, () -> compiled.evaluate(null), code);
+			assertInstanceOf(NullPointerException.class, e.getCause(), code);
+		}
+		assertEquals(2, parser.compileForType("return max(1, 2);", Math.class).evaluate(null));
+		assertEquals(Math.PI, parser.compileForType("return PI;", Math.class).evaluate(null));
+		assertThrows(SemanticException.class, () -> parser.evaluate("return unknown();", null));
 	}
 
 	@Test
