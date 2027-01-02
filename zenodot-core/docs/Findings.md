@@ -669,7 +669,7 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   - 23 of the 24 cases of `ReflectionTargetsTest` fail without the providers for reflection; the other one checks that errors stay the same.
   - Cost with a listener and the JDK tag file (Java 25, one run each, minimum of 12 rounds): 1.8 instead of 1.6 µs for `new StringBuilder()`, 2.4 instead of 2.0 µs for `new ArrayList<String>()`, because the class is a second access. The
     call of a method takes 1.1 µs before and after. The reports do not take longer.
-- Scripts with random changes (2027-01-02), `RobustnessTest`. Five bugs were found and fixed:
+- Scripts with random changes (2027-01-02), `RobustnessTest`. Eight bugs were found and fixed:
   - Java ignores invisible characters in names (`Character.isIdentifierIgnorable`, verified with javac 8 and 17, also in keywords). Zenodot treated them as part of the name, so two names that look the same were different.
   - `List<>` was accepted as the type of a variable. The diamond operator is only allowed when an object is created.
   - If a lambda returned a value that does not fit the type inferred from the target, the execution threw a `SemanticException` instead of a `ClassCastException` that the script can catch. The analysis does not notice this error, in contrast to javac.

@@ -38,12 +38,11 @@ Theme: Security, Agents.
 
 **Goal:** Zenodot shall be an alternative (not a replacement) to Groovy where security matters, above all when an AI agent executes scripts. A team that decides about this, and that delivers it with its product, needs evidence that Zenodot is mature.
 
-The first part is done: a collection of scripts that are compared with Java (`zenodot-script-tests`) and the success rate of an agent ([report](../../zenodot-documentation/docs/ScriptReport.md)). The other items can use these scripts.
+The first part is done: a collection of scripts that are compared with Java (`zenodot-script-tests`) and the success rate of an agent ([report](../../zenodot-documentation/docs/ScriptReport.md)). Scripts with random changes are done as well ([report](../../zenodot-documentation/docs/RobustnessReport.md)). The other items can use these scripts.
 
 | Item | Theme | Note |
 |---|---|---|
 | Harder tasks | Script, Agents | In the first measurement, all 30 scripts ran at the first attempt, so the tasks were too easy to find limits. Longer tasks, streams, and a second, weaker model would say more. |
-| Robustness | Script | Scripts of the collection with random changes, e.g. deleted, swapped and inserted tokens. Some of them are still valid. So each one ends with an error that has a position inside the text, with a normal result, or with an abort by the timeout, but never with an internal exception, and it never hangs. |
 | A result is required | Script, Agents | If the answer of an agent is cut off between two statements, the rest is often a valid script without `return`. It is executed and returns `null`. A setting could require a result, and the check before the execution would report that the end of the script can be reached without a `return`. Needs its own design: what counts as reachable, e.g. after `while (true)`, and whether it applies to methods as well. |
 | Operation | Script | The collection in several threads and for hours without growing memory, run times compared with Groovy, and the test suite with Java 8, 11, 17 and the latest version, automatically for each commit. So far, it only runs with one version. |
 | Attacks by others | Security | The attacks of `TagBypassTest`, extended by people or agents who did not develop Zenodot. |

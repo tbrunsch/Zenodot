@@ -20,7 +20,8 @@ For comparison, the agent also solved the tasks in Groovy 2.4.12, an older versi
 - **One model only.** The same model wrote the tasks, the solutions and the scripts. Another model, above all a weaker one, may have more problems.
 - **The scripts are short.** They have 13 to 108 lines, half of them at most 31.
 - **Nothing about attacks.** All tasks are harmless. The [Introduction to Security](IntroductionSecurity.md) describes how to protect an application.
-- **Nothing about invalid scripts**, run times, memory or several threads. The [Backlog](../../zenodot-core/docs/Backlog.md#further-evidence-of-maturity) contains items for this.
+- **Nothing about invalid scripts.** The report about [scripts with errors](RobustnessReport.md) covers them.
+- **Nothing about run times**, memory or several threads. The [Backlog](../../zenodot-core/docs/Backlog.md#further-evidence-of-maturity) contains items for this.
 
 ## How it was measured
 
