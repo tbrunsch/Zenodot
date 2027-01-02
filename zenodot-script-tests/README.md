@@ -1,3 +1,16 @@
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
+# Table of Contents
+
+- [Zenodot Script Tests](#zenodot-script-tests)
+  - [How the test works](#how-the-test-works)
+  - [Changed scripts](#changed-scripts)
+  - [Scripts](#scripts)
+  - [Measurement API](#measurement-api)
+  - [Adding a script](#adding-a-script)
+
+<!-- END doctoc generated TOC please keep comment here to allow auto update -->
+
 # Zenodot Script Tests
 
 Most tests of Zenodot check single constructs. This module checks whether longer scripts work: does Zenodot execute them like Java, and do harmless scripts run without a question to the user?
