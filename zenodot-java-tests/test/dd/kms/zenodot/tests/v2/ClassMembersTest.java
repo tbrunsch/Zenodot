@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -140,6 +141,29 @@ public class ClassMembersTest
 			.build()).variables(createVariables()).createCodeParser();
 		assertThrows(EvaluationException.class, () -> parser.evaluate("stringConsumer.accept(\"a\");"));
 		assertThrows(EvaluationException.class, () -> parser.evaluate("consumer.accept(\"a\");"));
+	}
+
+	/**
+	 * {@code StringConsumer} contains {@code accept(Object)}, which the compiler has generated and which calls {@code accept(String)}
+	 */
+	@ParameterizedTest
+	@ValueSource(strings = {
+		"Object o = \"a\"; stringConsumer.accept(o);",
+		"stringConsumer.getClass().getMethod(\"accept\", Object.class).invoke(stringConsumer, \"a\");",
+		"java.util.function.Consumer<Object> c = stringConsumer::accept; c.accept(\"a\");"
+	})
+	public void testTagOfBridgedMethod(String script) throws Exception {
+		List<String> accesses = new ArrayList<>();
+		CodeParser parser = Parsers.createParserBuilder(ParserSettingsBuilder.create()
+			.tag(StringConsumer.class.getMethod("accept", String.class), "forbidden")
+			.accessListener(access -> {
+				if (access.getTags().contains("forbidden")) {
+					accesses.add(access.toString());
+				}
+			})
+			.build()).variables(createVariables()).createCodeParser();
+		parser.evaluate(script);
+		assertFalse(accesses.isEmpty());
 	}
 
 	/**

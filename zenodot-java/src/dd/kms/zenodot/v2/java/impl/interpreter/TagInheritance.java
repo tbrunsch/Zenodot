@@ -16,7 +16,8 @@ import java.util.*;
  * <ul>
  *     <li>A class inherits the tags of its supertypes.</li>
  *     <li>A method inherits the tags of the methods it overrides. If the class of the object is known, then the method that is
- *     executed counts, too: a call of {@code Object.toString()} on a {@code Channel} has the tags of {@code Channel.toString()}.</li>
+ *     executed counts, too: a call of {@code Object.toString()} on a {@code Channel} has the tags of {@code Channel.toString()}. The same
+ *     holds for a method the compiler has generated to call another one (bridge method).</li>
  *     <li>A member has the tags of all {@link ClassMembers} that contain it. It does not inherit the tags of its class.</li>
  * </ul>
  */
@@ -48,8 +49,11 @@ final class TagInheritance
 		versions.add(member);
 		if (member instanceof Method) {
 			Method executedMethod = getExecutedMethod((Method) member, clazz);
-			versions.add(executedMethod);
-			for (Method method : new Method[]{ executedMethod, (Method) member }) {
+			List<Method> methods = new ArrayList<>(Arrays.asList(executedMethod, (Method) member));
+			// a script can get a bridge method with reflection
+			methods.addAll(ReflectionUtils.getBridgedMethods((Method) member, clazz));
+			versions.addAll(methods);
+			for (Method method : methods) {
 				// seen from an enum, Comparable.compareTo has another parameter type than seen from Enum, so both classes are needed
 				versions.addAll(ReflectionUtils.getBaseMethods(method));
 				versions.addAll(ReflectionUtils.getBaseMethods(method, clazz));

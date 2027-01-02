@@ -125,6 +125,44 @@ public class ReflectionUtils
 		}
 	}
 
+	/**
+	 * Returns the methods of {@code clazz} and its super classes that {@code method} may forward to if it is a bridge method, otherwise an empty
+	 * list. The compiler generates such methods: {@code class Printer implements Consumer<String>} contains {@code accept(Object)}, which
+	 * calls {@code accept(String)}.
+	 *
+	 * @param clazz	the declaring class of the method or a subclass, which can override the method that is called
+	 */
+	public static List<Method> getBridgedMethods(Method method, Class<?> clazz) {
+		List<Method> bridgedMethods = new ArrayList<>();
+		if (!method.isBridge()) {
+			return bridgedMethods;
+		}
+		for (Class<?> c = clazz; c != null; c = c.getSuperclass()) {
+			for (Method candidate : c.getDeclaredMethods()) {
+				if (!candidate.isSynthetic() && isBridgeTo(method, candidate)) {
+					bridgedMethods.add(candidate);
+				}
+			}
+		}
+		return bridgedMethods;
+	}
+
+	private static boolean isBridgeTo(Method bridge, Method method) {
+		if (!bridge.getName().equals(method.getName())
+			|| bridge.getParameterCount() != method.getParameterCount()
+			|| !bridge.getReturnType().isAssignableFrom(method.getReturnType())) {
+			return false;
+		}
+		Class<?>[] bridgeTypes = bridge.getParameterTypes();
+		Class<?>[] types = method.getParameterTypes();
+		for (int i = 0; i < types.length; i++) {
+			if (!bridgeTypes[i].isAssignableFrom(types[i])) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	public static boolean isOverriddenBy(Executable baseExecutable, Executable potentialOverride) {
 		return isOverriddenBy(baseExecutable, potentialOverride, potentialOverride.getDeclaringClass());
 	}
