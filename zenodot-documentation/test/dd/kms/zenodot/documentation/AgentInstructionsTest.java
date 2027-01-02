@@ -36,6 +36,16 @@ public class AgentInstructionsTest
 		assertEquals(Arrays.asList(6, 8), result);
 	}
 
+	/**
+	 * The rest of a script that has been cut off between two statements is valid
+	 */
+	@Test
+	public void testCutOffScript() throws Exception {
+		String script = "List<Integer> values = new ArrayList<>(); values.add(1); return values;";
+		assertEquals(Arrays.asList(1), parser.evaluate(script));
+		assertNull(parser.evaluate(script.substring(0, script.indexOf("return"))));
+	}
+
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', value = {
 		"class A { int i; }                                             | Class declarations are not supported",
