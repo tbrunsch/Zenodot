@@ -321,6 +321,10 @@ final class Operators
 			if (sourceClass != declaredClass && Conversions.isAssignable(declaredClass, targetClass)) {
 				return JavaHandlers.failedCast(ctx, node, sourceType, targetType);
 			}
+			if (ctx.isExecution() && !ctx.isUseRuntimeTypes()) {
+				// the analysis has accepted the assignment, because it did not know all type arguments, e.g. for the result of a lambda
+				return JavaHandlers.failedCast(ctx, node, sourceType, targetType);
+			}
 			throw ctx.typeError(node, "Cannot assign a value of type '" + sourceType.getName() + "' to type '" + targetType.getName() + "'", value);
 		}
 		if (object == Value.INDETERMINATE) {

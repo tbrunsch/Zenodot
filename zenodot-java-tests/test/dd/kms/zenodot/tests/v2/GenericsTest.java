@@ -56,6 +56,18 @@ public class GenericsTest
 	}
 
 	/**
+	 * The analysis does not notice that the lambda returns a wrong type. The execution must not report it as an error of the text, because
+	 * side effects may have happened.
+	 */
+	@Test
+	public void testWrongResultOfLambda() throws ParseException {
+		String code = "Map<String, Channel> m = Arrays.asList(1).stream().collect(java.util.stream.Collectors.toMap(i -> \"a\", i -> i));";
+		EvaluationException e = assertThrows(EvaluationException.class, () -> createParser().evaluate(code, new TestClass()));
+		assertInstanceOf(ClassCastException.class, e.getCause());
+		assertResult("caught",	"try { " + code + " } catch (ClassCastException e) { return \"caught\"; } return null;");
+	}
+
+	/**
 	 * The compiler cannot infer the type arguments of a declaration
 	 */
 	@Test
