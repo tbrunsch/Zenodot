@@ -180,12 +180,13 @@ public class RobustnessTest
 	}
 
 	/**
-	 * Zenodot skips some checks of Java on purpose, but every valid Java script must run
+	 * Zenodot skips some checks of Java on purpose, but every valid Java script must run. {@link JavaSource} moves imports to the start, so
+	 * {@code javac} cannot tell whether they are in the wrong place.
 	 */
 	private void compareWithJavac(ScriptChange change, @Nullable ParseException error) throws Exception {
 		String javaError = getJavaError(change);
 		count("javac " + (javaError == null ? "accepts" : "rejects") + ", Zenodot " + (error == null ? "accepts" : "rejects"));
-		if (javaError == null && error != null) {
+		if (javaError == null && error != null && !error.getMessage().endsWith("Imports must be at the start of the script")) {
 			failures.add("Only rejected by Zenodot: " + change + "\n\t" + toLine(error.getMessage()));
 		} else if (javaError != null && error == null) {
 			details.add("ONLY JAVAC REJECTS\t" + change + "\t" + toLine(javaError));
@@ -250,10 +251,10 @@ public class RobustnessTest
 	 * Zenodot uses these exceptions for states that should be impossible. A script can only get them from a method of Java.
 	 */
 	private static boolean isInternalError(ParseException e) {
-		if (e.getMessage().toLowerCase(Locale.ENGLISH).contains("internal error")) {
-			return true;
-		}
 		Throwable cause = e.getCause();
+		if (cause == null) {
+			return e.getMessage().toLowerCase(Locale.ENGLISH).contains("internal error");
+		}
 		boolean isSuspicious = cause instanceof IllegalStateException || cause instanceof AssertionError;
 		return isSuspicious && cause.getStackTrace().length > 0 && cause.getStackTrace()[0].getClassName().startsWith("dd.kms.zenodot.v2.");
 	}
