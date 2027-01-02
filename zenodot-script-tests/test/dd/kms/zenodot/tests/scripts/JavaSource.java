@@ -7,14 +7,14 @@ import java.util.regex.Pattern;
 
 /**
  * Turns a script into a Java class, so that {@code javac} can compile it: the methods of the script become static methods, its statements
- * the method {@code run()}. If a method uses a variable of the script, the variable becomes a field. A script that is taken apart in a wrong
- * way does not compile, so this cannot lead to a wrong result without notice.
+ * the method {@code run()}. If a method behind a variable of the script uses it, the variable becomes a field. A script that is
+ * taken apart in a wrong way does not compile, so this cannot lead to a wrong result without notice.
  */
 final class JavaSource
 {
 	private static final String		MODIFIERS	= "(?:(?:public|private|static|final)\\s+)*";
 	private static final String		TYPE		= "[\\w.]+(?:\\s*<[^(={;]*>)?(?:\\s*\\[\\s*])*";
-	private static final Pattern	COMMENT		= Pattern.compile("^\\s*(?://[^\\n]*(?:\\n|$)|/\\*.*?\\*/)", Pattern.DOTALL);
+	private static final Pattern	COMMENT		= Pattern.compile("^\\s*(?://[^\\n\\r]*(?:[\\n\\r]|$)|/\\*.*?\\*/)", Pattern.DOTALL);
 	private static final Pattern	METHOD		= Pattern.compile("(?!(?:new|return|else)\\b)" + MODIFIERS + "(" + TYPE + "\\s+\\w+\\s*\\([^)]*\\)\\s*(?:throws\\s[^{]+)?\\{.*})", Pattern.DOTALL);
 	private static final Pattern	VARIABLE	= Pattern.compile("(?!return\\b)(?:final\\s+)?(" + TYPE + ")\\s+(\\w+)\\s*=\\s*(.*)", Pattern.DOTALL);
 
@@ -25,6 +25,8 @@ final class JavaSource
 		StringBuilder scriptImports = new StringBuilder();
 		StringBuilder members = new StringBuilder();
 		List<String> statements = new ArrayList<>();
+		// the methods before each statement end at this position of "members"
+		List<Integer> precedingMembers = new ArrayList<>();
 		for (String part : split(script)) {
 			String code = removeLeadingComments(part);
 			Matcher method = METHOD.matcher(code);
@@ -34,12 +36,15 @@ final class JavaSource
 				members.append("static ").append(method.group(1)).append('\n');
 			} else {
 				statements.add(code);
+				precedingMembers.add(members.length());
 			}
 		}
 		StringBuilder body = new StringBuilder();
-		for (String statement : statements) {
+		String methods = members.toString();
+		for (int i = 0; i < statements.size(); i++) {
+			String statement = statements.get(i);
 			Matcher variable = VARIABLE.matcher(statement);
-			if (variable.matches() && Pattern.compile("\\b" + variable.group(2) + "\\b").matcher(members).find()) {
+			if (variable.matches() && Pattern.compile("\\b" + variable.group(2) + "\\b").matcher(methods.substring(precedingMembers.get(i))).find()) {
 				String type = variable.group(1);
 				String initializer = variable.group(3);
 				members.append("static ").append(type).append(' ').append(variable.group(2)).append(";\n");
@@ -67,7 +72,7 @@ final class JavaSource
 			char c = script.charAt(pos);
 			int end = pos + 1;
 			if (script.startsWith("//", pos)) {
-				end = endOf(script, "\n", pos);
+				end = endOfLine(script, pos);
 			} else if (script.startsWith("/*", pos)) {
 				end = endOf(script, "*/", pos + 2);
 			} else if (c == '"' || c == '\'') {
@@ -77,7 +82,7 @@ final class JavaSource
 			} else if (c == ')' || c == ']' || c == '}') {
 				depth--;
 			}
-			boolean isInitializer = c == '}' && script.substring(end).trim().startsWith(";");
+			boolean isInitializer = c == '}' && removeBlanks(script.substring(end)).startsWith(";");
 			if (depth == 0 && (c == ';' || c == '}' && !isInitializer)) {
 				parts.add(script.substring(start, end));
 				start = end;
@@ -86,6 +91,14 @@ final class JavaSource
 		}
 		parts.add(script.substring(start));
 		return parts;
+	}
+
+	private static int endOfLine(String script, int pos) {
+		int end = pos;
+		while (end < script.length() && script.charAt(end) != '\n' && script.charAt(end) != '\r') {
+			end++;
+		}
+		return end;
 	}
 
 	private static int endOf(String script, String terminator, int pos) {
@@ -109,6 +122,13 @@ final class JavaSource
 			code = code.substring(comment.end());
 			comment = COMMENT.matcher(code);
 		}
-		return code.trim();
+		return removeBlanks(code);
+	}
+
+	/**
+	 * In contrast to {@code trim()}, this keeps control characters, which are no valid Java
+	 */
+	private static String removeBlanks(String code) {
+		return code.replaceAll("^\\s+|\\s+$", "");
 	}
 }

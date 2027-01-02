@@ -13,6 +13,25 @@ An AI agent wrote the scripts, and they are stored exactly as the agent wrote th
 
 So Java decides which result is right, not the author of the test.
 
+## Changed scripts
+
+`RobustnessTest` executes the scripts with random changes, as they can be caused by an agent that makes mistakes or an answer that is cut off: tokens or single characters are deleted, inserted, replaced or swapped, or the rest of the script is missing. `ScriptChange` contains all kinds of changes.
+
+Each changed script must end in one of three ways: with an error whose position is inside the text, with a normal result, or with an abort by the timeout. Everything else is a bug in Zenodot, e.g. an internal exception or a run that does not end. Code completion and the other functions for editors are called as well, at the position of the change.
+
+In each build, the test uses the same 2,200 changes. A failure names the script, the number of the change and the seed. System properties lead to other changes:
+
+| Property | Meaning | Default |
+|---|---|---|
+| `robustness.changes` | Number of changes for each of the 50 scripts | 44 |
+| `robustness.seed` | Another seed leads to other changes | 1 |
+| `robustness.javac` | How many of the changes are also checked by `javac` for each script. If `javac` accepts one of them, Zenodot must accept it, too. | 0 |
+| `robustness.tolerance` | How many milliseconds after its timeout a run may end | 10000 |
+| `robustness.threads` | Number of threads | 4 |
+| `robustness.report` | A file for the numbers and for the scripts that are worth a look | none |
+
+For example, `mvn test -pl zenodot-script-tests -am -Dtest=RobustnessTest -Dsurefire.failIfNoSpecifiedTests=false -Drobustness.changes=220 -Drobustness.seed=2` checks 11,000 changes.
+
 ## Scripts
 
 The folders are in `resources/scripts`:
