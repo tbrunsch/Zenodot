@@ -60,6 +60,7 @@ public final class Tokenizer
 			return new Token(TokenType.UNKNOWN, character, position, position + 1, "Unexpected character '" + character + "'", false);
 		}
 		int end = bestMatch.getEnd();
-		return new Token(bestRule.getType(), text.subSequence(position, end).toString(), position, end, bestMatch.getError(), bestMatch.isIncomplete());
+		String tokenText = bestRule.getTokenText(text.subSequence(position, end).toString());
+		return new Token(bestRule.getType(), tokenText, position, end, bestMatch.getError(), bestMatch.isIncomplete());
 	}
 }

@@ -19,7 +19,8 @@ public final class TokenRules
 	/**
 	 * Matches exactly {@code text}. If {@code text} ends with a character that may be part of an identifier
 	 * (e.g. the keyword {@code if}), then the rule does not match if such a character follows. Hence,
-	 * {@code if} does not match the beginning of {@code iffy}.
+	 * {@code if} does not match the beginning of {@code iffy}. Such a text may contain ignorable characters, see
+	 * {@link #identifier(TokenType)}.
 	 */
 	public static TokenRule fixedText(TokenType type, String text) {
 		return fixedText(type, text, null);
@@ -44,13 +45,14 @@ public final class TokenRules
 
 			@Override
 			public TokenMatch match(CharSequence input, int position) {
-				int end = position + text.length();
-				if (end > input.length()) {
-					return null;
-				}
+				int end = position;
 				for (int i = 0; i < text.length(); i++) {
-					if (input.charAt(position + i) != text.charAt(i)) {
+					if (end >= input.length() || input.charAt(end) != text.charAt(i)) {
 						return null;
+					}
+					end++;
+					if (isWordLike) {
+						end = skipIgnorable(input, end);
 					}
 				}
 				if (end < input.length()) {
@@ -63,6 +65,11 @@ public final class TokenRules
 					}
 				}
 				return TokenMatch.of(end);
+			}
+
+			@Override
+			public String getTokenText(String matchedText) {
+				return text;
 			}
 
 			@Override
@@ -102,7 +109,10 @@ public final class TokenRules
 	}
 
 	/**
-	 * Matches Java identifiers
+	 * Matches Java identifiers. Like in Java, ignorable characters such as a zero-width blank do not belong to the name. They
+	 * are invisible, so nobody would understand why two names are different. Copied text may contain them.
+	 *
+	 * @see Character#isIdentifierIgnorable(char)
 	 */
 	public static TokenRule identifier(TokenType type) {
 		return new TokenRule()
@@ -123,7 +133,25 @@ public final class TokenRules
 				}
 				return TokenMatch.of(end);
 			}
+
+			@Override
+			public String getTokenText(String matchedText) {
+				if (matchedText.chars().noneMatch(Character::isIdentifierIgnorable)) {
+					return matchedText;
+				}
+				StringBuilder name = new StringBuilder();
+				matchedText.chars().filter(c -> !Character.isIdentifierIgnorable(c)).forEach(c -> name.append((char) c));
+				return name.toString();
+			}
 		};
+	}
+
+	private static int skipIgnorable(CharSequence text, int position) {
+		int end = position;
+		while (end < text.length() && Character.isIdentifierIgnorable(text.charAt(end))) {
+			end++;
+		}
+		return end;
 	}
 
 	/**

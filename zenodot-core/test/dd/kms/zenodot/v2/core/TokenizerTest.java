@@ -112,6 +112,23 @@ class TokenizerTest
 		assertTrue(Tokenizer.readToken("\"abc\\", 0, CONTEXT).isIncomplete());
 	}
 
+	/**
+	 * Invisible characters do not belong to a name or keyword, but to the range of the token
+	 */
+	@Test
+	void testIgnorableCharacters() {
+		for (char c : new char[]{ '\0', '\u200b', '\ufeff' }) {
+			for (String name : Arrays.asList("name", "if")) {
+				String text = name.charAt(0) + "" + c + name.substring(1) + c;
+				Token token = Tokenizer.readToken(text + " x", 0, CONTEXT);
+				assertEquals(name, token.getText());
+				assertEquals(text.length(), token.getEnd());
+				assertEquals(Tokenizer.readToken(name, 0, CONTEXT).getType(), token.getType());
+			}
+			assertEquals(TokenType.UNKNOWN, Tokenizer.readToken(c + "name", 0, CONTEXT).getType());
+		}
+	}
+
 	@Test
 	void testUnknownCharacter() {
 		Token token = Tokenizer.readToken("#", 0, CONTEXT);

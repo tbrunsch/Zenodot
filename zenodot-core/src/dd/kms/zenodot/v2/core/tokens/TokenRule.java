@@ -22,6 +22,14 @@ public interface TokenRule
 	TokenMatch match(CharSequence text, int position);
 
 	/**
+	 * Returns the text of the token for the characters matched by {@link #match}. Both are usually equal, but a language can
+	 * have several spellings of the same token.
+	 */
+	default String getTokenText(String matchedText) {
+		return matchedText;
+	}
+
+	/**
 	 * Rules with fixed text win over other rules if both match text of the same length. This is how
 	 * keywords win over identifiers.
 	 */

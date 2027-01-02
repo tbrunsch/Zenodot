@@ -28,6 +28,10 @@ public final class Token
 		return type;
 	}
 
+	/**
+	 * Returns the text without characters that have no meaning, e.g. invisible ones in the name of a variable. So it can be
+	 * shorter than the range of the token, see {@link TokenRule#getTokenText(String)}.
+	 */
 	public String getText() {
 		return text;
 	}
