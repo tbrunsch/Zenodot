@@ -318,7 +318,22 @@ public class ClassDataProvider
 		Stream.of(clazz.getDeclaredClasses(), clazz.getClasses())
 			.flatMap(Arrays::stream)
 			.forEach(memberType -> memberTypes.putIfAbsent(memberType.getSimpleName(), memberType));
+		addMemberTypesOfInterfaces(clazz, memberTypes);
 		return memberTypes.values();
+	}
+
+	/**
+	 * {@link Class#getClasses()} does not contain the member types of interfaces, e.g. {@code Map.Entry} for {@code HashMap}
+	 */
+	private static void addMemberTypesOfInterfaces(Class<?> clazz, Map<String, Class<?>> memberTypes) {
+		for (Class<?> c = clazz; c != null; c = c.getSuperclass()) {
+			for (Class<?> superInterface : c.getInterfaces()) {
+				for (Class<?> memberType : superInterface.getDeclaredClasses()) {
+					memberTypes.putIfAbsent(memberType.getSimpleName(), memberType);
+				}
+				addMemberTypesOfInterfaces(superInterface, memberTypes);
+			}
+		}
 	}
 
 	private Set<Class<?>> getImportedClassesForCompletion() {

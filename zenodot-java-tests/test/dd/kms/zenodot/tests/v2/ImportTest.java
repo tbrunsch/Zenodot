@@ -53,6 +53,20 @@ public class ImportTest
 	}
 
 	/**
+	 * {@code HashMap} inherits {@code Entry} from the interface {@code Map}
+	 */
+	@Test
+	public void testMemberTypesOfInterfaces() throws ParseException {
+		assertEquals(Map.Entry.class, parser.evaluate("return java.util.HashMap.Entry.class;", null));
+		assertEquals(Map.Entry.class, parser.evaluate("import java.util.HashMap.*; return Entry.class;", null));
+		// through the super class and through the super interface
+		assertEquals(Map.Entry.class, parser.evaluate("return java.util.jar.Attributes.Entry.class;", null));
+		assertEquals(Map.Entry.class, parser.evaluate("return java.util.NavigableMap.Entry.class;", null));
+		assertTrue(getCompletions("return java.util.HashMap.Ent").contains("Entry (java.util.Map)"));
+		assertThrows(SemanticException.class, () -> parser.evaluate("return java.util.HashMap.Unknown.class;", null));
+	}
+
+	/**
 	 * Methods with the same name from several static imports are all candidates of the overload resolution
 	 */
 	@Test

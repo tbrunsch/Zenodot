@@ -677,8 +677,9 @@ Decisions and deviations made while implementing. Behaviour checked by the test 
   - **Tags of bridge methods**: `class FileSink implements Sink<String>` also contains `put(Object)`, which the compiler generates and which calls `put(String)`. For an argument of type `Object` and with reflection, a script called `put(Object)`. It had no tag, so neither the report nor the listener
     noticed the call of a tagged method. Now `TagInheritance` adds the tags of the methods a bridge method may forward to (`ClassMembersTest`). Found because `"a".compareTo(set)` passed the check. In Java, this is an error, because source code cannot see bridge methods.
     Since then, Zenodot hides them as well, except for those with the same parameters as the method they call: `StringBuilder.length()` makes a method of a class accessible that is not public.
+  - `HashMap.Entry` was an unknown class, because `Class.getClasses()` does not contain the member classes of interfaces. Now it is found, also by the code completion (`ImportTest`).
   - An underscore in a number is only accepted between digits, as in Java. `1_` was accepted before.
   - Still different from Java: names with characters that need two `char` values, e.g. 𝒳, are rejected, because the token rules look at single `char` values. U+2028 is accepted as a blank, although Java rejects it.
 - Test counts of the last full run: `zenodot-core` 153, `zenodot-java-types` 26, `zenodot-java` 4, `zenodot-java-tests`
-  23,385 (4 skipped as in the old suite), `zenodot-documentation` 67, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196,
+  23,386 (4 skipped as in the old suite), `zenodot-documentation` 67, `custom-hierarchy-v2-tests` 68, `directory-completions-v2-tests` 196,
   `tag-files-v2-tests` 146, `zenodot-script-tests` 73.
