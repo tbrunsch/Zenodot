@@ -20,6 +20,8 @@ public final class JavaTokens
 
 	private static final String		MISSING_LINE_BREAK	= "The text of a text block must start in a new line after '" + TEXT_BLOCK_DELIMITER + "'";
 
+	private static final String		MISPLACED_UNDERSCORE	= "An underscore is only allowed between the digits of a number";
+
 	private static final String		EXPONENT			= "([eE][+-]?[0-9][0-9_]*)";
 	private static final String		NUMBER_REGEX		=
 		"0[xX]([0-9a-fA-F_]+\\.?|[0-9a-fA-F_]*\\.[0-9a-fA-F_]+)[pP][+-]?[0-9][0-9_]*[fFdD]?"
@@ -35,7 +37,45 @@ public final class JavaTokens
 	}
 
 	public static TokenRule numberLiterals() {
-		return TokenRules.pattern(NUMBER_LITERAL, NUMBER_REGEX);
+		TokenRule rule = TokenRules.pattern(NUMBER_LITERAL, NUMBER_REGEX);
+		return new TokenRule()
+		{
+			@Override
+			public TokenType getType() {
+				return NUMBER_LITERAL;
+			}
+
+			@Override
+			public TokenMatch match(CharSequence text, int position) {
+				TokenMatch match = rule.match(text, position);
+				return match != null && hasMisplacedUnderscore(text.subSequence(position, match.getEnd()).toString())
+					? TokenMatch.withError(match.getEnd(), MISPLACED_UNDERSCORE, false)
+					: match;
+			}
+		};
+	}
+
+	/**
+	 * Underscores are only allowed between digits (JLS 3.10.1, 3.10.2)
+	 */
+	private static boolean hasMisplacedUnderscore(String literal) {
+		boolean isHexadecimal = literal.startsWith("0x") || literal.startsWith("0X");
+		int radix = isHexadecimal ? 16 : 10;
+		for (int i = 0; i < literal.length(); i++) {
+			char c = literal.charAt(i);
+			if (c == 'p' || c == 'P') {
+				// the exponent of a hexadecimal number is decimal
+				radix = 10;
+			}
+			if (c == '_' && !(isDigitOrUnderscore(literal, i - 1, radix) && isDigitOrUnderscore(literal, i + 1, radix))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean isDigitOrUnderscore(String literal, int position, int radix) {
+		return position >= 0 && position < literal.length() && (literal.charAt(position) == '_' || Character.digit(literal.charAt(position), radix) >= 0);
 	}
 
 	public static TokenRule characterLiterals() {

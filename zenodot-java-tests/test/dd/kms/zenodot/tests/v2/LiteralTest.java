@@ -56,6 +56,20 @@ public class LiteralTest
 
 	@ParameterizedTest
 	@EnumSource(EvaluationMode.class)
+	public void testUnderscores(EvaluationMode mode) throws ParseException {
+		assertEquals(1000,		evaluate("1__000", mode));
+		assertEquals(8,			evaluate("0_10", mode));
+		assertEquals(0xF_FL,	evaluate("0xF_FL", mode));
+		assertEquals(5,			evaluate("0b1_01", mode));
+		assertEquals(10.5e10,	evaluate("1_0.5_0e1_0", mode));
+		for (String expression : new String[]{ "1_", "1_L", "1_.5", "1.5_", "1.5_f", "1_e5", "1e5_", "0x_1", "0xF_", "0xF_L", "0x1_p1", "0x1p1_f", "0b_1", "0b1_" }) {
+			SyntaxException e = assertThrows(SyntaxException.class, () -> evaluate(expression, mode), expression);
+			assertTrue(e.getMessage().contains("An underscore is only allowed between the digits of a number"), e.getMessage());
+		}
+	}
+
+	@ParameterizedTest
+	@EnumSource(EvaluationMode.class)
 	public void testTextBlocks(EvaluationMode mode) throws ParseException {
 		assertEquals("a\n  b\n",			evaluate(textBlock("\t\ta", "\t\t  b", "\t\t"), mode));
 		assertEquals("a\n  b",				evaluate(textBlock("\t\ta", "\t\t  b"), mode));
