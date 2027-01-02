@@ -26,6 +26,18 @@ final class Types
 	 * raw type. If the number of type arguments is wrong, they are unknown.
 	 */
 	static JavaType resolve(Context ctx, TypeNode typeNode) {
+		JavaType type = resolveCreatedType(ctx, typeNode);
+		if (typeNode.isDiamond() && ctx.run.caretPosition < 0) {
+			// during code completion, the type arguments may still be missing
+			throw ctx.error(typeNode, "'<>' is only allowed when an object is created. Specify the type arguments instead.");
+		}
+		return type;
+	}
+
+	/**
+	 * Like {@link #resolve(Context, TypeNode)}, but also for the diamond operator, which is only allowed when an object is created
+	 */
+	static JavaType resolveCreatedType(Context ctx, TypeNode typeNode) {
 		List<NameNode> nameParts = typeNode.getNameParts();
 		Value current = null;
 		for (NameNode namePart : nameParts) {

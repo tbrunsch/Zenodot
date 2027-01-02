@@ -410,7 +410,7 @@ final class JavaHandlers
 	 * Object creation, casts and type checks
 	 */
 	private static Value newObject(NewObjectNode node, Context ctx) {
-		JavaType type = Types.resolve(ctx, node.getType());
+		JavaType type = Types.resolveCreatedType(ctx, node.getType());
 		if (node.getType().isDiamond()) {
 			type = TypeInference.openTypeArguments(type.toClass());
 		} else if (type.getTypeArguments().isEmpty()) {

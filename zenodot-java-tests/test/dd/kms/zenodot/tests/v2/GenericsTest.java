@@ -56,6 +56,21 @@ public class GenericsTest
 	}
 
 	/**
+	 * The compiler cannot infer the type arguments of a declaration
+	 */
+	@Test
+	public void testDiamondOfDeclaredType() throws ParseException {
+		String message = "'<>' is only allowed when an object is created.";
+		assertError("List<> l = getChannels();",						message);
+		assertError("Map<String, List<>> m = new HashMap<>();",			message);
+		assertError("List<> f() { return getChannels(); } f();",		message);
+		assertError("Object o = (List<>) getChannels();",				message);
+		assertError("Object o = new ArrayList<List<>>();",				message);
+		assertResult(0,	"List<Channel> l = new ArrayList<>(); return l.size();");
+		assertFirstCompletion("size()",	"List<> l = getChannels(); l.siz");
+	}
+
+	/**
 	 * In expressions, mixed typing uses runtime types. The runtime classes of these collections are not generic, but use the
 	 * type variables of an enclosing class or method.
 	 */
