@@ -42,6 +42,9 @@ class MethodScannerImpl implements MethodScanner
 			if (!filter.test(method)) {
 				continue;
 			}
+			if (isHiddenBridge(method)) {
+				continue;
+			}
 			if (!ReflectionUtils.tryMakeAccessible(method)) {
 				// don't return inaccessible methods
 				continue;
@@ -67,6 +70,16 @@ class MethodScannerImpl implements MethodScanner
 		for (Class<?> implementedInterfaces : clazz.getInterfaces()){
 			addMethods(implementedInterfaces, methodsByName);
 		}
+	}
+
+	/**
+	 * Java does not know bridge methods: {@code "a".compareTo(5)} is an error, although {@code String} contains {@code compareTo(Object)}. A
+	 * bridge method with the same parameters stays, because it can make the method of a class accessible that is not public, e.g.
+	 * {@code StringBuilder.length()}.
+	 */
+	private static boolean isHiddenBridge(Method method) {
+		return ReflectionUtils.getBridgedMethods(method, method.getDeclaringClass()).stream()
+			.anyMatch(bridgedMethod -> !methodsHaveSameArguments(method, bridgedMethod));
 	}
 
 	private static boolean methodsHaveSameArguments(Method method, Method other) {

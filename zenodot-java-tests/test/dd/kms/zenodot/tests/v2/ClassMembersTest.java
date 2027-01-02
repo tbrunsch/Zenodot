@@ -144,11 +144,11 @@ public class ClassMembersTest
 	}
 
 	/**
-	 * {@code StringConsumer} contains {@code accept(Object)}, which the compiler has generated and which calls {@code accept(String)}
+	 * {@code StringConsumer} contains {@code accept(Object)}, which the compiler has generated and which calls {@code accept(String)}.
+	 * A script cannot call it directly, but with reflection.
 	 */
 	@ParameterizedTest
 	@ValueSource(strings = {
-		"Object o = \"a\"; stringConsumer.accept(o);",
 		"stringConsumer.getClass().getMethod(\"accept\", Object.class).invoke(stringConsumer, \"a\");",
 		"java.util.function.Consumer<Object> c = stringConsumer::accept; c.accept(\"a\");"
 	})
